@@ -1,0 +1,61 @@
+
+#ifndef SAOFARA_LEXER_LEXER_HPP
+#define SAOFARA_LEXER_LEXER_HPP
+
+#include "saofara/lexer/token.hpp"
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace saofara::lexer {
+
+class Lexer {
+public:
+    explicit Lexer(std::string_view source);
+
+    [[nodiscard]] std::vector<Token> tokenize();
+
+private:
+    [[nodiscard]] bool is_at_end() const noexcept;
+    [[nodiscard]] char peek() const noexcept;
+    [[nodiscard]] char peek_next() const noexcept;
+
+    char advance() noexcept;
+    bool match(char expected) noexcept;
+
+    void skip_whitespace();
+
+    [[nodiscard]] Token make_token(
+        TokenType type,
+        std::size_t start_offset,
+        SourcePosition start_position
+    ) const;
+
+    [[nodiscard]] Token scan_token();
+
+    [[nodiscard]] Token scan_identifier();
+    [[nodiscard]] Token scan_number();
+    [[nodiscard]] Token scan_string();
+
+    [[nodiscard]] TokenType identifier_type(
+        std::string_view identifier
+    ) const noexcept;
+
+    void advance_position(char current) noexcept;
+
+private:
+    std::string source_;
+
+    std::size_t current_ = 0;
+
+    SourcePosition position_{};
+    SourcePosition token_start_{};
+
+    std::vector<Token> tokens_;
+};
+
+} // namespace saofara::lexer
+
+#endif // SAOFARA_LEXER_LEXER_HPP
