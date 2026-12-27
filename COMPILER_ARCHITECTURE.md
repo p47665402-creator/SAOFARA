@@ -86,12 +86,13 @@ Version 0.1.0 currently implements this subset:
 
 SAOFARA SOURCE -> LEXER -> TOKENS -> PARSER -> AST
 -> SEMANTIC ANALYZER -> TYPE CHECKER
--> SAO-IR LOWERING -> SAO-IR VALIDATOR -> REFERENCE INTERPRETER
+-> SAO-IR LOWERING -> SAO-IR VALIDATOR -> SAO-IR OPTIMIZER -> VALIDATOR
+-> TEXTUAL IR
 
 The reference interpreter remains the executable specification used to
 validate the front end and the numeric, scope and control-flow rules. It is not
-a native code generator. The verification engine, optimizer and LLVM backend
-are not implemented.
+a native code generator. The verification engine and LLVM backend are not
+implemented.
 
 ---
 
@@ -262,12 +263,12 @@ The repository now implements a typed SAO-IR core:
 - source-order global initialization in a synthetic initialization function;
 - CFG, type, phi-consistency and dominance validation;
 - deterministic textual IR output through `saofara --dump-ir FILE`;
-- an initial optimizer with constant folding, dead-instruction elimination and
-  a fixed-point pass manager, exposed through `saofara --dump-ir-opt FILE`.
+- an optimizer with constant folding, copy propagation, common-subexpression
+  elimination, CFG simplification, dead-block elimination and dead-instruction
+  elimination, exposed through `saofara --dump-ir-opt FILE`.
 
-The IR is independent of LLVM. Dead-block elimination, CFG simplification, copy
-propagation, CSE, binary serialization and the native backend remain future
-work.
+The IR is independent of LLVM. Binary serialization and the native backend
+remain future work.
 
 ---
 
@@ -424,12 +425,12 @@ This document defines the initial compiler architecture.
 
 The lexer, recursive-descent parser, AST, semantic analyzer, type checker,
 constant folder, typed SAO-IR, SSA lowering for locals, IR validator, textual
-IR printer, initial IR optimizer and reference tree-walking interpreter are
-implemented in C++20. They have unit tests, CLI integration tests and stable
-diagnostics.
+IR printer, optimizer and reference tree-walking interpreter are implemented in
+C++20. They have unit tests, CLI integration tests, differential interpreter
+tests and stable diagnostics.
 
-The verification engine, advanced optimizer passes, LLVM backend, modules,
-standard library and package manager are not implemented.
+The verification engine, LLVM backend, modules, standard library and package
+manager are not implemented.
 
 All remaining components require independent technical specifications,
 implementation and validation.

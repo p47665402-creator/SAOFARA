@@ -240,12 +240,12 @@ Phase| Objective
 SAOFARA is currently in the early implementation phase.
 
 The 0.1.0 lexer, parser, AST, semantic analyzer, type checker, typed SAO-IR
-lowering, IR validator, IR printer, initial IR optimizer and reference
-tree-walking interpreter are implemented and tested. The architecture and
-remaining features described in this document are design objectives.
+lowering, IR validator, IR printer, optimizer and reference tree-walking
+interpreter are implemented and tested. The architecture and remaining features
+described in this document are design objectives.
 
-No native code generator, production runtime, advanced optimizer, standard
-library or formal verification system is currently claimed to exist.
+No native code generator, production runtime, standard library or formal
+verification system is currently claimed to exist.
 
 17. Core Mission
 

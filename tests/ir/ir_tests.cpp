@@ -1,4 +1,5 @@
 #include "../support/test_support.hpp"
+#include "ir_eval.hpp"
 
 #include "saofara/ir/lowerer.hpp"
 #include "saofara/ir/optimizer.hpp"
@@ -108,6 +109,53 @@ OptimizedProgram optimize_valid(LoweredProgram program, const std::string& label
     result.module = std::move(optimized.module);
     result.changed = optimized.changed;
     return result;
+}
+
+void require_optimizer_preserves(
+    std::string_view source,
+    const std::string& label
+) {
+    auto compilation = test_support::compile_source(
+        std::string(source),
+        label
+    );
+
+    if (compilation.has_errors()) {
+        fail("Expected valid source: " + label);
+    }
+
+    require(compilation.program.has_value(),
+            "Valid source must produce an AST: " + label);
+
+    const saofara::runtime::Interpreter::Result interpreted =
+        test_support::run(*compilation.program, label);
+
+    LoweredProgram lowered = lower_valid(source, label);
+    const ir_test::EvalResult original = ir_test::evaluate(lowered.module);
+
+    require(original.ok == interpreted.ok,
+            "Unoptimized IR must match the interpreter: " + label);
+
+    if (original.ok) {
+        require(original.exit_code == interpreted.exit_code,
+                "Unoptimized IR exit status must match the interpreter: " +
+                    label);
+    }
+
+    const OptimizedProgram optimized =
+        optimize_valid(std::move(lowered), label);
+    const ir_test::EvalResult evaluated = ir_test::evaluate(optimized.module);
+
+    require(evaluated.ok == original.ok,
+            "Optimization must preserve success or failure: " + label);
+
+    if (original.ok) {
+        require(evaluated.exit_code == original.exit_code,
+                "Optimization must preserve the exit status: " + label);
+    } else {
+        require(evaluated.error == original.error,
+                "Optimization must preserve the runtime failure: " + label);
+    }
 }
 
 bool has_diagnostic(
@@ -656,10 +704,180 @@ fn main() -> i32 {
 }
 )", "comparison folding"), "comparison folding");
 
-    require(program.text.find("const.bool true") != std::string::npos,
-            "integer comparisons must be folded");
     require(program.text.find("binary.lt") == std::string::npos,
             "folded comparisons must disappear");
+    require(program.text.find("const.i32 0") != std::string::npos,
+            "the taken branch must survive optimization");
+}
+
+void test_cse_eliminates_duplicate_arithmetic() {
+    const OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn add(x: i32, y: i32) -> i32 {
+    let first: i32 = x + y;
+    let second: i32 = x + y;
+    return second;
+}
+
+fn main() -> i32 {
+    return add(1, 2);
+}
+)", "common subexpression elimination"), "common subexpression elimination");
+
+    const std::size_t first = program.text.find("binary.add");
+    require(first != std::string::npos,
+            "the common addition must survive");
+    require(program.text.find("binary.add", first + 1) == std::string::npos,
+            "the duplicate addition must be eliminated");
+}
+
+void test_constant_cfg_and_dead_blocks() {
+    const OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn main() -> i32 {
+    let mut value: i32 = 1;
+    if false {
+        value = 2;
+    }
+    return value;
+}
+)", "constant cfg simplification"), "constant cfg simplification");
+
+    require(program.text.find("condbr") == std::string::npos,
+            "a constant condition must become a direct branch");
+    require(program.text.find("if.then") == std::string::npos,
+            "the unreachable branch must be removed");
+    require(program.text.find("if.else") == std::string::npos,
+            "the empty else block must be bypassed");
+    require(program.text.find("phi") == std::string::npos,
+            "the single-incoming phi must be removed");
+    require(program.text.find("const.i32 1") != std::string::npos,
+            "the surviving value must remain");
+}
+
+void test_optimizer_semantic_preservation() {
+    require_optimizer_preserves(R"(
+fn fact(n: i32) -> i32 {
+    if n <= 1 {
+        return 1;
+    }
+    return n * fact(n - 1);
+}
+
+fn main() -> i32 {
+    let mut sum: i32 = 0;
+    let mut index: i32 = 0;
+    while index < 5 {
+        sum = sum + fact(index);
+        index = index + 1;
+    }
+    return sum;
+}
+)", "recursive loop preservation");
+
+    require_optimizer_preserves(R"(
+fn choose(flag: bool) -> i32 {
+    let mut value: i32 = 0;
+    if flag {
+        value = 7;
+    } else {
+        value = 9;
+    }
+    return value;
+}
+
+fn main() -> i32 {
+    return choose(true);
+}
+)", "branch phi preservation");
+
+    require_optimizer_preserves(R"(
+let mut counter: i32 = 1;
+
+fn bump() -> i32 {
+    counter = counter + 2;
+    return counter;
+}
+
+fn main() -> i32 {
+    bump();
+    return counter;
+}
+)", "global preservation");
+
+    require_optimizer_preserves(R"(
+fn main() -> i32 {
+    let zero: i32 = 0;
+    if false && (1 / zero > 0) {
+        return 1;
+    }
+    if true || (1 / zero > 0) {
+        return 0;
+    }
+    return 2;
+}
+)", "short-circuit preservation");
+
+    require_optimizer_preserves(R"(
+fn main() -> i32 {
+    let a: f64 = 1.5;
+    let b: f64 = 2.0;
+    let c: f64 = a + b;
+    if c == 3.5 {
+        return 0;
+    }
+    return 1;
+}
+)", "float preservation");
+
+    require_optimizer_preserves(R"(
+fn add(x: i32, y: i32) -> i32 {
+    let first: i32 = x + y;
+    let second: i32 = x + y;
+    return second;
+}
+
+fn main() -> i32 {
+    return add(20, 22);
+}
+)", "cse preservation");
+
+    require_optimizer_preserves(R"(
+fn main() -> i32 {
+    let maximum: i32 = 2147483647;
+    let one: i32 = 1;
+    return maximum + one;
+}
+)", "overflow preservation");
+
+    require_optimizer_preserves(R"(
+fn main() -> i32 {
+    let zero: i32 = 0;
+    let first: i32 = 1 / zero;
+    let second: i32 = 1 / zero;
+    return first + second;
+}
+)", "cse trap preservation");
+
+    require_optimizer_preserves(R"(
+let mut count: i32 = 0;
+
+fn side() -> i32 {
+    count = count + 1;
+    return count;
+}
+
+fn main() -> i32 {
+    side();
+    side();
+    return count;
+}
+)", "call side-effect preservation");
+
+    require_optimizer_preserves(R"(
+fn main() -> i32 {
+    let zero: i32 = 0;
+    return 1 / zero;
+}
+)", "division-by-zero preservation");
 }
 
 void test_optimizer_float_folding() {
@@ -698,6 +916,9 @@ int main() {
     test_optimizer_preserves_integer_traps();
     test_optimizer_preserves_division_by_zero();
     test_optimizer_folds_comparisons();
+    test_cse_eliminates_duplicate_arithmetic();
+    test_constant_cfg_and_dead_blocks();
+    test_optimizer_semantic_preservation();
     test_optimizer_float_folding();
 
     std::cout << "[PASS] SAO-IR tests\n";

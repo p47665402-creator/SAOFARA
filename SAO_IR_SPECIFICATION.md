@@ -357,14 +357,23 @@ safe to remove:
 Calls, global loads, global stores and integer arithmetic are treated as
 observable and are retained even when their results are unused.
 
+Copy propagation replaces a phi whose incoming values are uniform or whose block
+has a single predecessor. CSE removes a duplicate unary or binary instruction
+when an equivalent instruction already exists earlier in the same block. CFG
+simplification folds constant conditional branches, removes branches whose two
+targets are identical and bypasses empty branch blocks. Dead-block elimination
+removes blocks unreachable from the entry, remaps block identifiers and drops
+phi edges from removed predecessors.
+
 The command `saofara --dump-ir-opt FILE` validates, optimizes, validates again
-and prints the result.
+and prints the result. The optimizer is covered by differential tests that
+evaluate unoptimized and optimized IR and compare both with the reference
+interpreter.
 
 ## 13. Future work
 
 - standalone binary serialization;
 - structured instruction metadata;
 - verifier coverage for dominance edge cases and unreachable regions;
-- dead-block elimination, CFG simplification, copy propagation and CSE;
 - LLVM lowering;
 - source maps for native diagnostics.

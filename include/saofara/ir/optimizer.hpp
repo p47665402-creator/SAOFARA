@@ -9,8 +9,12 @@ namespace saofara::ir {
 
 struct OptimizationOptions {
     bool constant_folding = true;
+    bool copy_propagation = true;
+    bool common_subexpression_elimination = true;
+    bool cfg_simplification = true;
+    bool dead_block_elimination = true;
     bool dead_code_elimination = true;
-    std::size_t max_iterations = 8;
+    std::size_t max_iterations = 32;
 };
 
 struct OptimizationResult {

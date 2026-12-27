@@ -5,6 +5,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -556,6 +557,432 @@ bool eliminate_dead_instructions(Function& function) {
     return changed;
 }
 
+[[nodiscard]] ValueId resolve_value(
+    ValueId value,
+    const std::map<ValueId, ValueId>& replacements
+) {
+    std::set<ValueId> seen;
+
+    while (true) {
+        const auto replacement = replacements.find(value);
+
+        if (replacement == replacements.end() || !seen.insert(value).second) {
+            return value;
+        }
+
+        value = replacement->second;
+    }
+}
+
+void replace_uses(
+    Function& function,
+    const std::map<ValueId, ValueId>& replacements
+) {
+    for (auto& block : function.blocks) {
+        for (auto& instruction : block.instructions) {
+            for (auto& operand : instruction.operands) {
+                operand = resolve_value(operand, replacements);
+            }
+
+            for (auto& incoming : instruction.incoming) {
+                incoming.value = resolve_value(incoming.value, replacements);
+            }
+        }
+
+        block.terminator.condition = resolve_value(
+            block.terminator.condition,
+            replacements
+        );
+        block.terminator.value = resolve_value(
+            block.terminator.value,
+            replacements
+        );
+    }
+}
+
+bool simplify_phis(Function& function) {
+    bool changed = false;
+
+    while (true) {
+        std::map<ValueId, ValueId> replacements;
+
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (instruction.kind != InstructionKind::Phi ||
+                    !instruction.has_result() ||
+                    instruction.incoming.empty()) {
+                    continue;
+                }
+
+                const ValueId first = resolve_value(
+                    instruction.incoming.front().value,
+                    replacements
+                );
+                bool uniform = true;
+
+                for (const auto& incoming : instruction.incoming) {
+                    if (resolve_value(incoming.value, replacements) != first) {
+                        uniform = false;
+                        break;
+                    }
+                }
+
+                if (uniform && first != instruction.result) {
+                    replacements[instruction.result] = first;
+                }
+            }
+        }
+
+        if (replacements.empty()) {
+            break;
+        }
+
+        for (auto& [result, value] : replacements) {
+            (void)result;
+            value = resolve_value(value, replacements);
+        }
+
+        replace_uses(function, replacements);
+
+        for (auto& block : function.blocks) {
+            std::vector<Instruction> kept;
+            kept.reserve(block.instructions.size());
+
+            for (auto& instruction : block.instructions) {
+                if (instruction.kind == InstructionKind::Phi &&
+                    instruction.has_result() &&
+                    replacements.find(instruction.result) != replacements.end()) {
+                    continue;
+                }
+
+                kept.push_back(std::move(instruction));
+            }
+
+            block.instructions = std::move(kept);
+        }
+
+        changed = true;
+    }
+
+    return changed;
+}
+
+bool simplify_cfg(Function& function) {
+    std::map<ValueId, bool> boolean_constants;
+
+    for (const auto& block : function.blocks) {
+        for (const auto& instruction : block.instructions) {
+            if (instruction.kind == InstructionKind::Constant &&
+                instruction.has_result() &&
+                instruction.literal.kind == LiteralValue::Kind::Bool) {
+                boolean_constants[instruction.result] =
+                    instruction.literal.boolean;
+            }
+        }
+    }
+
+    bool changed = false;
+
+    for (auto& block : function.blocks) {
+        Terminator& terminator = block.terminator;
+
+        if (terminator.kind != TerminatorKind::ConditionalBranch) {
+            continue;
+        }
+
+        if (terminator.target == terminator.false_target) {
+            terminator.kind = TerminatorKind::Branch;
+            terminator.condition = invalid_value;
+            terminator.false_target = invalid_block;
+            changed = true;
+            continue;
+        }
+
+        const auto constant = boolean_constants.find(terminator.condition);
+
+        if (constant == boolean_constants.end()) {
+            continue;
+        }
+
+        terminator.target = constant->second
+            ? terminator.target
+            : terminator.false_target;
+        terminator.kind = TerminatorKind::Branch;
+        terminator.condition = invalid_value;
+        terminator.false_target = invalid_block;
+        changed = true;
+    }
+
+    return changed;
+}
+
+bool bypass_empty_blocks(Function& function) {
+    bool changed = false;
+
+    while (true) {
+        std::vector<std::vector<BlockId>> predecessors(function.blocks.size());
+
+        for (const auto& block : function.blocks) {
+            const Terminator& terminator = block.terminator;
+
+            if (terminator.kind == TerminatorKind::Branch &&
+                terminator.target < predecessors.size()) {
+                predecessors[terminator.target].push_back(block.id);
+            } else if (terminator.kind == TerminatorKind::ConditionalBranch) {
+                if (terminator.target < predecessors.size()) {
+                    predecessors[terminator.target].push_back(block.id);
+                }
+
+                if (terminator.false_target < predecessors.size()) {
+                    predecessors[terminator.false_target].push_back(block.id);
+                }
+            }
+        }
+
+        bool applied = false;
+
+        for (auto& block : function.blocks) {
+            if (block.id == function.entry ||
+                !block.instructions.empty() ||
+                block.terminator.kind != TerminatorKind::Branch ||
+                block.terminator.target >= function.blocks.size() ||
+                block.terminator.target == block.id ||
+                predecessors[block.id].size() != 1) {
+                continue;
+            }
+
+            const BlockId predecessor = predecessors[block.id].front();
+            const BlockId target = block.terminator.target;
+
+            if (predecessor == block.id || predecessor == target) {
+                continue;
+            }
+
+            Terminator& predecessor_terminator =
+                function.blocks[predecessor].terminator;
+
+            if (predecessor_terminator.target == target ||
+                (predecessor_terminator.kind ==
+                     TerminatorKind::ConditionalBranch &&
+                 predecessor_terminator.false_target == target)) {
+                continue;
+            }
+
+            if (predecessor_terminator.target == block.id) {
+                predecessor_terminator.target = target;
+            }
+
+            if (predecessor_terminator.kind ==
+                    TerminatorKind::ConditionalBranch &&
+                predecessor_terminator.false_target == block.id) {
+                predecessor_terminator.false_target = target;
+            }
+
+            for (auto& instruction : function.blocks[target].instructions) {
+                if (instruction.kind != InstructionKind::Phi) {
+                    continue;
+                }
+
+                for (auto& incoming : instruction.incoming) {
+                    if (incoming.block == block.id) {
+                        incoming.block = predecessor;
+                    }
+                }
+            }
+
+            changed = true;
+            applied = true;
+            break;
+        }
+
+        if (!applied) {
+            break;
+        }
+    }
+
+    return changed;
+}
+
+bool remove_unreachable_blocks(Function& function) {
+    if (function.blocks.empty()) {
+        return false;
+    }
+
+    std::vector<bool> reachable(function.blocks.size(), false);
+    std::vector<BlockId> worklist;
+
+    if (function.entry < function.blocks.size()) {
+        reachable[function.entry] = true;
+        worklist.push_back(function.entry);
+    }
+
+    auto add = [&](BlockId block) {
+        if (block < function.blocks.size() && !reachable[block]) {
+            reachable[block] = true;
+            worklist.push_back(block);
+        }
+    };
+
+    while (!worklist.empty()) {
+        const BlockId block = worklist.back();
+        worklist.pop_back();
+
+        if (block >= function.blocks.size()) {
+            continue;
+        }
+
+        const Terminator& terminator = function.blocks[block].terminator;
+
+        if (terminator.kind == TerminatorKind::Branch) {
+            add(terminator.target);
+        } else if (terminator.kind == TerminatorKind::ConditionalBranch) {
+            add(terminator.target);
+            add(terminator.false_target);
+        }
+    }
+
+    bool all_reachable = true;
+
+    for (const bool value : reachable) {
+        all_reachable = all_reachable && value;
+    }
+
+    if (all_reachable) {
+        return false;
+    }
+
+    std::vector<BlockId> remap(function.blocks.size(), invalid_block);
+    BlockId next = 0;
+
+    for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+        if (reachable[index]) {
+            remap[index] = next++;
+        }
+    }
+
+    std::vector<BasicBlock> kept;
+    kept.reserve(next);
+
+    for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+        if (!reachable[index]) {
+            continue;
+        }
+
+        BasicBlock block = std::move(function.blocks[index]);
+        block.id = remap[index];
+        kept.push_back(std::move(block));
+    }
+
+    for (auto& block : kept) {
+        Terminator& terminator = block.terminator;
+
+        if (terminator.target != invalid_block) {
+            terminator.target = terminator.target < remap.size()
+                ? remap[terminator.target]
+                : invalid_block;
+        }
+
+        if (terminator.false_target != invalid_block) {
+            terminator.false_target = terminator.false_target < remap.size()
+                ? remap[terminator.false_target]
+                : invalid_block;
+        }
+
+        for (auto& instruction : block.instructions) {
+            if (instruction.kind != InstructionKind::Phi) {
+                continue;
+            }
+
+            std::vector<PhiIncoming> incoming;
+            incoming.reserve(instruction.incoming.size());
+
+            for (const auto& edge : instruction.incoming) {
+                if (edge.block < remap.size() &&
+                    remap[edge.block] != invalid_block) {
+                    incoming.push_back(PhiIncoming{
+                        edge.value,
+                        remap[edge.block]
+                    });
+                }
+            }
+
+            instruction.incoming = std::move(incoming);
+        }
+    }
+
+    if (function.entry < remap.size()) {
+        function.entry = remap[function.entry];
+    }
+
+    function.blocks = std::move(kept);
+    return true;
+}
+
+struct CseKey {
+    InstructionKind kind = InstructionKind::Constant;
+    lexer::TokenType op = lexer::TokenType::Invalid;
+    TypeKind type = TypeKind::Invalid;
+    std::vector<ValueId> operands;
+
+    [[nodiscard]] bool operator<(const CseKey& other) const {
+        return std::tie(kind, op, type, operands) <
+               std::tie(other.kind, other.op, other.type, other.operands);
+    }
+};
+
+bool eliminate_common_subexpressions(Function& function) {
+    bool changed = false;
+    std::map<ValueId, ValueId> replacements;
+
+    for (auto& block : function.blocks) {
+        std::map<CseKey, ValueId> available;
+        std::vector<Instruction> kept;
+        kept.reserve(block.instructions.size());
+
+        for (auto& instruction : block.instructions) {
+            if (instruction.kind != InstructionKind::Unary &&
+                instruction.kind != InstructionKind::Binary) {
+                kept.push_back(std::move(instruction));
+                continue;
+            }
+
+            if (!instruction.has_result()) {
+                kept.push_back(std::move(instruction));
+                continue;
+            }
+
+            for (auto& operand : instruction.operands) {
+                operand = resolve_value(operand, replacements);
+            }
+
+            CseKey key;
+            key.kind = instruction.kind;
+            key.op = instruction.op;
+            key.type = instruction.type.kind;
+            key.operands = instruction.operands;
+
+            const auto existing = available.find(key);
+
+            if (existing != available.end()) {
+                replacements[instruction.result] = existing->second;
+                changed = true;
+                continue;
+            }
+
+            available.emplace(std::move(key), instruction.result);
+            kept.push_back(std::move(instruction));
+        }
+
+        block.instructions = std::move(kept);
+    }
+
+    if (changed) {
+        replace_uses(function, replacements);
+    }
+
+    return changed;
+}
+
 } // namespace
 
 OptimizationResult optimize_module(
@@ -573,6 +1000,23 @@ OptimizationResult optimize_module(
         for (auto& function : result.module.functions) {
             if (options.constant_folding) {
                 changed = fold_constants(function) || changed;
+            }
+
+            if (options.copy_propagation) {
+                changed = simplify_phis(function) || changed;
+            }
+
+            if (options.common_subexpression_elimination) {
+                changed = eliminate_common_subexpressions(function) || changed;
+            }
+
+            if (options.cfg_simplification) {
+                changed = simplify_cfg(function) || changed;
+                changed = bypass_empty_blocks(function) || changed;
+            }
+
+            if (options.dead_block_elimination) {
+                changed = remove_unreachable_blocks(function) || changed;
             }
 
             if (options.dead_code_elimination) {

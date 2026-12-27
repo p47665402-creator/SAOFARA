@@ -23,11 +23,11 @@ with SSA locals and phi nodes, and a reference tree-walking runtime for the
 - AST printer: `include/saofara/ast/ast_printer.hpp`, `src/ast`
 - CLI: `src/main.cpp`
 
-The initial optimizer performs constant folding and dead-instruction
-elimination. Dead-block elimination, CFG simplification, copy propagation, CSE,
-the LLVM backend, verification engine, modules, standard library, package
-manager and JSON diagnostic protocol are not implemented. The milestone plan is
-in `ROADMAP.md`.
+The optimizer performs constant folding, copy propagation, common-subexpression
+elimination, CFG simplification, dead-block elimination and dead-instruction
+elimination. The LLVM backend, verification engine, modules, standard library,
+package manager and JSON diagnostic protocol are not implemented. The milestone
+plan is in `ROADMAP.md`.
 
 ## Build and test
 
@@ -92,6 +92,7 @@ Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 - `tests/sema/sema_tests.cpp`
 - `tests/runtime/interpreter_tests.cpp`
 - `tests/ir/ir_tests.cpp`
+- `tests/ir/ir_eval.hpp` evaluates IR for differential optimizer tests
 - `tests/cli/*.sao` plus CMake driver scripts
 - `tests/support/test_support.hpp` compiles a source string through lexer, parser
   and semantic analyzer for unit tests.

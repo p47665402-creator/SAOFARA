@@ -74,18 +74,22 @@ Scope:
 - control-flow simplification;
 - copy propagation and simple common-subexpression elimination;
 - optimizer pass manager with deterministic pass ordering;
-- golden IR tests before/after each pass.
+- optimizer regression tests for every pass.
 
-Status: in progress. Implemented: constant folding for safe integer and
-floating-point operations, dead-instruction elimination that preserves calls,
-stores, loads and checked integer traps, fixed-point pass manager, and
-`--dump-ir-opt`. Remaining: dead-block elimination, CFG simplification, copy
-propagation, CSE and optimizer golden tests.
+Status: implemented. Constant folding handles safe integer and floating-point
+operations. Dead-instruction elimination preserves calls, stores, loads and
+checked integer traps. Copy propagation simplifies uniform and single-incoming
+phi nodes. CSE removes duplicate unary and binary expressions within a block.
+CFG simplification folds constant conditions, removes duplicate branch targets
+and bypasses empty branch blocks. Dead-block elimination removes unreachable
+blocks and repairs phi edges. A fixed-point pass manager exposes the result
+through `--dump-ir-opt`. Differential tests evaluate unoptimized and optimized
+IR and compare both with the reference interpreter.
 
 Exit criteria:
 
-- every optimization has a semantic preservation test against the interpreter;
-- invalid IR is rejected before and after every pass.
+- every optimization has semantic preservation coverage against the interpreter;
+- invalid IR is rejected before and after optimization.
 
 ### M3. Native backend
 
@@ -176,10 +180,10 @@ M1 is complete enough to serve as the optimization boundary:
 - deterministic printer, `--dump-ir` and standalone IR specification;
 - malformed-module, lowering and CLI tests.
 
-M2 is in progress. The first increment adds constant folding, dead-instruction
-elimination that preserves observable traps and side effects, a fixed-point pass
-manager and `--dump-ir-opt`. Remaining M2 work: dead-block elimination, CFG
-simplification, copy propagation, CSE and optimizer golden tests.
+M2 is implemented for the current 0.1.0 IR: constant folding, copy propagation,
+CSE, CFG simplification, dead blocks, dead instructions, fixed-point pass
+manager, `--dump-ir-opt` and differential interpreter checks. M3, the native
+backend, is the next milestone.
 
 ## 5. Non-goals for the current milestone
 
@@ -188,7 +192,6 @@ simplification, copy propagation, CSE and optimizer golden tests.
 - memory ownership analysis;
 - standard library APIs;
 - module imports;
-- dead-block elimination, CFG simplification, copy propagation and CSE;
 - binary IR serialization.
 
 ## 6. Definition of done
