@@ -1,0 +1,29 @@
+
+name: SAOFARA CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: Build and test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up CMake
+        run: cmake --version
+
+      - name: Configure project
+        run: cmake -S . -B build -DSAOFARA_BUILD_TESTS=ON -DSAOFARA_ENABLE_LLVM=OFF
+
+      - name: Build project
+        run: cmake --build build --parallel 2
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
