@@ -18,12 +18,15 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
 - IR optimizer with checked constant folding, copy propagation, common-
   subexpression elimination, CFG simplification, dead-block elimination and
   dead-instruction elimination;
-- CLI commands for checking, running, token dumping, AST dumping, IR dumping
-  and optimized IR dumping.
+- textual LLVM backend with checked integer helpers, runtime traps, global
+  initialization, string constants and native object/executable emission;
+- CLI commands for checking, running, token dumping, AST dumping, IR dumping,
+  optimized IR dumping and native compilation.
 
-Not implemented yet: LLVM backend, verification engine, modules, standard
-library, package manager and the JSON diagnostic protocol. See
-[`ROADMAP.md`](ROADMAP.md) for the milestone plan.
+Not implemented yet: verification engine, modules, standard library, package
+manager and the JSON diagnostic protocol. See [`ROADMAP.md`](ROADMAP.md) for the
+milestone plan and [`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md)
+for the backend contract.
 
 ## Build and test
 
@@ -34,6 +37,15 @@ ctest --test-dir build --output-on-failure
 ```
 
 The build uses C++20 with `-Wall -Wextra -Wpedantic`.
+
+To build and test the native backend, install `clang` and enable
+`SAOFARA_ENABLE_LLVM`:
+
+```sh
+cmake -S . -B build-llvm -DSAOFARA_BUILD_TESTS=ON -DSAOFARA_ENABLE_LLVM=ON
+cmake --build build-llvm --parallel
+ctest --test-dir build-llvm --output-on-failure
+```
 
 ## Usage
 
@@ -47,9 +59,19 @@ build/saofara --dump-ir-opt program.sao
 build/saofara --help
 ```
 
+With `SAOFARA_ENABLE_LLVM=ON`:
+
+```sh
+build-llvm/saofara --emit-llvm program.sao
+build-llvm/saofara --emit-object program.sao -o program.o
+build-llvm/saofara --emit-exe program.sao -o program
+build-llvm/saofara --run-native program.sao
+```
+
 `check` lexes, parses and type-checks a file without requiring a `main`
-function. `run` compiles and executes the program; the `i32` returned by
-`main` becomes the process exit status.
+function. `run` compiles and executes the program with the reference
+interpreter; the `i32` returned by `main` becomes the process exit status.
+`--run-native` performs the same execution through the LLVM backend.
 
 ## Language core (0.1.0)
 
@@ -126,6 +148,7 @@ include/saofara/types       primitive types and checked arithmetic
 include/saofara/sema        scopes, declarations and type checking
 include/saofara/runtime     values and reference interpreter
 include/saofara/ir          typed SAO-IR, lowering, validator and printer
+include/saofara/backend     textual LLVM backend interface
 include/saofara/diagnostics diagnostic model and code registry
 src/                        implementation files
 tests/lexer                 lexer unit tests
@@ -133,6 +156,7 @@ tests/parser                parser unit tests
 tests/sema                  semantic and type-checking tests
 tests/runtime               interpreter tests
 tests/ir                    SAO-IR lowering and validation tests
+tests/backend               native LLVM backend and differential tests
 tests/cli                   CLI integration fixtures and CMake checks
 ```
 
@@ -142,7 +166,7 @@ tests/cli                   CLI integration fixtures and CMake checks
 2. Optimizer: constant folding, copy propagation, CSE, CFG simplification,
    dead blocks and dead-instruction elimination implemented and checked against
    the interpreter.
-3. Optional LLVM backend behind `SAOFARA_ENABLE_LLVM`.
+3. Textual LLVM backend behind `SAOFARA_ENABLE_LLVM`: implemented.
 4. Verification engine, memory model and contracts.
 5. Modules, standard library, package manager and AI agent protocol.
 

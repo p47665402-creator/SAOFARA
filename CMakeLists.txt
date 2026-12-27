@@ -112,11 +112,42 @@ else()
     )
 endif()
 
-# LLVM integration
+# LLVM backend integration
 if(SAOFARA_ENABLE_LLVM)
-    message(FATAL_ERROR
-        "LLVM integration is not implemented yet."
+    add_library(saofara_backend STATIC
+        src/backend/llvm_emitter.cpp
+        src/backend/toolchain.cpp
     )
+
+    target_link_libraries(saofara_backend
+        PUBLIC saofara_ir
+    )
+
+    target_compile_definitions(saofara_backend
+        PUBLIC SAOFARA_HAS_LLVM_BACKEND=1
+    )
+
+    find_program(SAOFARA_CLANG_EXECUTABLE
+        NAMES clang-19 clang
+    )
+
+    if(SAOFARA_CLANG_EXECUTABLE)
+        target_compile_definitions(saofara_backend
+            PUBLIC
+                SAOFARA_CLANG_EXECUTABLE="${SAOFARA_CLANG_EXECUTABLE}"
+        )
+    else()
+        message(WARNING
+            "LLVM backend enabled but clang was not found; "
+            "--emit-object, --emit-exe and --run-native will fail."
+        )
+    endif()
+
+    if(TARGET saofara)
+        target_link_libraries(saofara
+            PRIVATE saofara_backend
+        )
+    endif()
 endif()
 
 # Testing configuration
@@ -195,6 +226,22 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_ir_tests
     )
 
+    # Native backend tests
+    if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)
+        add_executable(saofara_backend_tests
+            tests/backend/llvm_backend_tests.cpp
+        )
+
+        target_link_libraries(saofara_backend_tests
+            PRIVATE saofara_runtime saofara_ir saofara_backend
+        )
+
+        add_test(
+            NAME saofara_backend_tests
+            COMMAND saofara_backend_tests
+        )
+    endif()
+
     # CLI integration test
     if(TARGET saofara)
         add_test(
@@ -271,6 +318,35 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -DPATTERN=module saofara-ir
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ir_opt.cmake
         )
+
+        if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)
+            add_test(
+                NAME saofara_cli_emit_llvm
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                    -DPATTERN=define i32 @main
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/emit_llvm.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_run_native
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                    -DEXPECTED=42
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_emit_object
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                    -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/saofara_cli_program.o
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/emit_object.cmake
+            )
+        endif()
     endif()
 
     message(STATUS

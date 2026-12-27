@@ -370,10 +370,14 @@ and prints the result. The optimizer is covered by differential tests that
 evaluate unoptimized and optimized IR and compare both with the reference
 interpreter.
 
+The validated module is the input to the native backend. With
+`SAOFARA_ENABLE_LLVM=ON`, the compiler emits textual LLVM IR and can produce an
+object file or executable. The backend contract is in
+`NATIVE_BACKEND_SPECIFICATION.md`.
+
 ## 13. Future work
 
 - standalone binary serialization;
 - structured instruction metadata;
 - verifier coverage for dominance edge cases and unreachable regions;
-- LLVM lowering;
 - source maps for native diagnostics.

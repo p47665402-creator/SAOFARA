@@ -87,12 +87,12 @@ Version 0.1.0 currently implements this subset:
 SAOFARA SOURCE -> LEXER -> TOKENS -> PARSER -> AST
 -> SEMANTIC ANALYZER -> TYPE CHECKER
 -> SAO-IR LOWERING -> SAO-IR VALIDATOR -> SAO-IR OPTIMIZER -> VALIDATOR
--> TEXTUAL IR
+-> TEXTUAL IR / LLVM IR / NATIVE OBJECT OR EXECUTABLE
 
 The reference interpreter remains the executable specification used to
-validate the front end and the numeric, scope and control-flow rules. It is not
-a native code generator. The verification engine and LLVM backend are not
-implemented.
+validate the front end and the numeric, scope and control-flow rules. The
+textual LLVM backend and its native differential tests are implemented. The
+verification engine is not implemented.
 
 ---
 
@@ -265,10 +265,11 @@ The repository now implements a typed SAO-IR core:
 - deterministic textual IR output through `saofara --dump-ir FILE`;
 - an optimizer with constant folding, copy propagation, common-subexpression
   elimination, CFG simplification, dead-block elimination and dead-instruction
-  elimination, exposed through `saofara --dump-ir-opt FILE`.
+  elimination, exposed through `saofara --dump-ir-opt FILE`;
+- a textual LLVM backend with checked integer helpers, runtime traps, global
+  initialization and native object/executable emission.
 
-The IR is independent of LLVM. Binary serialization and the native backend
-remain future work.
+The IR is independent of LLVM. Binary serialization remains future work.
 
 ---
 
@@ -293,19 +294,23 @@ Optimizations must respect numeric behavior defined in "NUMERIC_SEMANTICS.md".
 
 12. LLVM Backend
 
-The LLVM backend translates optimized SAO-IR into LLVM intermediate representation.
+The LLVM backend translates optimized SAO-IR into textual LLVM intermediate
+representation. A host `clang` then produces an object file or executable.
 
 Responsibilities:
 
 - Map SAO-IR types to LLVM types.
-- Translate operations.
-- Generate control flow.
-- Generate function definitions.
-- Generate function calls.
-- Preserve memory safety guarantees.
-- Produce target-specific output.
+- Translate operations to direct LLVM instructions or checked runtime helpers.
+- Generate control flow, function definitions, calls and phi nodes.
+- Initialize globals before the exported `@main` wrapper.
+- Report overflow, underflow, division, remainder and uninitialized-global
+  traps.
+- Preserve the reference interpreter's observable behavior.
+- Produce object and executable output through the host toolchain.
 
-LLVM is the initial backend technology.
+LLVM is the initial backend technology. The backend is enabled with
+`SAOFARA_ENABLE_LLVM=ON`. The full contract is in
+`NATIVE_BACKEND_SPECIFICATION.md`.
 
 The architecture must keep SAO-IR independent from LLVM to allow future backend alternatives.
 
@@ -425,12 +430,13 @@ This document defines the initial compiler architecture.
 
 The lexer, recursive-descent parser, AST, semantic analyzer, type checker,
 constant folder, typed SAO-IR, SSA lowering for locals, IR validator, textual
-IR printer, optimizer and reference tree-walking interpreter are implemented in
-C++20. They have unit tests, CLI integration tests, differential interpreter
-tests and stable diagnostics.
+IR printer, optimizer, textual LLVM backend and reference tree-walking
+interpreter are implemented in C++20. They have unit tests, CLI integration
+tests, differential interpreter tests, native differential tests and stable
+diagnostics.
 
-The verification engine, LLVM backend, modules, standard library and package
-manager are not implemented.
+The verification engine, modules, standard library and package manager are not
+implemented.
 
 All remaining components require independent technical specifications,
 implementation and validation.

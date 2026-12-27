@@ -18,16 +18,19 @@ with SSA locals and phi nodes, and a reference tree-walking runtime for the
 - semantic analyzer and type checker: `include/saofara/sema`, `src/sema`
 - primitive types and checked integer arithmetic: `include/saofara/types`
 - reference interpreter: `include/saofara/runtime`, `src/runtime`
-- typed SAO-IR, lowering, validator, printer and optimizer:
+- typed SAO-IR, lowering, validator, printer and optimizer;
+- textual LLVM backend with checked integer helpers, traps and native output:
   `include/saofara/ir`, `src/ir`
 - AST printer: `include/saofara/ast/ast_printer.hpp`, `src/ast`
 - CLI: `src/main.cpp`
 
 The optimizer performs constant folding, copy propagation, common-subexpression
 elimination, CFG simplification, dead-block elimination and dead-instruction
-elimination. The LLVM backend, verification engine, modules, standard library,
-package manager and JSON diagnostic protocol are not implemented. The milestone
-plan is in `ROADMAP.md`.
+elimination. The textual LLVM backend emits checked native code through a host
+`clang` when `SAOFARA_ENABLE_LLVM=ON`. The verification engine, modules, standard
+library, package manager and JSON diagnostic protocol are not implemented. The
+milestone plan is in `ROADMAP.md`; the backend contract is in
+`NATIVE_BACKEND_SPECIFICATION.md`.
 
 ## Build and test
 
@@ -93,11 +96,20 @@ Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 - `tests/runtime/interpreter_tests.cpp`
 - `tests/ir/ir_tests.cpp`
 - `tests/ir/ir_eval.hpp` evaluates IR for differential optimizer tests
+- `tests/backend/llvm_backend_tests.cpp` emits and runs native code
 - `tests/cli/*.sao` plus CMake driver scripts
 - `tests/support/test_support.hpp` compiles a source string through lexer, parser
   and semantic analyzer for unit tests.
 
-Use sanitizers for compiler changes:
+Build and test the native backend:
+
+```sh
+cmake -S . -B build-llvm -DSAOFARA_BUILD_TESTS=ON -DSAOFARA_ENABLE_LLVM=ON
+cmake --build build-llvm --parallel
+ctest --test-dir build-llvm --output-on-failure
+```
+
+`SAOFARA_CLANG` overrides the detected `clang`. Use sanitizers for compiler changes:
 
 ```sh
 cmake -S . -B build-asan -DSAOFARA_BUILD_TESTS=ON \

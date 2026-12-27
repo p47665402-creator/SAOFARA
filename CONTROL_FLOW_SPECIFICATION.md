@@ -328,8 +328,9 @@ Status: Initial Design
 This document specifies intended compiler behavior and architecture.
 
 Source-level `if`, `else`, `while`, blocks and returns are implemented in the
-parser, type checker and reference interpreter. The CFG builder, validator,
-SSA construction, loop analysis and LLVM backend are not implemented.
+parser, type checker, CFG builder, validator, SSA construction and reference
+interpreter. The textual LLVM backend is implemented. Loop analysis and advanced
+CFG optimization are not implemented.
 
 Implementation MUST continue to be accompanied by tests and conformance checks.
 

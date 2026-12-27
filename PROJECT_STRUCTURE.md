@@ -4,7 +4,7 @@ Document: Project Structure
 Version: 0.1.0
 Status: Initial Design
 Project: SAOFARA Programming Language
-Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, SAO-IR, optimizer, reference interpreter)
+Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, SAO-IR, optimizer, LLVM backend, reference interpreter)
 Target Language: C++20
 Planned Build System: CMake
 Planned Compiler Backend: LLVM
@@ -17,7 +17,7 @@ This document defines the proposed directory structure and organization of the S
 
 It establishes a maintainable foundation for implementing the SAOFARA compiler and its supporting tools.
 
-This document describes the intended project organization. The lexer, parser, AST, semantic analyzer, type checker, typed SAO-IR, IR validator, IR printer, optimizer, reference interpreter and the check/run/dump CLI commands are implemented. Verification, the LLVM backend, modules and the standard library are not implemented.
+This document describes the intended project organization. The lexer, parser, AST, semantic analyzer, type checker, typed SAO-IR, IR validator, IR printer, optimizer, textual LLVM backend, reference interpreter and the check/run/dump/native CLI commands are implemented. Verification, modules and the standard library are not implemented.
 
 2. Design Principles
 
@@ -255,7 +255,9 @@ It currently supports:
 - CFG, type, phi-consistency and dominance validation.
 - Deterministic textual IR printing.
 - Constant folding, copy propagation, CSE, CFG simplification, dead-block
-  elimination and dead-instruction elimination with a fixed-point pass manager.
+  elimination and dead-instruction elimination with a fixed-point pass manager;
+- textual LLVM emission, checked integer helpers, runtime traps and native
+  object/executable generation.
 
 The implementation follows the architecture in "COMPILER_ARCHITECTURE.md".
 A standalone instruction-set and serialization specification remains future
@@ -279,7 +281,8 @@ Optimization must preserve program semantics.
 
 The backend should translate validated SAOFARA intermediate representation into native output.
 
-The planned LLVM integration should be isolated behind well-defined interfaces.
+The LLVM integration is isolated behind the `saofara_backend` interface and the
+`SAOFARA_ENABLE_LLVM` build option.
 
 Backend responsibilities include:
 
@@ -458,7 +461,7 @@ The root "CMakeLists.txt" should eventually define:
 - Compiler targets.
 - Subdirectories.
 - Testing integration.
-- Optional LLVM integration.
+- Optional LLVM backend integration.
 
 The project should require C++20 explicitly.
 
@@ -489,7 +492,8 @@ Each dependency should have:
 - A security review.
 - A reproducible acquisition method.
 
-LLVM integration should use a documented and compatible version.
+LLVM integration uses a host `clang` that accepts opaque-pointer textual IR
+(LLVM 15 or newer) and is documented in `NATIVE_BACKEND_SPECIFICATION.md`.
 
 31. Module Boundaries
 
@@ -650,7 +654,7 @@ Implemented elements:
 Planned elements:
 
 - Verification engine.
-- LLVM backend.
+- Verification engine.
 - Modules, standard library and package manager.
 - JSON diagnostic protocol.
 - Remaining project directories and tools.

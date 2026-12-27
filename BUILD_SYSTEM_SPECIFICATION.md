@@ -461,7 +461,9 @@ Conflicting definitions MUST be resolved through explicit specification updates.
 
 This document defines the initial SAOFARA Build System design.
 
-It does not establish that CMake configuration, compiler targets, LLVM integration, CI workflows, or packaging tools have been implemented.
+CMake configuration, compiler targets, the optional textual LLVM backend,
+GitHub Actions CI workflows and automated tests are implemented. Packaging tools
+are not implemented.
 
 Implementation requires source code, build configuration, automated tests, and verification.
 

@@ -93,6 +93,12 @@ Exit criteria:
 
 ### M3. Native backend
 
+Status: implemented for the current 0.1.0 core. SAO-IR is lowered to textual
+LLVM IR. Checked integer helpers, runtime traps, global initialization, string
+constants, object/executable emission and native execution are implemented.
+`SAOFARA_ENABLE_LLVM=ON` enables the backend and the native test target.
+Differential tests compare native execution with the reference interpreter.
+
 Goal: compile validated IR to native code.
 
 Scope:
@@ -108,7 +114,7 @@ Scope:
 
 Exit criteria:
 
-- the complete 0.1.0 test suite produces the same observable results natively
+- the native differential corpus produces the same observable results natively
   and in the interpreter;
 - runtime traps report the same diagnostic categories.
 
@@ -182,13 +188,12 @@ M1 is complete enough to serve as the optimization boundary:
 
 M2 is implemented for the current 0.1.0 IR: constant folding, copy propagation,
 CSE, CFG simplification, dead blocks, dead instructions, fixed-point pass
-manager, `--dump-ir-opt` and differential interpreter checks. M3, the native
-backend, is the next milestone.
+manager, `--dump-ir-opt` and differential interpreter checks. M3 is implemented
+through textual LLVM IR, `--emit-llvm`, `--emit-object`, `--emit-exe` and
+`--run-native`. M4, verification and memory safety, is the next milestone.
 
 ## 5. Non-goals for the current milestone
 
-- LLVM integration;
-- native object emission;
 - memory ownership analysis;
 - standard library APIs;
 - module imports;

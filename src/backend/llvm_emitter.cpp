@@ -1,0 +1,1266 @@
+#include "saofara/backend/llvm_backend.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <iomanip>
+#include <map>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace saofara::backend {
+
+namespace {
+
+using ir::BasicBlock;
+using ir::BlockId;
+using ir::Function;
+using ir::Global;
+using ir::Instruction;
+using ir::InstructionKind;
+using ir::Module;
+using ir::TerminatorKind;
+using ir::Type;
+using ir::TypeKind;
+using ir::ValueId;
+using lexer::TokenType;
+
+std::string sanitize(std::string_view name) {
+    std::string result;
+    result.reserve(name.size());
+
+    for (const char character : name) {
+        const unsigned char value = static_cast<unsigned char>(character);
+
+        if ((value >= 'a' && value <= 'z') ||
+            (value >= 'A' && value <= 'Z') ||
+            (value >= '0' && value <= '9') ||
+            character == '_') {
+            result.push_back(character);
+        } else {
+            result.push_back('_');
+        }
+    }
+
+    return result.empty() ? "anonymous" : result;
+}
+
+std::string escape_c_string(std::string_view text) {
+    std::ostringstream out;
+
+    for (const char character : text) {
+        const unsigned char value = static_cast<unsigned char>(character);
+
+        if (value >= 0x20 && value <= 0x7E &&
+            character != '"' && character != '\\') {
+            out << character;
+        } else if (character == '"') {
+            out << "\\22";
+        } else if (character == '\\') {
+            out << "\\5C";
+        } else {
+            out << '\\' << std::hex << std::uppercase << std::setw(2)
+                << std::setfill('0') << static_cast<unsigned int>(value)
+                << std::dec;
+        }
+    }
+
+    out << "\\00";
+    return out.str();
+}
+
+std::string escape_ir_string(std::string_view text) {
+    std::string result;
+
+    for (const char character : text) {
+        if (character == '"' || character == '\\') {
+            result.push_back('\\');
+        }
+
+        result.push_back(character);
+    }
+
+    return result;
+}
+
+std::string float_literal(TypeKind kind, double value) {
+    if (std::isnan(value)) {
+        return "0x7FF8000000000000";
+    }
+
+    if (std::isinf(value)) {
+        return value < 0.0 ? "0xFFF0000000000000"
+                           : "0x7FF0000000000000";
+    }
+
+    if (kind == TypeKind::F32) {
+        value = static_cast<double>(static_cast<float>(value));
+    }
+
+    std::ostringstream out;
+    out << std::showpoint
+        << std::setprecision(kind == TypeKind::F32 ? 9 : 17)
+        << value;
+    return out.str();
+}
+
+class Emitter {
+public:
+    explicit Emitter(const Module& module)
+        : module_(module) {}
+
+    [[nodiscard]] EmitResult run() {
+        collect_symbols();
+
+        if (failed_) {
+            return failure();
+        }
+
+        emit_header();
+        emit_runtime_declarations();
+        emit_string_globals();
+        emit_global_declarations();
+        emit_trap_functions();
+        emit_load_helpers();
+        emit_arithmetic_helpers();
+
+        for (const Function& function : module_.functions) {
+            emit_function(function);
+
+            if (failed_) {
+                return failure();
+            }
+        }
+
+        emit_main_wrapper();
+
+        if (failed_) {
+            return failure();
+        }
+
+        EmitResult result;
+        result.ok = true;
+        result.text = out_.str();
+        return result;
+    }
+
+private:
+    enum class IntegerOp {
+        Add,
+        Subtract,
+        Multiply,
+        Divide,
+        Remainder,
+        Negate
+    };
+
+    const Module& module_;
+    std::ostringstream out_;
+    std::map<std::string, std::string> function_symbols_;
+    std::map<std::string, std::string> global_symbols_;
+    std::map<std::string, std::string> string_symbols_;
+    std::vector<std::pair<std::string, std::string>> string_globals_;
+    std::map<ValueId, std::string> operands_;
+    std::string error_;
+    bool failed_ = false;
+
+    void fail(std::string message) {
+        if (!failed_) {
+            failed_ = true;
+            error_ = std::move(message);
+        }
+    }
+
+    [[nodiscard]] EmitResult failure() const {
+        EmitResult result;
+        result.ok = false;
+        result.error = error_;
+        return result;
+    }
+
+    [[nodiscard]] std::string function_symbol(const std::string& name) const {
+        const auto iterator = function_symbols_.find(name);
+        return iterator == function_symbols_.end() ? std::string{} : iterator->second;
+    }
+
+    [[nodiscard]] std::string global_symbol(const std::string& name) const {
+        const auto iterator = global_symbols_.find(name);
+        return iterator == global_symbols_.end() ? std::string{} : iterator->second;
+    }
+
+    [[nodiscard]] static std::string initialized_symbol(
+        const std::string& symbol
+    ) {
+        return symbol + ".init";
+    }
+
+    [[nodiscard]] static std::string reg(ValueId value) {
+        return "%v" + std::to_string(value);
+    }
+
+    [[nodiscard]] static std::string block_label(BlockId block) {
+        return "bb" + std::to_string(block);
+    }
+
+    [[nodiscard]] static std::string llvm_type(TypeKind kind) {
+        switch (kind) {
+            case TypeKind::Unit: return "void";
+            case TypeKind::Bool: return "i1";
+            case TypeKind::I8:
+            case TypeKind::U8: return "i8";
+            case TypeKind::I16:
+            case TypeKind::U16: return "i16";
+            case TypeKind::I32:
+            case TypeKind::U32: return "i32";
+            case TypeKind::I64:
+            case TypeKind::U64: return "i64";
+            case TypeKind::F32: return "float";
+            case TypeKind::F64: return "double";
+            case TypeKind::Str: return "ptr";
+            case TypeKind::Invalid: return "void";
+        }
+
+        return "void";
+    }
+
+    [[nodiscard]] static std::string integer_suffix(TypeKind kind) {
+        switch (kind) {
+            case TypeKind::I8: return "i8";
+            case TypeKind::I16: return "i16";
+            case TypeKind::I32: return "i32";
+            case TypeKind::I64: return "i64";
+            case TypeKind::U8: return "u8";
+            case TypeKind::U16: return "u16";
+            case TypeKind::U32: return "u32";
+            case TypeKind::U64: return "u64";
+            default: return {};
+        }
+    }
+
+    [[nodiscard]] static std::string load_suffix(TypeKind kind) {
+        switch (kind) {
+            case TypeKind::Bool: return "bool";
+            case TypeKind::I8: return "i8";
+            case TypeKind::I16: return "i16";
+            case TypeKind::I32: return "i32";
+            case TypeKind::I64: return "i64";
+            case TypeKind::U8: return "u8";
+            case TypeKind::U16: return "u16";
+            case TypeKind::U32: return "u32";
+            case TypeKind::U64: return "u64";
+            case TypeKind::F32: return "f32";
+            case TypeKind::F64: return "f64";
+            case TypeKind::Str: return "str";
+            default: return {};
+        }
+    }
+
+    [[nodiscard]] static bool is_signed(TypeKind kind) {
+        return types::is_signed_integer(kind);
+    }
+
+    [[nodiscard]] static std::string min_literal(TypeKind kind) {
+        return std::to_string(types::integer_bounds(kind).min_signed);
+    }
+
+    void collect_symbols() {
+        for (const Global& global : module_.globals) {
+            global_symbols_[global.name] =
+                "sao_global_" + sanitize(global.name);
+        }
+
+        for (const Function& function : module_.functions) {
+            function_symbols_[function.name] =
+                "sao_fn_" + sanitize(function.name);
+        }
+
+        for (const Function& function : module_.functions) {
+            for (const BasicBlock& block : function.blocks) {
+                for (const Instruction& instruction : block.instructions) {
+                    if (instruction.kind == InstructionKind::Constant &&
+                        instruction.type.kind == TypeKind::Str &&
+                        instruction.literal.kind ==
+                            ast::LiteralValue::Kind::String) {
+                        (void)add_string(instruction.literal.string);
+                    }
+                }
+            }
+        }
+    }
+
+    [[nodiscard]] std::string add_string(const std::string& value) {
+        const auto existing = string_symbols_.find(value);
+
+        if (existing != string_symbols_.end()) {
+            return existing->second;
+        }
+
+        const std::string symbol =
+            "sao_string_" + std::to_string(string_globals_.size());
+        string_symbols_[value] = symbol;
+        string_globals_.push_back({symbol, value});
+        return symbol;
+    }
+
+    void emit_header() {
+        out_ << "; ModuleID = 'saofara'\n";
+        out_ << "source_filename = \""
+             << escape_ir_string(module_.source_name) << "\"\n\n";
+    }
+
+    void emit_runtime_declarations() {
+        out_ << "declare i64 @write(i32, ptr, i64)\n";
+        out_ << "declare void @exit(i32)\n";
+        out_ << "declare i32 @strcmp(ptr, ptr)\n\n";
+    }
+
+    void emit_c_string_global(
+        const std::string& symbol,
+        const std::string& text
+    ) {
+        out_ << '@' << symbol << " = private unnamed_addr constant ["
+             << (text.size() + 1) << " x i8] c\""
+             << escape_c_string(text) << "\"\n";
+    }
+
+    void emit_string_globals() {
+        for (const auto& [symbol, value] : string_globals_) {
+            emit_c_string_global(symbol, value);
+        }
+
+        if (!string_globals_.empty()) {
+            out_ << '\n';
+        }
+    }
+
+    void emit_global_declarations() {
+        for (const Global& global : module_.globals) {
+            const std::string symbol = global_symbol(global.name);
+
+            if (global.type.kind == TypeKind::Str) {
+                out_ << '@' << symbol << " = internal global ptr null\n";
+            } else {
+                out_ << '@' << symbol << " = internal global "
+                     << llvm_type(global.type.kind) << " zeroinitializer\n";
+            }
+
+            out_ << '@' << initialized_symbol(symbol)
+                 << " = internal global i1 false\n";
+        }
+
+        if (!module_.globals.empty()) {
+            out_ << '\n';
+        }
+    }
+
+    void emit_trap_definition(
+        const std::string& name,
+        const std::string& message_symbol,
+        const std::string& message
+    ) {
+        out_ << "define internal void @" << name << "() {\n";
+        out_ << "entry:\n";
+        out_ << "  %ignored = call i64 @write(i32 2, ptr @"
+             << message_symbol << ", i64 " << message.size() << ")\n";
+        out_ << "  call void @exit(i32 1)\n";
+        out_ << "  unreachable\n";
+        out_ << "}\n\n";
+    }
+
+    void emit_trap_functions() {
+        const std::vector<std::pair<std::string, std::string>> traps = {
+            {"sao_msg_overflow", "SAOFARA runtime error: integer overflow\n"},
+            {"sao_msg_underflow", "SAOFARA runtime error: integer underflow\n"},
+            {"sao_msg_division_by_zero", "SAOFARA runtime error: division by zero\n"},
+            {"sao_msg_remainder_by_zero", "SAOFARA runtime error: remainder by zero\n"},
+            {"sao_msg_uninitialized_global", "SAOFARA runtime error: load of an uninitialized global\n"},
+            {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"}
+        };
+
+        for (const auto& [symbol, message] : traps) {
+            emit_c_string_global(symbol, message);
+        }
+
+        out_ << '\n';
+        emit_trap_definition(
+            "sao_trap_overflow",
+            "sao_msg_overflow",
+            traps[0].second
+        );
+        emit_trap_definition(
+            "sao_trap_underflow",
+            "sao_msg_underflow",
+            traps[1].second
+        );
+        emit_trap_definition(
+            "sao_trap_division_by_zero",
+            "sao_msg_division_by_zero",
+            traps[2].second
+        );
+        emit_trap_definition(
+            "sao_trap_remainder_by_zero",
+            "sao_msg_remainder_by_zero",
+            traps[3].second
+        );
+        emit_trap_definition(
+            "sao_trap_uninitialized_global",
+            "sao_msg_uninitialized_global",
+            traps[4].second
+        );
+        emit_trap_definition(
+            "sao_trap_unreachable",
+            "sao_msg_unreachable",
+            traps[5].second
+        );
+    }
+
+    void emit_load_helper(TypeKind kind) {
+        const std::string suffix = load_suffix(kind);
+
+        if (suffix.empty()) {
+            return;
+        }
+
+        const std::string type = llvm_type(kind);
+        out_ << "define internal " << type << " @sao_load_" << suffix
+             << "(ptr %data, ptr %initialized) {\n";
+        out_ << "entry:\n";
+        out_ << "  %init = load i1, ptr %initialized\n";
+        out_ << "  br i1 %init, label %ok, label %trap\n";
+        out_ << "trap:\n";
+        out_ << "  call void @sao_trap_uninitialized_global()\n";
+        out_ << "  unreachable\n";
+        out_ << "ok:\n";
+        out_ << "  %value = load " << type << ", ptr %data\n";
+        out_ << "  ret " << type << " %value\n";
+        out_ << "}\n\n";
+    }
+
+    void emit_load_helpers() {
+        const std::vector<TypeKind> kinds = {
+            TypeKind::Bool,
+            TypeKind::I8,
+            TypeKind::I16,
+            TypeKind::I32,
+            TypeKind::I64,
+            TypeKind::U8,
+            TypeKind::U16,
+            TypeKind::U32,
+            TypeKind::U64,
+            TypeKind::F32,
+            TypeKind::F64,
+            TypeKind::Str
+        };
+
+        for (const TypeKind kind : kinds) {
+            emit_load_helper(kind);
+        }
+    }
+
+    void emit_arithmetic_helper(TypeKind kind, IntegerOp op) {
+        const std::string suffix = integer_suffix(kind);
+        const std::string type = llvm_type(kind);
+        const bool signed_kind = is_signed(kind);
+        const std::string helper_name =
+            "sao_" + suffix + "_" + [&]() {
+                switch (op) {
+                    case IntegerOp::Add: return "add";
+                    case IntegerOp::Subtract: return "sub";
+                    case IntegerOp::Multiply: return "mul";
+                    case IntegerOp::Divide: return "div";
+                    case IntegerOp::Remainder: return "rem";
+                    case IntegerOp::Negate: return "neg";
+                }
+                return "unknown";
+            }();
+
+        if (op == IntegerOp::Negate) {
+            if (!signed_kind) {
+                return;
+            }
+
+            out_ << "define internal " << type << " @" << helper_name
+                 << "(" << type << " %a) {\n";
+            out_ << "entry:\n";
+            out_ << "  %minimum = icmp eq " << type << " %a, "
+                 << min_literal(kind) << "\n";
+            out_ << "  br i1 %minimum, label %overflow, label %ok\n";
+            out_ << "overflow:\n";
+            out_ << "  call void @sao_trap_overflow()\n";
+            out_ << "  unreachable\n";
+            out_ << "ok:\n";
+            out_ << "  %result = sub " << type << " 0, %a\n";
+            out_ << "  ret " << type << " %result\n";
+            out_ << "}\n\n";
+            return;
+        }
+
+        out_ << "define internal " << type << " @" << helper_name
+             << "(" << type << " %a, " << type << " %b) {\n";
+        out_ << "entry:\n";
+
+        if (op == IntegerOp::Divide || op == IntegerOp::Remainder) {
+            out_ << "  %zero = icmp eq " << type << " %b, 0\n";
+            out_ << "  br i1 %zero, label %div_zero, label %check\n";
+            out_ << "div_zero:\n";
+            out_ << "  call void @sao_trap_"
+                 << (op == IntegerOp::Divide ? "division" : "remainder")
+                 << "_by_zero()\n";
+            out_ << "  unreachable\n";
+            out_ << "check:\n";
+
+            if (signed_kind) {
+                out_ << "  %minimum = icmp eq " << type << " %a, "
+                     << min_literal(kind) << "\n";
+                out_ << "  %minus_one = icmp eq " << type << " %b, -1\n";
+                out_ << "  %overflow = and i1 %minimum, %minus_one\n";
+
+                if (op == IntegerOp::Divide) {
+                    out_ << "  br i1 %overflow, label %overflow_trap, "
+                            "label %ok\n";
+                    out_ << "overflow_trap:\n";
+                    out_ << "  call void @sao_trap_overflow()\n";
+                    out_ << "  unreachable\n";
+                    out_ << "ok:\n";
+                    out_ << "  %result = sdiv " << type << " %a, %b\n";
+                } else {
+                    out_ << "  br i1 %overflow, label %special, label %ok\n";
+                    out_ << "special:\n";
+                    out_ << "  ret " << type << " 0\n";
+                    out_ << "ok:\n";
+                    out_ << "  %result = srem " << type << " %a, %b\n";
+                }
+            } else {
+                out_ << "  br label %ok\n";
+                out_ << "ok:\n";
+                out_ << "  %result = "
+                     << (op == IntegerOp::Divide ? "udiv" : "urem")
+                     << " " << type << " %a, %b\n";
+            }
+
+            out_ << "  ret " << type << " %result\n";
+            out_ << "}\n\n";
+            return;
+        }
+
+        const std::string intrinsic = signed_kind
+            ? (op == IntegerOp::Add ? "sadd"
+               : op == IntegerOp::Subtract ? "ssub"
+                                           : "smul")
+            : (op == IntegerOp::Add ? "uadd"
+               : op == IntegerOp::Subtract ? "usub"
+                                           : "umul");
+
+        out_ << "  %pair = call { " << type << ", i1 } @llvm."
+             << intrinsic << ".with.overflow." << type << "("
+             << type << " %a, " << type << " %b)\n";
+        out_ << "  %result = extractvalue { " << type
+             << ", i1 } %pair, 0\n";
+        out_ << "  %overflow = extractvalue { " << type
+             << ", i1 } %pair, 1\n";
+
+        if (signed_kind) {
+            out_ << "  br i1 %overflow, label %overflow_check, label %ok\n";
+            out_ << "overflow_check:\n";
+
+            if (op == IntegerOp::Add) {
+                out_ << "  %a_negative = icmp slt " << type << " %a, 0\n";
+                out_ << "  %b_negative = icmp slt " << type << " %b, 0\n";
+                out_ << "  %underflow = and i1 %a_negative, %b_negative\n";
+            } else if (op == IntegerOp::Subtract) {
+                out_ << "  %underflow = icmp sgt " << type << " %b, 0\n";
+            } else {
+                out_ << "  %a_negative = icmp slt " << type << " %a, 0\n";
+                out_ << "  %b_negative = icmp slt " << type << " %b, 0\n";
+                out_ << "  %same_sign = icmp eq i1 %a_negative, %b_negative\n";
+                out_ << "  br i1 %same_sign, label %overflow_trap, "
+                        "label %underflow_trap\n";
+                out_ << "underflow_trap:\n";
+                out_ << "  call void @sao_trap_underflow()\n";
+                out_ << "  unreachable\n";
+                out_ << "overflow_trap:\n";
+                out_ << "  call void @sao_trap_overflow()\n";
+                out_ << "  unreachable\n";
+                out_ << "ok:\n";
+                out_ << "  ret " << type << " %result\n";
+                out_ << "}\n\n";
+                return;
+            }
+
+            out_ << "  br i1 %underflow, label %underflow_trap, "
+                    "label %overflow_trap\n";
+            out_ << "underflow_trap:\n";
+            out_ << "  call void @sao_trap_underflow()\n";
+            out_ << "  unreachable\n";
+            out_ << "overflow_trap:\n";
+            out_ << "  call void @sao_trap_overflow()\n";
+            out_ << "  unreachable\n";
+        } else if (op == IntegerOp::Subtract) {
+            out_ << "  br i1 %overflow, label %underflow_trap, label %ok\n";
+            out_ << "underflow_trap:\n";
+            out_ << "  call void @sao_trap_underflow()\n";
+            out_ << "  unreachable\n";
+        } else {
+            out_ << "  br i1 %overflow, label %overflow_trap, label %ok\n";
+            out_ << "overflow_trap:\n";
+            out_ << "  call void @sao_trap_overflow()\n";
+            out_ << "  unreachable\n";
+        }
+
+        out_ << "ok:\n";
+        out_ << "  ret " << type << " %result\n";
+        out_ << "}\n\n";
+    }
+
+    void emit_arithmetic_helpers() {
+        const std::vector<TypeKind> kinds = {
+            TypeKind::I8,
+            TypeKind::I16,
+            TypeKind::I32,
+            TypeKind::I64,
+            TypeKind::U8,
+            TypeKind::U16,
+            TypeKind::U32,
+            TypeKind::U64
+        };
+
+        for (const TypeKind kind : kinds) {
+            for (const IntegerOp op : {
+                     IntegerOp::Add,
+                     IntegerOp::Subtract,
+                     IntegerOp::Multiply,
+                     IntegerOp::Divide,
+                     IntegerOp::Remainder,
+                     IntegerOp::Negate
+                 }) {
+                emit_arithmetic_helper(kind, op);
+            }
+        }
+    }
+
+    [[nodiscard]] std::string operand(ValueId value) {
+        const auto iterator = operands_.find(value);
+
+        if (iterator != operands_.end()) {
+            return iterator->second;
+        }
+
+        return reg(value);
+    }
+
+    [[nodiscard]] std::string typed_operand(
+        ValueId value,
+        TypeKind kind
+    ) {
+        return llvm_type(kind) + " " + operand(value);
+    }
+
+    [[nodiscard]] std::string constant_operand(const Instruction& instruction) {
+        const TypeKind kind = instruction.type.kind;
+        const auto& literal = instruction.literal;
+
+        switch (kind) {
+            case TypeKind::Bool:
+                if (literal.kind != ast::LiteralValue::Kind::Bool) {
+                    fail("bool constant has the wrong literal kind");
+                    return {};
+                }
+                return literal.boolean ? "true" : "false";
+            case TypeKind::I8:
+            case TypeKind::I16:
+            case TypeKind::I32:
+            case TypeKind::I64:
+                if (literal.kind !=
+                    ast::LiteralValue::Kind::SignedInteger) {
+                    fail("signed constant has the wrong literal kind");
+                    return {};
+                }
+                return std::to_string(literal.signed_integer);
+            case TypeKind::U8:
+            case TypeKind::U16:
+            case TypeKind::U32:
+            case TypeKind::U64:
+                if (literal.kind !=
+                    ast::LiteralValue::Kind::UnsignedInteger) {
+                    fail("unsigned constant has the wrong literal kind");
+                    return {};
+                }
+                return std::to_string(literal.unsigned_integer);
+            case TypeKind::F32:
+            case TypeKind::F64:
+                if (literal.kind != ast::LiteralValue::Kind::Float) {
+                    fail("float constant has the wrong literal kind");
+                    return {};
+                }
+                return float_literal(kind, literal.floating);
+            case TypeKind::Str:
+                if (literal.kind != ast::LiteralValue::Kind::String) {
+                    fail("string constant has the wrong literal kind");
+                    return {};
+                }
+                return "@" + add_string(literal.string);
+            case TypeKind::Unit:
+            case TypeKind::Invalid:
+                fail("constant has an invalid type");
+                return {};
+        }
+
+        fail("unknown constant type");
+        return {};
+    }
+
+    void collect_constants(const Function& function) {
+        for (const BasicBlock& block : function.blocks) {
+            for (const Instruction& instruction : block.instructions) {
+                if (instruction.kind != InstructionKind::Constant ||
+                    !instruction.has_result()) {
+                    continue;
+                }
+
+                const std::string value = constant_operand(instruction);
+
+                if (failed_) {
+                    return;
+                }
+
+                operands_[instruction.result] = value;
+            }
+        }
+    }
+
+    [[nodiscard]] std::string integer_compare_predicate(
+        TokenType op,
+        bool signed_kind
+    ) {
+        switch (op) {
+            case TokenType::Less: return signed_kind ? "slt" : "ult";
+            case TokenType::LessEqual: return signed_kind ? "sle" : "ule";
+            case TokenType::Greater: return signed_kind ? "sgt" : "ugt";
+            case TokenType::GreaterEqual: return signed_kind ? "sge" : "uge";
+            case TokenType::EqualEqual: return "eq";
+            case TokenType::BangEqual: return "ne";
+            default: return {};
+        }
+    }
+
+    [[nodiscard]] std::string float_compare_predicate(TokenType op) {
+        switch (op) {
+            case TokenType::Less: return "olt";
+            case TokenType::LessEqual: return "ole";
+            case TokenType::Greater: return "ogt";
+            case TokenType::GreaterEqual: return "oge";
+            case TokenType::EqualEqual: return "oeq";
+            case TokenType::BangEqual: return "une";
+            default: return {};
+        }
+    }
+
+    [[nodiscard]] std::string arithmetic_helper_name(
+        TypeKind kind,
+        TokenType op
+    ) {
+        const std::string suffix = integer_suffix(kind);
+        std::string operation;
+
+        switch (op) {
+            case TokenType::Plus: operation = "add"; break;
+            case TokenType::Minus: operation = "sub"; break;
+            case TokenType::Star: operation = "mul"; break;
+            case TokenType::Slash: operation = "div"; break;
+            case TokenType::Percent: operation = "rem"; break;
+            default: break;
+        }
+
+        if (suffix.empty() || operation.empty()) {
+            return {};
+        }
+
+        return "sao_" + suffix + "_" + operation;
+    }
+
+    void emit_instruction(
+        const Function& function,
+        const Instruction& instruction
+    ) {
+        switch (instruction.kind) {
+            case InstructionKind::Constant:
+                return;
+            case InstructionKind::Phi: {
+                if (!instruction.has_result() ||
+                    instruction.incoming.empty()) {
+                    fail("invalid phi instruction");
+                    return;
+                }
+
+                out_ << "  " << reg(instruction.result) << " = phi "
+                     << llvm_type(instruction.type.kind) << " ";
+
+                for (std::size_t index = 0;
+                     index < instruction.incoming.size();
+                     ++index) {
+                    if (index != 0) {
+                        out_ << ", ";
+                    }
+
+                    const auto& incoming = instruction.incoming[index];
+                    out_ << '[' << operand(incoming.value) << ", %"
+                         << block_label(incoming.block) << ']';
+                }
+
+                out_ << '\n';
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::Unary: {
+                if (!instruction.has_result() ||
+                    instruction.operands.size() != 1) {
+                    fail("invalid unary instruction");
+                    return;
+                }
+
+                const std::string value = typed_operand(
+                    instruction.operands[0],
+                    instruction.type.kind
+                );
+
+                if (instruction.op == TokenType::Bang) {
+                    out_ << "  " << reg(instruction.result)
+                         << " = xor " << value << ", true\n";
+                } else if (instruction.op == TokenType::Minus) {
+                    if (instruction.type.kind == TypeKind::F32 ||
+                        instruction.type.kind == TypeKind::F64) {
+                        out_ << "  " << reg(instruction.result)
+                             << " = fneg " << value << '\n';
+                    } else {
+                        const std::string helper =
+                            "sao_" + integer_suffix(instruction.type.kind) +
+                            "_neg";
+
+                        if (integer_suffix(instruction.type.kind).empty()) {
+                            fail("integer negation on a non-integer type");
+                            return;
+                        }
+
+                        out_ << "  " << reg(instruction.result) << " = call "
+                             << llvm_type(instruction.type.kind) << " @"
+                             << helper << '(' << value << ")\n";
+                    }
+                } else {
+                    fail("unsupported unary operator");
+                    return;
+                }
+
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::Binary: {
+                if (!instruction.has_result() ||
+                    instruction.operands.size() != 2) {
+                    fail("invalid binary instruction");
+                    return;
+                }
+
+                const TypeKind operand_kind =
+                    function.value_type(instruction.operands[0]).kind;
+                const std::string left = typed_operand(
+                    instruction.operands[0],
+                    operand_kind
+                );
+                const std::string right =
+                    operand(instruction.operands[1]);
+                const std::string right_typed = typed_operand(
+                    instruction.operands[1],
+                    operand_kind
+                );
+
+                if (types::is_integer(operand_kind)) {
+                    const std::string predicate =
+                        integer_compare_predicate(
+                            instruction.op,
+                            is_signed(operand_kind)
+                        );
+
+                    if (!predicate.empty()) {
+                        out_ << "  " << reg(instruction.result)
+                             << " = icmp " << predicate << ' '
+                             << left << ", " << right << '\n';
+                    } else {
+                        const std::string helper = arithmetic_helper_name(
+                            operand_kind,
+                            instruction.op
+                        );
+
+                        if (helper.empty()) {
+                            fail("unsupported integer binary operator");
+                            return;
+                        }
+
+                        out_ << "  " << reg(instruction.result) << " = call "
+                             << llvm_type(instruction.type.kind) << " @"
+                             << helper << '(' << left << ", "
+                             << right_typed << ")\n";
+                    }
+                } else if (types::is_float(operand_kind)) {
+                    const std::string predicate =
+                        float_compare_predicate(instruction.op);
+
+                    if (!predicate.empty()) {
+                        out_ << "  " << reg(instruction.result)
+                             << " = fcmp " << predicate << ' '
+                             << left << ", " << right << '\n';
+                    } else {
+                        std::string operation;
+
+                        switch (instruction.op) {
+                            case TokenType::Plus: operation = "fadd"; break;
+                            case TokenType::Minus: operation = "fsub"; break;
+                            case TokenType::Star: operation = "fmul"; break;
+                            case TokenType::Slash: operation = "fdiv"; break;
+                            default: break;
+                        }
+
+                        if (operation.empty()) {
+                            fail("unsupported floating-point operator");
+                            return;
+                        }
+
+                        out_ << "  " << reg(instruction.result) << " = "
+                             << operation << ' ' << left << ", " << right
+                             << '\n';
+                    }
+                } else if (operand_kind == TypeKind::Bool) {
+                    if (instruction.op == TokenType::AndAnd) {
+                        out_ << "  " << reg(instruction.result)
+                             << " = and " << left << ", " << right
+                             << '\n';
+                    } else if (instruction.op == TokenType::OrOr) {
+                        out_ << "  " << reg(instruction.result)
+                             << " = or " << left << ", " << right
+                             << '\n';
+                    } else if (instruction.op == TokenType::EqualEqual ||
+                               instruction.op == TokenType::BangEqual) {
+                        out_ << "  " << reg(instruction.result)
+                             << " = icmp "
+                             << (instruction.op == TokenType::EqualEqual
+                                     ? "eq"
+                                     : "ne")
+                             << ' ' << left << ", " << right << '\n';
+                    } else {
+                        fail("unsupported boolean binary operator");
+                        return;
+                    }
+                } else if (operand_kind == TypeKind::Str) {
+                    out_ << "  %cmp" << instruction.result
+                         << " = call i32 @strcmp(" << left << ", "
+                         << right_typed << ")\n";
+
+                    if (instruction.op == TokenType::EqualEqual ||
+                        instruction.op == TokenType::BangEqual) {
+                        out_ << "  " << reg(instruction.result)
+                             << " = icmp "
+                             << (instruction.op == TokenType::EqualEqual
+                                     ? "eq"
+                                     : "ne")
+                             << " i32 %cmp" << instruction.result
+                             << ", 0\n";
+                    } else {
+                        const std::string predicate =
+                            integer_compare_predicate(instruction.op, true);
+
+                        if (predicate.empty()) {
+                            fail("unsupported string comparison");
+                            return;
+                        }
+
+                        out_ << "  " << reg(instruction.result)
+                             << " = icmp " << predicate << " i32 %cmp"
+                             << instruction.result << ", 0\n";
+                    }
+                } else {
+                    fail("unsupported binary operand type");
+                    return;
+                }
+
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::Call: {
+                const std::string symbol = function_symbol(instruction.symbol);
+
+                if (symbol.empty()) {
+                    fail("call to an unknown function '" +
+                         instruction.symbol + "'");
+                    return;
+                }
+
+                const Function* callee =
+                    module_.find_function(instruction.symbol);
+
+                if (callee == nullptr) {
+                    fail("call target is missing from the module");
+                    return;
+                }
+
+                std::string arguments;
+
+                for (std::size_t index = 0;
+                     index < instruction.operands.size();
+                     ++index) {
+                    if (index != 0) {
+                        arguments += ", ";
+                    }
+
+                    if (index >= callee->parameters.size()) {
+                        fail("call argument count does not match the callee");
+                        return;
+                    }
+
+                    arguments += typed_operand(
+                        instruction.operands[index],
+                        callee->parameters[index].type.kind
+                    );
+                }
+
+                const std::string return_type =
+                    llvm_type(callee->return_type.kind);
+
+                if (instruction.has_result()) {
+                    out_ << "  " << reg(instruction.result) << " = call "
+                         << return_type << " @" << symbol << '('
+                         << arguments << ")\n";
+                    operands_[instruction.result] = reg(instruction.result);
+                } else {
+                    out_ << "  call " << return_type << " @" << symbol
+                         << '(' << arguments << ")\n";
+                }
+
+                return;
+            }
+            case InstructionKind::LoadGlobal: {
+                const std::string symbol = global_symbol(instruction.symbol);
+
+                if (symbol.empty()) {
+                    fail("load from an unknown global '" +
+                         instruction.symbol + "'");
+                    return;
+                }
+
+                const std::string suffix = load_suffix(instruction.type.kind);
+
+                if (suffix.empty()) {
+                    fail("load from a global with an invalid type");
+                    return;
+                }
+
+                out_ << "  " << reg(instruction.result) << " = call "
+                     << llvm_type(instruction.type.kind) << " @sao_load_"
+                     << suffix << "(ptr @" << symbol << ", ptr @"
+                     << initialized_symbol(symbol) << ")\n";
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::StoreGlobal: {
+                const std::string symbol = global_symbol(instruction.symbol);
+
+                if (symbol.empty() || instruction.operands.size() != 1) {
+                    fail("invalid store to global");
+                    return;
+                }
+
+                out_ << "  store "
+                     << typed_operand(
+                            instruction.operands[0],
+                            instruction.type.kind
+                        )
+                     << ", ptr @" << symbol << '\n';
+                out_ << "  store i1 true, ptr @"
+                     << initialized_symbol(symbol) << '\n';
+                return;
+            }
+        }
+
+        fail("unknown instruction kind");
+    }
+
+    void emit_block(
+        const Function& function,
+        const BasicBlock& block
+    ) {
+        out_ << block_label(block.id) << ":\n";
+
+        for (const Instruction& instruction : block.instructions) {
+            if (instruction.kind == InstructionKind::Phi) {
+                emit_instruction(function, instruction);
+            }
+        }
+
+        for (const Instruction& instruction : block.instructions) {
+            if (instruction.kind != InstructionKind::Phi) {
+                emit_instruction(function, instruction);
+            }
+        }
+
+        const ir::Terminator& terminator = block.terminator;
+
+        switch (terminator.kind) {
+            case TerminatorKind::Branch:
+                out_ << "  br label %" << block_label(terminator.target)
+                     << '\n';
+                break;
+            case TerminatorKind::ConditionalBranch:
+                out_ << "  br i1 " << operand(terminator.condition)
+                     << ", label %" << block_label(terminator.target)
+                     << ", label %" << block_label(terminator.false_target)
+                     << '\n';
+                break;
+            case TerminatorKind::Return:
+                if (function.return_type.kind == TypeKind::Unit) {
+                    out_ << "  ret void\n";
+                } else {
+                    out_ << "  ret "
+                         << typed_operand(
+                                terminator.value,
+                                function.return_type.kind
+                            )
+                         << '\n';
+                }
+                break;
+            case TerminatorKind::Unreachable:
+                out_ << "  call void @sao_trap_unreachable()\n";
+                out_ << "  unreachable\n";
+                break;
+            case TerminatorKind::None:
+                fail("basic block has no terminator");
+                break;
+        }
+
+        out_ << '\n';
+    }
+
+    void emit_function(const Function& function) {
+        const std::string symbol = function_symbol(function.name);
+
+        if (symbol.empty()) {
+            fail("missing function symbol for '" + function.name + "'");
+            return;
+        }
+
+        if (function.entry >= function.blocks.size()) {
+            fail("function '" + function.name + "' has an invalid entry block");
+            return;
+        }
+
+        operands_.clear();
+        collect_constants(function);
+
+        if (failed_) {
+            return;
+        }
+
+        out_ << "define internal "
+             << llvm_type(function.return_type.kind) << " @" << symbol
+             << '(';
+
+        for (std::size_t index = 0;
+             index < function.parameters.size();
+             ++index) {
+            if (index != 0) {
+                out_ << ", ";
+            }
+
+            const ir::Parameter& parameter = function.parameters[index];
+            out_ << llvm_type(parameter.type.kind) << ' '
+                 << reg(parameter.value);
+            operands_[parameter.value] = reg(parameter.value);
+        }
+
+        out_ << ") {\n";
+
+        emit_block(function, function.blocks[function.entry]);
+
+        for (std::size_t index = 0;
+             index < function.blocks.size();
+             ++index) {
+            if (index == function.entry) {
+                continue;
+            }
+
+            emit_block(function, function.blocks[index]);
+        }
+
+        out_ << "}\n\n";
+    }
+
+    [[nodiscard]] const Function* initializer_function() const {
+        for (auto iterator = module_.functions.rbegin();
+             iterator != module_.functions.rend();
+             ++iterator) {
+            if (iterator->name.rfind("__saofara_init_globals", 0) == 0) {
+                return &*iterator;
+            }
+        }
+
+        return nullptr;
+    }
+
+    void emit_main_wrapper() {
+        const Function* main_function = module_.find_function("main");
+
+        if (main_function == nullptr) {
+            fail("module has no main function");
+            return;
+        }
+
+        if (!main_function->parameters.empty()) {
+            fail("main must not take parameters");
+            return;
+        }
+
+        if (main_function->return_type.kind != TypeKind::I32 &&
+            main_function->return_type.kind != TypeKind::Unit) {
+            fail("main must return i32 or unit");
+            return;
+        }
+
+        const Function* initializer = module_.globals.empty()
+            ? nullptr
+            : initializer_function();
+
+        if (!module_.globals.empty() && initializer == nullptr) {
+            fail("module has globals but no global initializer");
+            return;
+        }
+
+        out_ << "define i32 @main() {\n";
+        out_ << "entry:\n";
+
+        if (initializer != nullptr) {
+            out_ << "  call void @"
+                 << function_symbol(initializer->name) << "()\n";
+        }
+
+        if (main_function->return_type.kind == TypeKind::Unit) {
+            out_ << "  call void @"
+                 << function_symbol(main_function->name) << "()\n";
+            out_ << "  ret i32 0\n";
+        } else {
+            out_ << "  %result = call i32 @"
+                 << function_symbol(main_function->name) << "()\n";
+            out_ << "  ret i32 %result\n";
+        }
+
+        out_ << "}\n";
+    }
+};
+
+} // namespace
+
+EmitResult emit_llvm(const Module& module) {
+    Emitter emitter(module);
+    return emitter.run();
+}
+
+} // namespace saofara::backend

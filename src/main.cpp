@@ -1,4 +1,8 @@
 #include "saofara/ast/ast_printer.hpp"
+
+#ifdef SAOFARA_HAS_LLVM_BACKEND
+#include "saofara/backend/llvm_backend.hpp"
+#endif
 #include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/ir/lowerer.hpp"
 #include "saofara/ir/optimizer.hpp"
@@ -64,6 +68,12 @@ void print_usage(std::ostream& output) {
         << "  saofara --dump-ast FILE            Print the syntax tree.\n"
         << "  saofara --dump-ir FILE             Lower to SAO-IR and print it.\n"
         << "  saofara --dump-ir-opt FILE         Optimize SAO-IR and print it.\n"
+#ifdef SAOFARA_HAS_LLVM_BACKEND
+        << "  saofara --emit-llvm FILE           Emit textual LLVM IR.\n"
+        << "  saofara --emit-object FILE -o OUT  Emit a native object file.\n"
+        << "  saofara --emit-exe FILE -o OUT     Emit a native executable.\n"
+        << "  saofara --run-native FILE          Compile and run FILE natively.\n"
+#endif
         << "  saofara --help                     Show this help.\n";
 }
 
@@ -248,19 +258,25 @@ int dump_ast(const std::string& path) {
     return compilation.has_errors() ? 1 : 0;
 }
 
-int dump_ir(const std::string& path, bool optimize) {
+std::optional<saofara::ir::Module> prepare_ir(
+    const std::string& path,
+    bool optimize,
+    int& exit_code
+) {
     std::string source;
 
     if (!read_file(path, source)) {
         std::cerr << "error: cannot read '" << path << "'\n";
-        return 2;
+        exit_code = 2;
+        return std::nullopt;
     }
 
     Compilation compilation = compile_source(std::move(source), path);
     print_diagnostics(compilation);
 
     if (compilation.has_errors() || !compilation.program) {
-        return 1;
+        exit_code = 1;
+        return std::nullopt;
     }
 
     saofara::ir::Lowerer lowerer(*compilation.program);
@@ -271,7 +287,8 @@ int dump_ir(const std::string& path, bool optimize) {
     }
 
     if (!lowered.ok) {
-        return 1;
+        exit_code = 1;
+        return std::nullopt;
     }
 
     const saofara::ir::ValidationResult validation =
@@ -282,7 +299,8 @@ int dump_ir(const std::string& path, bool optimize) {
     }
 
     if (!validation.ok) {
-        return 1;
+        exit_code = 1;
+        return std::nullopt;
     }
 
     saofara::ir::Module module = std::move(lowered.module);
@@ -299,15 +317,98 @@ int dump_ir(const std::string& path, bool optimize) {
         }
 
         if (!optimized_validation.ok) {
-            return 1;
+            exit_code = 1;
+            return std::nullopt;
         }
 
         module = std::move(optimized.module);
     }
 
-    std::cout << saofara::ir::dump_module(module);
+    exit_code = 0;
+    return module;
+}
+
+int dump_ir(const std::string& path, bool optimize) {
+    int exit_code = 0;
+    std::optional<saofara::ir::Module> module =
+        prepare_ir(path, optimize, exit_code);
+
+    if (!module) {
+        return exit_code;
+    }
+
+    std::cout << saofara::ir::dump_module(*module);
     return 0;
 }
+
+#ifdef SAOFARA_HAS_LLVM_BACKEND
+int emit_llvm_file(const std::string& path) {
+    int exit_code = 0;
+    std::optional<saofara::ir::Module> module =
+        prepare_ir(path, true, exit_code);
+
+    if (!module) {
+        return exit_code;
+    }
+
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(*module);
+
+    if (!emitted.ok) {
+        std::cerr << "error: " << emitted.error << '\n';
+        return 1;
+    }
+
+    std::cout << emitted.text;
+    return 0;
+}
+
+int emit_native_file(
+    const std::string& path,
+    const std::string& output_path,
+    bool object_only
+) {
+    int exit_code = 0;
+    std::optional<saofara::ir::Module> module =
+        prepare_ir(path, true, exit_code);
+
+    if (!module) {
+        return exit_code;
+    }
+
+    std::string error;
+    const bool ok = object_only
+        ? saofara::backend::emit_object(*module, output_path, error)
+        : saofara::backend::emit_executable(*module, output_path, error);
+
+    if (!ok) {
+        std::cerr << "error: " << error << '\n';
+        return 1;
+    }
+
+    return 0;
+}
+
+int run_native_file(const std::string& path) {
+    int exit_code = 0;
+    std::optional<saofara::ir::Module> module =
+        prepare_ir(path, true, exit_code);
+
+    if (!module) {
+        return exit_code;
+    }
+
+    const saofara::backend::NativeResult result =
+        saofara::backend::run_native(*module);
+
+    if (!result.ok) {
+        std::cerr << "error: " << result.error << '\n';
+        return 1;
+    }
+
+    return result.exit_code;
+}
+#endif
 
 int run_file(const std::string& path) {
     std::string source;
@@ -391,6 +492,43 @@ int main(int argc, char* argv[]) {
 
         return dump_ir(arguments[1], true);
     }
+
+#ifdef SAOFARA_HAS_LLVM_BACKEND
+    if (command == "--emit-llvm") {
+        if (arguments.size() != 2) {
+            std::cerr << "error: --emit-llvm requires exactly one file\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return emit_llvm_file(arguments[1]);
+    }
+
+    if (command == "--emit-object" || command == "--emit-exe") {
+        if (arguments.size() != 4 || arguments[2] != "-o") {
+            std::cerr << "error: " << command
+                      << " requires FILE -o OUTPUT\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return emit_native_file(
+            arguments[1],
+            arguments[3],
+            command == "--emit-object"
+        );
+    }
+
+    if (command == "--run-native") {
+        if (arguments.size() != 2) {
+            std::cerr << "error: --run-native requires exactly one file\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return run_native_file(arguments[1]);
+    }
+#endif
 
     if (command == "check" || command == "--check") {
         if (arguments.size() != 2) {

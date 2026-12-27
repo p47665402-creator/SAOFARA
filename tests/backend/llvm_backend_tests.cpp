@@ -1,0 +1,505 @@
+#include "../support/test_support.hpp"
+
+#include "saofara/backend/llvm_backend.hpp"
+#include "saofara/ir/lowerer.hpp"
+#include "saofara/ir/optimizer.hpp"
+#include "saofara/ir/validator.hpp"
+
+#include <cstdlib>
+#include <filesystem>
+#include <iostream>
+#include <string>
+#include <string_view>
+
+namespace {
+
+void fail(const std::string& message) {
+    std::cerr << "[FAIL] " << message << '\n';
+    std::exit(EXIT_FAILURE);
+}
+
+void require(bool condition, const std::string& message) {
+    if (!condition) {
+        fail(message);
+    }
+}
+
+saofara::ir::Module lower_valid(
+    std::string_view source,
+    const std::string& label
+) {
+    auto compilation = test_support::compile_source(
+        std::string(source),
+        label
+    );
+
+    if (compilation.has_errors() || !compilation.program) {
+        fail("Expected valid source: " + label);
+    }
+
+    saofara::ir::Lowerer lowerer(*compilation.program);
+    saofara::ir::LoweringResult lowered = lowerer.lower();
+
+    if (!lowered.ok) {
+        fail("Expected successful lowering: " + label);
+    }
+
+    saofara::ir::OptimizationResult optimized =
+        saofara::ir::optimize_module(std::move(lowered.module));
+    const saofara::ir::ValidationResult validation =
+        saofara::ir::validate_module(optimized.module);
+
+    if (!validation.ok) {
+        fail("Expected valid optimized IR: " + label);
+    }
+
+    return std::move(optimized.module);
+}
+
+void require_native_exit(
+    std::string_view source,
+    int expected,
+    const std::string& label
+) {
+    const saofara::backend::NativeResult result =
+        saofara::backend::run_native(lower_valid(source, label));
+
+    if (!result.ok) {
+        fail("Native execution failed for " + label + ": " + result.error);
+    }
+
+    if (result.exit_code != expected) {
+        fail("Native exit status mismatch for " + label + ": expected " +
+             std::to_string(expected) + ", got " +
+             std::to_string(result.exit_code));
+    }
+}
+
+void require_native_matches_interpreter(
+    std::string_view source,
+    const std::string& label
+) {
+    auto compilation = test_support::compile_source(
+        std::string(source),
+        label
+    );
+
+    if (compilation.has_errors() || !compilation.program) {
+        fail("Expected valid source: " + label);
+    }
+
+    const saofara::runtime::Interpreter::Result interpreted =
+        test_support::run(*compilation.program, label);
+    const int expected = interpreted.ok ? interpreted.exit_code : 1;
+    const saofara::backend::NativeResult native =
+        saofara::backend::run_native(lower_valid(source, label));
+
+    if (!native.ok) {
+        fail("Native execution failed for " + label + ": " + native.error);
+    }
+
+    if (native.exit_code != expected) {
+        fail("Native/interpreter mismatch for " + label + ": expected " +
+             std::to_string(expected) + ", got " +
+             std::to_string(native.exit_code));
+    }
+}
+
+void test_native_matches_interpreter() {
+    require_native_matches_interpreter(R"(
+fn fib(n: i32) -> i32 {
+    if n <= 1 {
+        return n;
+    }
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() -> i32 {
+    return fib(10);
+}
+)", "native/interpreter recursion");
+
+    require_native_matches_interpreter(R"(
+let mut total: i32 = 0;
+
+fn main() -> i32 {
+    let mut index: i32 = 0;
+    while index < 6 {
+        total = total + index;
+        index = index + 1;
+    }
+    return total;
+}
+)", "native/interpreter loop and globals");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let zero: i32 = 0;
+    if false && (1 / zero > 0) {
+        return 1;
+    }
+    return 0;
+}
+)", "native/interpreter short-circuit");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let value: f64 = 2.0;
+    let result: f64 = value * 3.0;
+    if result == 6.0 {
+        return 0;
+    }
+    return 1;
+}
+)", "native/interpreter float");
+
+    require_native_matches_interpreter(R"(
+let message: str = "saofara";
+
+fn main() -> i32 {
+    if message == "saofara" {
+        return 0;
+    }
+    return 1;
+}
+)", "native/interpreter string global");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let maximum: i32 = 2147483647;
+    let one: i32 = 1;
+    return maximum + one;
+}
+)", "native/interpreter overflow trap");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let zero: i32 = 0;
+    return 1 % zero;
+}
+)", "native/interpreter remainder trap");
+}
+
+void test_llvm_emission_shape() {
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(lower_valid(R"(
+fn main() -> i32 {
+    let a: i32 = 20;
+    let b: i32 = 22;
+    return a + b;
+}
+)", "LLVM emission shape"));
+
+    require(emitted.ok, "LLVM emission must succeed");
+    require(emitted.text.find("define i32 @main") != std::string::npos,
+            "LLVM output must define the C entry point");
+    require(emitted.text.find("@sao_fn_main") != std::string::npos,
+            "LLVM output must define the SAOFARA main function");
+    require(emitted.text.find("sao_i32_add") != std::string::npos,
+            "LLVM output must use the checked integer helper");
+}
+
+void test_native_arithmetic_and_calls() {
+    require_native_exit(R"(
+fn add(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+
+fn main() -> i32 {
+    return add(20, 22);
+}
+)", 42, "native calls");
+}
+
+void test_native_control_flow() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let mut sum: i32 = 0;
+    let mut index: i32 = 0;
+    while index < 5 {
+        if index == 3 {
+            sum = sum + 10;
+        } else {
+            sum = sum + index;
+        }
+        index = index + 1;
+    }
+    return sum;
+}
+)", 17, "native control flow");
+}
+
+void test_native_globals() {
+    require_native_exit(R"(
+let mut counter: i32 = 40;
+
+fn bump() -> i32 {
+    counter = counter + 2;
+    return counter;
+}
+
+fn main() -> i32 {
+    bump();
+    return counter;
+}
+)", 42, "native globals");
+}
+
+void test_native_short_circuit() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let zero: i32 = 0;
+    if false && (1 / zero > 0) {
+        return 1;
+    }
+    if true || (1 / zero > 0) {
+        return 0;
+    }
+    return 2;
+}
+)", 0, "native short-circuit");
+}
+
+void test_native_floats() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let a: f64 = 1.5;
+    let b: f64 = 2.0;
+    if a + b == 3.5 {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "native floats");
+}
+
+void test_native_strings() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let value: str = "saofara";
+    if value == "saofara" {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "native strings");
+}
+
+void test_native_overflow_trap() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let maximum: i32 = 2147483647;
+    let one: i32 = 1;
+    return maximum + one;
+}
+)", 1, "native overflow trap");
+}
+
+void test_native_underflow_trap() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let minimum: i32 = -2147483648;
+    let one: i32 = 1;
+    let result: i32 = minimum - one;
+    return 0;
+}
+)", 1, "native underflow trap");
+}
+
+void test_native_division_trap() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let zero: i32 = 0;
+    return 1 / zero;
+}
+)", 1, "native division trap");
+}
+
+void test_native_signed_edge_cases() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let minimum: i32 = -2147483648;
+    let minus_one: i32 = -1;
+    return minimum % minus_one;
+}
+)", 0, "native minimum remainder");
+
+    require_native_exit(R"(
+fn main() -> i32 {
+    let minimum: i32 = -2147483648;
+    let minus_one: i32 = -1;
+    return minimum / minus_one;
+}
+)", 1, "native minimum division trap");
+}
+
+void test_native_small_and_unsigned_integers() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let value: i8 = 42;
+    if value == 42 {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "native i8 value");
+
+    require_native_exit(R"(
+fn main() -> i32 {
+    let value: i8 = 127;
+    let one: i8 = 1;
+    let result: i8 = value + one;
+    return 0;
+}
+)", 1, "native i8 overflow trap");
+
+    require_native_exit(R"(
+fn main() -> i32 {
+    let value: u32 = 4294967295;
+    let one: u32 = 1;
+    let result: u32 = value + one;
+    return 0;
+}
+)", 1, "native u32 overflow trap");
+
+    require_native_exit(R"(
+fn main() -> i32 {
+    let value: u64 = 42;
+    if value == 42 {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "native u64 value");
+}
+
+void test_native_large_integers() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let value: i64 = 9223372036854775807;
+    let one: i64 = 1;
+    let result: i64 = value + one;
+    return 0;
+}
+)", 1, "native i64 overflow trap");
+
+    require_native_exit(R"(
+fn main() -> i32 {
+    let value: u64 = 18446744073709551615;
+    let one: u64 = 1;
+    let result: u64 = value + one;
+    return 0;
+}
+)", 1, "native u64 overflow trap");
+}
+
+void test_native_boolean_and_unit() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let flag: bool = !false;
+    if flag && true {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "native boolean logic");
+
+    require_native_exit(R"(
+fn main() {
+}
+)", 0, "native unit main");
+}
+
+void test_native_global_string() {
+    require_native_exit(R"(
+let greeting: str = "hello";
+
+fn main() -> i32 {
+    if greeting == "hello" {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "native global string");
+}
+
+void test_native_f32() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let value: f32 = 1.25;
+    let other: f32 = 2.5;
+    if value + other == 3.75 {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "native f32");
+}
+
+void test_native_f32_nan() {
+    require_native_exit(R"(
+fn is_nan(value: f32) -> bool {
+    return value == value;
+}
+
+fn main() -> i32 {
+    let zero: f32 = 0.0;
+    let value: f32 = zero / zero;
+    if is_nan(value) {
+        return 1;
+    }
+    return 0;
+}
+)", 0, "native f32 NaN");
+}
+
+void test_native_object_output() {
+    const std::filesystem::path output =
+        std::filesystem::temp_directory_path() / "saofara-backend-test.o";
+    std::string error;
+    const bool ok = saofara::backend::emit_object(
+        lower_valid(R"(
+fn main() -> i32 {
+    return 0;
+}
+)", "native object"),
+        output.string(),
+        error
+    );
+
+    require(ok, "Object emission failed: " + error);
+    require(std::filesystem::exists(output),
+            "Object emission must create a file");
+    require(std::filesystem::file_size(output) > 0,
+            "Object emission must create a non-empty file");
+
+    std::error_code ignored;
+    std::filesystem::remove(output, ignored);
+}
+
+} // namespace
+
+int main() {
+    test_llvm_emission_shape();
+    test_native_matches_interpreter();
+    test_native_arithmetic_and_calls();
+    test_native_control_flow();
+    test_native_globals();
+    test_native_short_circuit();
+    test_native_floats();
+    test_native_strings();
+    test_native_overflow_trap();
+    test_native_underflow_trap();
+    test_native_division_trap();
+    test_native_signed_edge_cases();
+    test_native_small_and_unsigned_integers();
+    test_native_large_integers();
+    test_native_boolean_and_unit();
+    test_native_global_string();
+    test_native_f32();
+    test_native_f32_nan();
+    test_native_object_output();
+
+    std::cout << "[PASS] LLVM backend tests\n";
+    return EXIT_SUCCESS;
+}
