@@ -1,0 +1,352 @@
+SAOFARA
+
+Official Diagnostics Specification
+
+Version: 0.1.0
+Status: Initial Design
+Specification: SAOFARA Language Specification 0.1.0
+
+---
+
+1. Purpose
+
+This document defines the diagnostic system of the SAOFARA programming language.
+
+The diagnostic system must identify, describe and locate problems detected during compilation and verification.
+
+It must provide information that is understandable by human developers and machine-readable by AI coding agents.
+
+2. Design Principles
+
+The diagnostic system follows these principles:
+
+1. Stable Identification: Every diagnostic must have a unique identifier.
+2. Precise Location: Diagnostics must identify the relevant source location whenever available.
+3. Clear Explanation: Every diagnostic must explain the detected problem.
+4. Machine Readability: Diagnostics must support structured output.
+5. Deterministic Behavior: Equivalent errors must produce consistent diagnostics.
+6. Safe Suggestions: Suggested corrections must not silently change program semantics.
+7. Traceability: Diagnostics must identify the compiler phase that produced them.
+8. Version Compatibility: Diagnostic identifiers must remain stable across compatible releases.
+
+3. Diagnostic Severity Levels
+
+SAOFARA defines three primary diagnostic severity levels.
+
+Severity| Meaning
+error| A problem that prevents successful compilation or validation.
+warning| A potentially problematic condition that does not necessarily prevent compilation.
+information| An informational message about the program or compilation process.
+
+3.1 Error
+
+An error identifies an invalid program or an operation that cannot be accepted under the language rules.
+
+3.2 Warning
+
+A warning identifies suspicious or potentially unsafe code.
+
+Warnings must not be presented as proven vulnerabilities unless the compiler has sufficient evidence.
+
+3.3 Information
+
+An informational diagnostic provides useful context without indicating a programming error.
+
+4. Diagnostic Identifier Format
+
+Diagnostic identifiers use the following format:
+
+"SAO-CATEGORY-NNN"
+
+Where:
+
+- "SAO" identifies the SAOFARA project.
+- "CATEGORY" identifies the diagnostic category.
+- "NNN" is a unique numeric identifier.
+
+Examples:
+
+- "SAO-LEX-001"
+- "SAO-PARSE-001"
+- "SAO-TYPE-001"
+- "SAO-NUM-001"
+- "SAO-MEM-001"
+- "SAO-VERIFY-001"
+
+Identifiers must never be reused for unrelated diagnostic meanings.
+
+5. Diagnostic Categories
+
+The initial diagnostic categories are:
+
+Category| Description
+LEX| Lexical analysis
+PARSE| Syntax analysis
+SEM| Semantic analysis
+TYPE| Type checking
+NUM| Numeric operations
+MEM| Memory safety
+VERIFY| Program verification
+AGENT| AI agent interface
+BUILD| Compilation and build process
+INTERNAL| Internal compiler errors
+
+Categories may be extended through future specifications.
+
+6. Required Diagnostic Fields
+
+Every structured diagnostic must contain the following fields:
+
+Field| Description
+code| Stable diagnostic identifier
+severity| Diagnostic severity
+message| Short explanation
+phase| Compiler phase
+source| Source file information
+range| Source location
+explanation| Detailed description
+
+Optional fields include:
+
+- Related source locations.
+- Suggested corrections.
+- Diagnostic notes.
+- Documentation references.
+- Machine-readable metadata.
+
+7. Source Location Model
+
+Diagnostics must identify the location of the relevant source code whenever available.
+
+A source location must support:
+
+- File path.
+- Start line.
+- Start column.
+- End line.
+- End column.
+
+Line and column positions must use one-based indexing.
+
+The compiler must define a consistent column-counting convention for Unicode source text.
+
+If a precise location cannot be determined, the diagnostic must explicitly indicate that the location is unavailable.
+
+8. Human-Readable Diagnostics
+
+Human-readable diagnostics must contain:
+
+1. Severity.
+2. Diagnostic identifier.
+3. Short message.
+4. Source location.
+5. Detailed explanation.
+6. Optional correction suggestion.
+
+Example:
+
+error[SAO-TYPE-001]: incompatible types
+
+  --> src/main.sao:8:19
+
+  Expected: i32
+  Found: f64
+
+  Explanation:
+  The expression contains incompatible numeric types.
+
+  Help:
+  Use operands with compatible types.
+
+The exact terminal presentation may evolve without changing diagnostic identifiers or meanings.
+
+9. Machine-Readable Diagnostics
+
+SAOFARA must support structured diagnostic output.
+
+The initial machine-readable format is JSON.
+
+For streaming output, the compiler may use JSON Lines (JSONL), with one complete JSON object per line.
+
+Example:
+
+{
+  "schema_version": "1.0",
+  "code": "SAO-TYPE-001",
+  "severity": "error",
+  "message": "Incompatible types",
+  "phase": "type_checking",
+  "source": {
+    "file": "src/main.sao",
+    "range": {
+      "start": {
+        "line": 8,
+        "column": 19
+      },
+      "end": {
+        "line": 8,
+        "column": 24
+      }
+    }
+  },
+  "explanation": "The expression combines incompatible numeric types.",
+  "suggestions": []
+}
+
+The JSON schema version identifies the structure of the diagnostic protocol.
+
+It is independent of the language version.
+
+10. Related Diagnostics
+
+A diagnostic may include related locations when multiple source positions contribute to the same problem.
+
+Example:
+
+A variable is declared in one location and used incorrectly elsewhere.
+
+Related information must identify:
+
+- The related source location.
+- Its relationship to the primary diagnostic.
+- An optional explanatory message.
+
+Related locations must not replace the primary diagnostic location.
+
+11. Correction Suggestions
+
+The compiler may provide correction suggestions.
+
+Each suggestion must contain:
+
+- A description.
+- The affected source range.
+- The proposed replacement, when applicable.
+- A confidence level.
+- An explanation of the intended correction.
+
+Suggestions must follow these rules:
+
+1. They must not silently modify source code.
+2. They must not change program semantics without explicit approval.
+3. They must distinguish verified corrections from possible alternatives.
+4. They must preserve the original source when no correction is applied.
+5. They must provide enough context for an AI agent to evaluate the proposal.
+
+A suggestion is not proof that the proposed correction is correct.
+
+12. AI Agent Integration
+
+The diagnostic system must provide reliable information to AI coding agents.
+
+Agents should be able to:
+
+- Identify the diagnostic category.
+- Locate the affected source code.
+- Understand the expected and actual values.
+- Inspect related locations.
+- Evaluate correction suggestions.
+- Determine whether compilation can continue.
+- Validate a proposed correction through another compilation or verification step.
+
+Agents must not assume that every suggested correction is safe.
+
+The compiler must distinguish between confirmed errors, warnings and informational messages.
+
+13. Diagnostic Stability
+
+Diagnostic identifiers are part of the public compiler interface.
+
+The following rules apply:
+
+- Existing identifiers must not be reassigned.
+- The meaning of an existing identifier must not change incompatibly.
+- Message wording may improve without changing the diagnostic meaning.
+- New diagnostic identifiers may be introduced in compatible releases.
+- Removed diagnostics must remain documented in the diagnostic history.
+
+14. Compiler Phase Association
+
+Each diagnostic must identify its originating compiler phase whenever possible.
+
+Initial phases include:
+
+1. Lexical analysis.
+2. Parsing.
+3. Semantic analysis.
+4. Type checking.
+5. Numeric validation.
+6. Memory analysis.
+7. Program verification.
+8. Code generation.
+9. Build processing.
+
+An internal compiler error must be distinguished from a normal user-code diagnostic.
+
+15. Standard Diagnostic Registry
+
+The following diagnostic identifiers are already reserved by the initial SAOFARA specifications.
+
+15.1 Type Diagnostics
+
+Code| Description
+SAO-TYPE-001| Type mismatch
+SAO-TYPE-002| Invalid operation for type
+SAO-TYPE-003| Assignment to immutable variable
+SAO-TYPE-004| Invalid function argument
+SAO-TYPE-005| Invalid return type
+SAO-TYPE-006| Numeric literal out of range
+SAO-TYPE-007| Invalid condition type
+SAO-TYPE-008| Invalid operand combination
+SAO-TYPE-009| Invalid function call
+SAO-TYPE-010| Missing return value
+
+15.2 Numeric Diagnostics
+
+Code| Description
+SAO-NUM-001| Integer overflow
+SAO-NUM-002| Integer underflow
+SAO-NUM-003| Division by zero
+SAO-NUM-004| Remainder by zero
+SAO-NUM-005| Invalid numeric literal range
+SAO-NUM-006| Invalid numeric type combination
+SAO-NUM-007| Invalid floating-point operation
+
+These identifiers must retain their existing meanings.
+
+Additional categories require dedicated diagnostic definitions before implementation.
+
+16. Testing Requirements
+
+The diagnostic implementation must be tested for:
+
+- Correct diagnostic identifiers.
+- Correct severity levels.
+- Accurate source locations.
+- Stable diagnostic meanings.
+- Valid JSON serialization.
+- Valid JSONL output.
+- Multiple diagnostics in one compilation.
+- Related source locations.
+- Missing source location handling.
+- Correction suggestion validity.
+- AI agent compatibility.
+- Regression behavior.
+
+Tests must verify both the diagnostic content and its structured representation.
+
+17. Implementation Status
+
+This document defines the initial diagnostic system design.
+
+It does not claim that the diagnostic engine, JSON protocol or AI integration has been implemented.
+
+All diagnostic rules must be validated through compiler tests, protocol tests and regression tests.
+
+---
+
+Project: SAOFARA
+Document: Official Diagnostics Specification
+Version: 0.1.0
+Status: Initial Design
+Repository: p47665402-creator/SAOFARA
