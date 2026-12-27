@@ -2,11 +2,16 @@
 #ifndef SAOFARA_LEXER_TOKEN_HPP
 #define SAOFARA_LEXER_TOKEN_HPP
 
+#include "saofara/support/source.hpp"
+
 #include <cstddef>
 #include <string>
 #include <string_view>
 
 namespace saofara::lexer {
+
+using support::SourcePosition;
+using support::SourceSpan;
 
 enum class TokenType {
     // Special tokens
@@ -28,13 +33,6 @@ enum class TokenType {
     If,
     Else,
     While,
-    For,
-    In,
-    Struct,
-    Enum,
-    Module,
-    Import,
-    Pub,
     True,
     False,
 
@@ -74,17 +72,6 @@ enum class TokenType {
     FatArrow
 };
 
-struct SourcePosition {
-    std::size_t offset = 0;
-    std::size_t line = 1;
-    std::size_t column = 1;
-};
-
-struct SourceSpan {
-    SourcePosition start;
-    SourcePosition end;
-};
-
 struct Token {
     TokenType type = TokenType::Invalid;
     std::string lexeme;
@@ -112,13 +99,6 @@ token_type_name(TokenType type) noexcept {
         case TokenType::If: return "If";
         case TokenType::Else: return "Else";
         case TokenType::While: return "While";
-        case TokenType::For: return "For";
-        case TokenType::In: return "In";
-        case TokenType::Struct: return "Struct";
-        case TokenType::Enum: return "Enum";
-        case TokenType::Module: return "Module";
-        case TokenType::Import: return "Import";
-        case TokenType::Pub: return "Pub";
         case TokenType::True: return "True";
         case TokenType::False: return "False";
         case TokenType::Plus: return "Plus";

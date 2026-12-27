@@ -1,0 +1,6 @@
+// Sample source used by the token dump integration test.
+let mut counter: i32 = 42;
+
+fn add(a: i32, b: i32) -> i32 {
+    return a + b;
+}

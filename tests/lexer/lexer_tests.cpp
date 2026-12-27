@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using saofara::lexer::Lexer;
@@ -54,7 +55,7 @@ void test_empty_source() {
 }
 
 void test_keywords() {
-    Lexer lexer("let mut fn return if else while for in struct enum module import pub true false");
+    Lexer lexer("let mut fn return if else while true false");
     const auto tokens = lexer.tokenize();
 
     const std::vector<TokenType> expected = {
@@ -65,13 +66,6 @@ void test_keywords() {
         TokenType::If,
         TokenType::Else,
         TokenType::While,
-        TokenType::For,
-        TokenType::In,
-        TokenType::Struct,
-        TokenType::Enum,
-        TokenType::Module,
-        TokenType::Import,
-        TokenType::Pub,
         TokenType::True,
         TokenType::False,
         TokenType::EndOfFile
@@ -88,6 +82,23 @@ void test_keywords() {
             "Keyword token mismatch at index " + std::to_string(i)
         );
     }
+}
+
+void test_unreserved_words_are_identifiers() {
+    const std::vector<std::string> words = {
+        "for", "in", "struct", "enum", "module", "import", "pub"
+    };
+
+    Lexer lexer("for in struct enum module import pub");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == words.size() + 1, "Unreserved words must lex as identifiers.");
+
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        expect_token(tokens, i, TokenType::Identifier, words[i]);
+    }
+
+    expect_token(tokens, words.size(), TokenType::EndOfFile, "");
 }
 
 void test_identifiers() {
@@ -205,11 +216,12 @@ void test_comments_and_whitespace() {
     Lexer lexer("let   value // ignored comment\n42");
     const auto tokens = lexer.tokenize();
 
-    require(tokens.size() == 3, "Comments or whitespace were not handled correctly.");
+    require(tokens.size() == 4, "Comments or whitespace were not handled correctly.");
 
     expect_token(tokens, 0, TokenType::Let, "let");
     expect_token(tokens, 1, TokenType::Identifier, "value");
     expect_token(tokens, 2, TokenType::IntegerLiteral, "42");
+    expect_token(tokens, 3, TokenType::EndOfFile, "");
 }
 
 void test_invalid_characters() {
@@ -247,11 +259,143 @@ void test_source_positions() {
     require(tokens[1].span.start.column == 1, "Second token must start at column 1.");
 }
 
+void test_no_diagnostics_for_valid_source() {
+    Lexer lexer("let value: i32 = 42;", "valid.sao");
+    (void)lexer.tokenize();
+
+    require(
+        lexer.diagnostics().empty(),
+        "Valid source must not produce diagnostics."
+    );
+}
+
+void test_invalid_character_diagnostic() {
+    Lexer lexer("@", "invalid.sao");
+    (void)lexer.tokenize();
+
+    const auto& diagnostics = lexer.diagnostics();
+
+    require(
+        diagnostics.size() == 1,
+        "Invalid character must produce one diagnostic."
+    );
+
+    const auto& diagnostic = diagnostics.front();
+
+    require(
+        std::string_view(diagnostic.code) ==
+            saofara::diagnostics::lex_codes::invalid_character,
+        "Invalid character must use SAO-LEX-001."
+    );
+
+    require(
+        diagnostic.severity == saofara::diagnostics::Severity::Error,
+        "Invalid character must be an error."
+    );
+
+    require(
+        diagnostic.phase == saofara::diagnostics::Phase::Lexical,
+        "Invalid character must be reported by the lexical phase."
+    );
+
+    require(
+        diagnostic.source == "invalid.sao",
+        "Diagnostic must reference the source name."
+    );
+
+    require(
+        diagnostic.message == "Unexpected character '@'",
+        "Diagnostic message must describe the invalid character."
+    );
+
+    require(
+        !diagnostic.explanation.empty(),
+        "Diagnostic must include an explanation."
+    );
+
+    require(
+        diagnostic.range.start.line == 1 &&
+            diagnostic.range.start.column == 1 &&
+            diagnostic.range.end.column == 2,
+        "Diagnostic must carry the invalid character location."
+    );
+}
+
+void test_unterminated_string_diagnostic() {
+    Lexer lexer("\"unfinished", "string.sao");
+    (void)lexer.tokenize();
+
+    const auto& diagnostics = lexer.diagnostics();
+
+    require(
+        diagnostics.size() == 1,
+        "Unterminated string must produce one diagnostic."
+    );
+
+    require(
+        std::string_view(diagnostics.front().code) ==
+            saofara::diagnostics::lex_codes::unterminated_string,
+        "Unterminated string must use SAO-LEX-002."
+    );
+
+    require(
+        diagnostics.front().range.start.column == 1,
+        "Unterminated string diagnostic must start at the opening quote."
+    );
+}
+
+void test_newline_in_string_diagnostic() {
+    Lexer lexer("\"line\n", "string.sao");
+    (void)lexer.tokenize();
+
+    const auto& diagnostics = lexer.diagnostics();
+
+    require(
+        diagnostics.size() == 1,
+        "Line break in string must produce one diagnostic."
+    );
+
+    require(
+        std::string_view(diagnostics.front().code) ==
+            saofara::diagnostics::lex_codes::newline_in_string,
+        "Line break in string must use SAO-LEX-003."
+    );
+
+    require(
+        diagnostics.front().range.start.line == 1 &&
+            diagnostics.front().range.end.line == 2,
+        "Line break diagnostic must span the line break."
+    );
+}
+
+void test_single_operator_diagnostics() {
+    Lexer lexer("& |", "operator.sao");
+    (void)lexer.tokenize();
+
+    const auto& diagnostics = lexer.diagnostics();
+
+    require(
+        diagnostics.size() == 2,
+        "Each lone logical operator must produce a diagnostic."
+    );
+
+    require(
+        diagnostics[0].explanation.find("&&") != std::string::npos,
+        "Single '&' diagnostic must suggest '&&'."
+    );
+
+    require(
+        diagnostics[1].explanation.find("||") != std::string::npos,
+        "Single '|' diagnostic must suggest '||'."
+    );
+}
+
 } // namespace
 
 int main() {
     test_empty_source();
     test_keywords();
+    test_unreserved_words_are_identifiers();
     test_identifiers();
     test_numeric_literals();
     test_string_literals();
@@ -262,6 +406,11 @@ int main() {
     test_invalid_characters();
     test_unterminated_string();
     test_source_positions();
+    test_no_diagnostics_for_valid_source();
+    test_invalid_character_diagnostic();
+    test_unterminated_string_diagnostic();
+    test_newline_in_string_diagnostic();
+    test_single_operator_diagnostics();
 
     std::cout << "[PASS] All SAOFARA lexer tests passed.\n";
 

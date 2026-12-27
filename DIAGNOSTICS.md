@@ -312,6 +312,13 @@ SAO-NUM-005| Invalid numeric literal range
 SAO-NUM-006| Invalid numeric type combination
 SAO-NUM-007| Invalid floating-point operation
 
+15.3 Lexical Diagnostics
+
+Code| Description
+SAO-LEX-001| Unexpected character
+SAO-LEX-002| Unterminated string literal
+SAO-LEX-003| Line break in string literal
+
 These identifiers must retain their existing meanings.
 
 Additional categories require dedicated diagnostic definitions before implementation.

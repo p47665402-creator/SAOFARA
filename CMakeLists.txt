@@ -35,6 +35,20 @@ else()
     )
 endif()
 
+# Lexer library
+add_library(saofara_lexer STATIC
+    src/lexer/lexer.cpp
+)
+
+target_include_directories(saofara_lexer
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(saofara_lexer
+    PUBLIC saofara_options
+)
+
 # Compiler executable
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     add_executable(saofara
@@ -42,12 +56,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     )
 
     target_link_libraries(saofara
-        PRIVATE saofara_options
-    )
-
-    target_include_directories(saofara
-        PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        PRIVATE saofara_lexer
     )
 else()
     message(STATUS
@@ -71,22 +80,39 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     # Lexer unit tests
     add_executable(saofara_lexer_tests
         tests/lexer/lexer_tests.cpp
-        src/lexer/lexer.cpp
-    )
-
-    target_include_directories(saofara_lexer_tests
-        PRIVATE
-            "${CMAKE_CURRENT_SOURCE_DIR}/include"
     )
 
     target_link_libraries(saofara_lexer_tests
-        PRIVATE saofara_options
+        PRIVATE saofara_lexer
     )
 
     add_test(
         NAME saofara_lexer_tests
         COMMAND saofara_lexer_tests
     )
+
+    # CLI integration test
+    if(TARGET saofara)
+        add_test(
+            NAME saofara_cli_dump_tokens
+            COMMAND saofara --dump-tokens
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/tokens.sao"
+        )
+
+        set_tests_properties(
+            saofara_cli_dump_tokens
+            PROPERTIES
+                PASS_REGULAR_EXPRESSION "EndOfFile"
+        )
+
+        add_test(
+            NAME saofara_cli_diagnostics
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/invalid.sao
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_diagnostics.cmake
+        )
+    endif()
 
     message(STATUS
         "SAOFARA lexer tests configured."

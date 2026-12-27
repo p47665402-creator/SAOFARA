@@ -2,6 +2,7 @@
 #ifndef SAOFARA_LEXER_LEXER_HPP
 #define SAOFARA_LEXER_LEXER_HPP
 
+#include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/lexer/token.hpp"
 
 #include <cstddef>
@@ -13,9 +14,15 @@ namespace saofara::lexer {
 
 class Lexer {
 public:
-    explicit Lexer(std::string_view source);
+    explicit Lexer(
+        std::string_view source,
+        std::string_view source_name = "<input>"
+    );
 
     [[nodiscard]] std::vector<Token> tokenize();
+
+    [[nodiscard]] const std::vector<diagnostics::Diagnostic>&
+    diagnostics() const noexcept;
 
 private:
     [[nodiscard]] bool is_at_end() const noexcept;
@@ -45,8 +52,23 @@ private:
 
     void advance_position(char current) noexcept;
 
+    [[nodiscard]] Token invalid_token(
+        std::size_t start_offset,
+        SourcePosition start_position,
+        std::string_view message,
+        std::string_view explanation
+    );
+
+    void report(
+        std::string_view code,
+        std::string_view message,
+        SourceSpan span,
+        std::string_view explanation
+    );
+
 private:
     std::string source_;
+    std::string source_name_;
 
     std::size_t current_ = 0;
 
@@ -54,6 +76,7 @@ private:
     SourcePosition token_start_{};
 
     std::vector<Token> tokens_;
+    std::vector<diagnostics::Diagnostic> diagnostics_;
 };
 
 } // namespace saofara::lexer
