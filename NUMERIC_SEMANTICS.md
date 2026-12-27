@@ -328,9 +328,13 @@ Each feature requires a dedicated specification before implementation.
 
 This document defines the initial numerical semantics of SAOFARA.
 
-It does not claim that these numerical operations or runtime traps have been implemented.
+Checked integer arithmetic is implemented in
+`include/saofara/types/numeric.hpp`, used by the type checker for constant
+folding and by the reference interpreter for runtime execution. Floating-point
+operations use IEC 60559 / IEEE 754 double and float semantics on the host.
 
-All rules must be validated through compiler tests, runtime tests and regression tests.
+All rules continue to be validated through compiler, runtime and regression
+tests.
 
 ---
 

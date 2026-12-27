@@ -362,9 +362,12 @@ Status: Initial Design
 
 This document specifies the intended function model.
 
-It does not claim that function parsing, function resolution, call generation, recursion handling or interprocedural optimization have been implemented.
+Function parsing, signature checking, scope resolution, argument checking,
+return checking, recursion and calls are implemented in the front end and
+reference interpreter. Native call generation, interprocedural optimization
+and the future function extensions are not implemented.
 
-Implementation MUST be accompanied by tests and conformance checks.
+Implementation MUST continue to be accompanied by tests and conformance checks.
 
 ---
 

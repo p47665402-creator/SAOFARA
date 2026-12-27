@@ -310,6 +310,31 @@ The following features are not part of the initial grammar:
 
 These features require separate specifications before implementation.
 
+13. Reference Implementation Notes
+
+The 0.1.0 reference compiler implements the grammar above with these
+non-normative choices:
+
+- Top-level variable declarations are global variables. They are initialized in
+  source order. A global initializer may only refer to globals declared before
+  it; function bodies may refer to every global.
+- Function declarations are hoisted, so a function may call a function declared
+  later in the same module.
+- The entry point is `fn main()` or `fn main() -> i32`. The `i32` result becomes
+  the process exit status.
+- String escape sequences recognized by the reference implementation are
+  `\n`, `\r`, `\t`, `\0`, `\\` and `\"`. Unknown escapes keep the escaped
+  character. A literal cannot span a line break.
+- Integer literals are checked against their expected type. The literal `128`
+  is rejected for `i8`, while `-128` is accepted because the unary minus is
+  applied to the mathematical magnitude.
+- The reference runtime limits execution to 1024 nested calls and 10,000,000
+  steps. Integer overflow, underflow, division by zero and remainder by zero
+  terminate execution with a runtime diagnostic.
+
+These choices do not extend the syntax; they define deterministic behavior for
+the reference implementation.
+
 ---
 
 Project: SAOFARA

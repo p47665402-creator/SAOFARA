@@ -280,6 +280,7 @@ Initial phases include:
 7. Program verification.
 8. Code generation.
 9. Build processing.
+10. Runtime execution.
 
 An internal compiler error must be distinguished from a normal user-code diagnostic.
 
@@ -321,7 +322,37 @@ SAO-LEX-003| Line break in string literal
 
 These identifiers must retain their existing meanings.
 
+15.4 Syntax Diagnostics
+
+Code| Description
+SAO-PARSE-001| Expected token
+SAO-PARSE-002| Unexpected token
+SAO-PARSE-003| Invalid top-level declaration
+SAO-PARSE-004| Expected primitive type
+SAO-PARSE-005| Expected expression
+
+15.5 Semantic Diagnostics
+
+Code| Description
+SAO-SEM-001| Undeclared identifier or function
+SAO-SEM-002| Duplicate declaration
+SAO-SEM-003| Invalid entry point
+
+15.6 Runtime Diagnostics
+
+Code| Description
+SAO-RUN-001| Call depth limit exceeded
+SAO-RUN-002| Execution step limit exceeded
+SAO-RUN-003| Missing entry point
+SAO-RUN-004| Internal runtime state error
+
 Additional categories require dedicated diagnostic definitions before implementation.
+
+15.7 Current Implementation Note
+
+The reference compiler emits SAO-TYPE-006 for numeric literal range errors and
+keeps SAO-NUM-005 reserved. Runtime integer traps reuse SAO-NUM-001 through
+SAO-NUM-004 with the runtime phase.
 
 16. Testing Requirements
 
@@ -344,11 +375,16 @@ Tests must verify both the diagnostic content and its structured representation.
 
 17. Implementation Status
 
-This document defines the initial diagnostic system design.
+The compiler implements structured in-memory diagnostics with stable
+identifiers, severity, phase, source range, explanation and human-readable
+terminal output. Lexer, parser, semantic, type, numeric and runtime diagnostics
+are covered by unit and CLI tests.
 
-It does not claim that the diagnostic engine, JSON protocol or AI integration has been implemented.
+The JSON and JSONL protocols, related locations, correction suggestions and
+the AI agent diagnostic interface are not implemented yet.
 
-All diagnostic rules must be validated through compiler tests, protocol tests and regression tests.
+All diagnostic rules must continue to be validated through compiler tests,
+protocol tests and regression tests.
 
 ---
 

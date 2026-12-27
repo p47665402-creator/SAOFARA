@@ -49,6 +49,42 @@ target_link_libraries(saofara_lexer
     PUBLIC saofara_options
 )
 
+# Parser library
+add_library(saofara_parser STATIC
+    src/parser/parser.cpp
+)
+
+target_link_libraries(saofara_parser
+    PUBLIC saofara_lexer
+)
+
+# Semantic analysis library
+add_library(saofara_sema STATIC
+    src/sema/semantic_analyzer.cpp
+)
+
+target_link_libraries(saofara_sema
+    PUBLIC saofara_parser
+)
+
+# Reference runtime library
+add_library(saofara_runtime STATIC
+    src/runtime/interpreter.cpp
+)
+
+target_link_libraries(saofara_runtime
+    PUBLIC saofara_sema
+)
+
+# AST printer library
+add_library(saofara_ast_printer STATIC
+    src/ast/ast_printer.cpp
+)
+
+target_link_libraries(saofara_ast_printer
+    PUBLIC saofara_sema
+)
+
 # Compiler executable
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     add_executable(saofara
@@ -56,7 +92,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     )
 
     target_link_libraries(saofara
-        PRIVATE saofara_lexer
+        PRIVATE saofara_runtime saofara_ast_printer
     )
 else()
     message(STATUS
@@ -91,6 +127,48 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_lexer_tests
     )
 
+    # Parser unit tests
+    add_executable(saofara_parser_tests
+        tests/parser/parser_tests.cpp
+    )
+
+    target_link_libraries(saofara_parser_tests
+        PRIVATE saofara_runtime
+    )
+
+    add_test(
+        NAME saofara_parser_tests
+        COMMAND saofara_parser_tests
+    )
+
+    # Semantic analysis unit tests
+    add_executable(saofara_sema_tests
+        tests/sema/sema_tests.cpp
+    )
+
+    target_link_libraries(saofara_sema_tests
+        PRIVATE saofara_runtime
+    )
+
+    add_test(
+        NAME saofara_sema_tests
+        COMMAND saofara_sema_tests
+    )
+
+    # Interpreter unit tests
+    add_executable(saofara_interpreter_tests
+        tests/runtime/interpreter_tests.cpp
+    )
+
+    target_link_libraries(saofara_interpreter_tests
+        PRIVATE saofara_runtime
+    )
+
+    add_test(
+        NAME saofara_interpreter_tests
+        COMMAND saofara_interpreter_tests
+    )
+
     # CLI integration test
     if(TARGET saofara)
         add_test(
@@ -112,10 +190,47 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/invalid.sao
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_diagnostics.cmake
         )
+
+        add_test(
+            NAME saofara_cli_check_valid
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/valid.sao
+                -DEXPECTED=0
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_file.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_check_semantic
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/semantic_error.sao
+                -DEXPECTED=1
+                -DCODE=SAO-TYPE-003
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_file.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_run
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                -DEXPECTED=42
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_exit.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_dump_ast
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                -DPATTERN=fn main
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ast.cmake
+        )
     endif()
 
     message(STATUS
-        "SAOFARA lexer tests configured."
+        "SAOFARA compiler tests configured."
     )
 endif()
 

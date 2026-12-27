@@ -80,6 +80,18 @@ Each stage must validate its input before passing data to the next stage.
 
 A failed mandatory stage must prevent invalid output from being generated.
 
+3.1 Implemented reference pipeline
+
+Version 0.1.0 currently implements this subset:
+
+SAOFARA SOURCE -> LEXER -> TOKENS -> PARSER -> AST
+-> SEMANTIC ANALYZER -> TYPE CHECKER -> REFERENCE INTERPRETER
+
+SAO-IR, SSA construction, verification, optimization and the LLVM backend are
+not implemented. The reference interpreter is an executable specification used
+to validate the front end and the numeric, scope and control-flow rules. It is
+not a native code generator.
+
 ---
 
 4. Lexer
@@ -388,9 +400,15 @@ C++20 is an implementation choice and does not define SAOFARA language semantics
 
 This document defines the initial compiler architecture.
 
-The lexer is implemented in C++20 with lexical diagnostics, unit tests and a token dump command. The parser, semantic analysis, type checking, verification engine, SAO-IR, optimizer and LLVM backend are not implemented.
+The lexer, recursive-descent parser, AST, semantic analyzer, type checker,
+constant folder and reference tree-walking interpreter are implemented in
+C++20. They have unit tests, CLI integration tests and stable diagnostics.
 
-All remaining components require independent technical specifications, implementation and validation.
+The verification engine, SAO-IR lowering, SSA construction, optimizer, LLVM
+backend, modules, standard library and package manager are not implemented.
+
+All remaining components require independent technical specifications,
+implementation and validation.
 
 ---
 

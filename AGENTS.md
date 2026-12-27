@@ -1,0 +1,97 @@
+# SAOFARA repository memory
+
+## Project
+
+SAOFARA is an AI-native systems programming language. The specification version is
+0.1.0. The compiler is implemented in C++20 with CMake.
+
+## Implemented compiler stages
+
+The repository currently contains a complete front end and a reference
+tree-walking runtime for the 0.1.0 core grammar:
+
+- lexer: `include/saofara/lexer`, `src/lexer`
+- token and source model: `include/saofara/support`, `include/saofara/lexer/token.hpp`
+- AST: `include/saofara/ast/ast.hpp`
+- parser: `include/saofara/parser`, `src/parser`
+- semantic analyzer and type checker: `include/saofara/sema`, `src/sema`
+- primitive types and checked integer arithmetic: `include/saofara/types`
+- reference interpreter: `include/saofara/runtime`, `src/runtime`
+- AST printer: `include/saofara/ast/ast_printer.hpp`, `src/ast`
+- CLI: `src/main.cpp`
+
+Not implemented: SAO-IR lowering, SSA construction, optimizer, LLVM backend,
+verification engine, modules, standard library, package manager and JSON
+diagnostic protocol.
+
+## Build and test
+
+```sh
+cmake -S . -B build -DSAOFARA_BUILD_TESTS=ON -DSAOFARA_ENABLE_LLVM=OFF
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+```
+
+The build uses `-Wall -Wextra -Wpedantic`. Keep the build warning-free.
+
+## CLI
+
+```sh
+build/saofara check FILE
+build/saofara run FILE
+build/saofara --dump-tokens FILE
+build/saofara --dump-ast FILE
+```
+
+`run` returns the `i32` value returned by `main` as the process exit status.
+`check` does not require a `main` function.
+
+## Language semantics implemented
+
+- Explicit types only; no inference and no implicit numeric conversion.
+- `let` and `let mut`; parameters and globals are immutable unless declared `mut`.
+- Primitive types: `bool`, `i8`-`i64`, `u8`-`u64`, `f32`, `f64`, `str`.
+- Functions, recursion, top-level global variables, nested blocks and shadowing.
+- `if`/`else`, `while`, `return`, expression statements and assignment statements.
+- Integer literals default to `i32`; floating-point literals default to `f64`.
+- Checked integer arithmetic at compile time and runtime. Traps use `SAO-NUM-*`.
+- IEEE 754 floating point: NaN compares unequal to itself, ordered comparisons with
+  NaN are false, floating-point division by zero produces infinity or NaN.
+- Global initializers run in source order. An initializer can only refer to earlier
+  globals. A function called during initialization that reads a later global traps.
+- `main` must take no parameters and return `i32` or unit.
+- Runtime limits: 1024 call frames and 10,000,000 execution steps.
+- String escapes decoded by the implementation: `\n`, `\r`, `\t`, `\0`, `\\`, `\"`.
+  Unknown escapes keep the escaped character.
+
+## Diagnostics
+
+Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
+
+- `SAO-LEX-001..003`
+- `SAO-PARSE-001..005`
+- `SAO-SEM-001..003`
+- `SAO-TYPE-001..010`
+- `SAO-NUM-001..007`
+- `SAO-RUN-001..004`
+
+Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
+
+## Tests
+
+- `tests/lexer/lexer_tests.cpp`
+- `tests/parser/parser_tests.cpp`
+- `tests/sema/sema_tests.cpp`
+- `tests/runtime/interpreter_tests.cpp`
+- `tests/cli/*.sao` plus CMake driver scripts
+- `tests/support/test_support.hpp` compiles a source string through lexer, parser
+  and semantic analyzer for unit tests.
+
+Use sanitizers for compiler changes:
+
+```sh
+cmake -S . -B build-asan -DSAOFARA_BUILD_TESTS=ON \
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -g"
+cmake --build build-asan --parallel
+ctest --test-dir build-asan --output-on-failure
+```

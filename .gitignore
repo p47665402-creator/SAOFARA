@@ -1,0 +1,22 @@
+# CMake build trees
+build/
+build-*/
+cmake-build-*/
+
+# CMake generated files
+compile_commands.json
+
+# Object and binary artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.exe
+
+# Editor and tool caches
+.cache/
+.agent_tmp/
+.vscode/
+.idea/

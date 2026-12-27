@@ -1,0 +1,464 @@
+#include "../support/test_support.hpp"
+
+#include "saofara/diagnostics/diagnostic.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+void fail(const std::string& message) {
+    std::cerr << "[FAIL] " << message << '\n';
+    std::exit(EXIT_FAILURE);
+}
+
+void require(bool condition, const std::string& message) {
+    if (!condition) {
+        fail(message);
+    }
+}
+
+void expect_valid(std::string_view source, const std::string& label) {
+    auto compilation = test_support::compile_source(std::string(source));
+
+    if (compilation.has_errors()) {
+        std::cerr << "Diagnostics for " << label << ":\n";
+
+        for (const auto& diagnostic : compilation.diagnostics) {
+            std::cerr << "  " << diagnostic.code << ": "
+                      << diagnostic.message << '\n';
+        }
+
+        fail("Expected valid program: " + label);
+    }
+
+    require(compilation.program.has_value(),
+            "Valid program must produce an AST: " + label);
+}
+
+void expect_error(
+    std::string_view source,
+    std::string_view code,
+    const std::string& label
+) {
+    auto compilation = test_support::compile_source(std::string(source));
+
+    if (!compilation.has_code(code)) {
+        std::cerr << "Diagnostics for " << label << ":\n";
+
+        for (const auto& diagnostic : compilation.diagnostics) {
+            std::cerr << "  " << diagnostic.code << ": "
+                      << diagnostic.message << '\n';
+        }
+
+        fail("Expected diagnostic " + std::string(code) + ": " + label);
+    }
+}
+
+void test_valid_programs() {
+    expect_valid(R"(
+fn recursive(value: i32) -> i32 {
+    if value <= 1 {
+        return 1;
+    } else {
+        return value * recursive(value - 1);
+    }
+}
+
+fn main() -> i32 {
+    let mut total: i64 = 0;
+    let base: i32 = 2;
+    while base > 0 {
+        total = total + 1;
+    }
+    return recursive(5);
+}
+)", "recursion and control flow");
+
+    expect_valid(R"(
+let mut counter: i32 = 0;
+let name: str = "SAOFARA";
+let ready: bool = true;
+
+fn bump(amount: i32) -> i32 {
+    counter = counter + amount;
+    return counter;
+}
+
+fn main() -> i32 {
+    let first: i32 = bump(2);
+    {
+        let first: i32 = 99;
+        counter = counter + first;
+    }
+    if ready && name == "SAOFARA" {
+        return first;
+    } else {
+        return 0;
+    }
+}
+)", "globals, shadowing and strings");
+
+    expect_valid(R"(
+fn unit_function() {
+    return;
+}
+
+fn numeric() -> f64 {
+    let a: f32 = 1.5;
+    let b: f64 = 0.0 / 0.0;
+    if b != b {
+        return 2.0;
+    }
+    return 0.0;
+}
+
+fn main() -> i32 {
+    unit_function();
+    let value: f64 = numeric();
+    if value > 1.0 {
+        return 1;
+    }
+    return 0;
+}
+)", "unit functions and floating point");
+
+    expect_valid(R"(
+fn main() -> i32 {
+    let wide: i64 = 1;
+    let maximum: u64 = 0;
+    if wide == 9223372036854775807 {
+        return 1;
+    }
+    if 18446744073709551615 == maximum {
+        return 2;
+    }
+    let first: i64 = 4294967296 + wide;
+    let second: i64 = wide + 4294967296;
+    if first > 0 && second > 0 {
+        return 3;
+    }
+    return 0;
+}
+)", "wide contextual literals");
+
+    expect_valid(R"(
+fn main() -> i32 {
+    let small: i8 = 1;
+    let single: i8 = 2;
+    let real: f32 = 1.0;
+    if small == -1 {
+        return 1;
+    }
+    if single == 1 + 1 {
+        return 2;
+    }
+    if real == -1.0 {
+        return 3;
+    }
+    return 0;
+}
+)", "contextual literal expressions");
+
+    expect_valid(R"(
+fn main() -> i32 {
+    let a: i8 = -128;
+    let b: i8 = 127;
+    let c: u8 = 255;
+    let d: u64 = 18446744073709551615;
+    let e: i64 = -9223372036854775808;
+    if a < b && c > 0 {
+        return 1;
+    }
+    return 0;
+}
+)", "integer boundaries");
+}
+
+void test_scope_and_declaration_errors() {
+    expect_error(
+        "fn main() -> i32 { return missing; }",
+        "SAO-SEM-001",
+        "undeclared variable"
+    );
+
+    expect_error(
+        "fn main() -> i32 { missing(); return 0; }",
+        "SAO-SEM-001",
+        "undeclared function"
+    );
+
+    expect_error(
+        "fn duplicate() {}\nfn duplicate() {}",
+        "SAO-SEM-002",
+        "duplicate function"
+    );
+
+    expect_error(
+        "let value: i32 = 1;\nlet value: i32 = 2;",
+        "SAO-SEM-002",
+        "duplicate global"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1; let value: i32 = 2; return 0; }",
+        "SAO-SEM-002",
+        "duplicate local"
+    );
+
+    expect_error(
+        "fn f(value: i32, value: i32) { }",
+        "SAO-SEM-002",
+        "duplicate parameter"
+    );
+
+    expect_error(
+        "let first: i32 = second + 1;\nlet second: i32 = 2;",
+        "SAO-SEM-001",
+        "global used before declaration"
+    );
+}
+
+void test_mutability_and_type_errors() {
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1; value = 2; return value; }",
+        "SAO-TYPE-003",
+        "immutable local assignment"
+    );
+
+    expect_error(
+        "fn f(value: i32) { value = 2; }",
+        "SAO-TYPE-003",
+        "immutable parameter assignment"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = true; return 0; }",
+        "SAO-TYPE-001",
+        "let initializer mismatch"
+    );
+
+    expect_error(
+        "let value: i32 = 1;\nfn main() -> i32 { value = 2; return value; }",
+        "SAO-TYPE-003",
+        "immutable global assignment"
+    );
+
+    expect_error(
+        "fn main() -> i32 { missing = 1; return 0; }",
+        "SAO-SEM-001",
+        "assignment to undeclared variable"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let mut value: i32 = 1; value = 1.0; return 0; }",
+        "SAO-TYPE-001",
+        "assignment mismatch"
+    );
+
+    expect_error(
+        "fn f() -> i32 { return true; }",
+        "SAO-TYPE-005",
+        "return mismatch"
+    );
+
+    expect_error(
+        "fn main() -> i32 { if 1 { return 1; } return 0; }",
+        "SAO-TYPE-007",
+        "non-boolean condition"
+    );
+
+    expect_error(
+        "fn main() -> i32 { while 1 { return 1; } return 0; }",
+        "SAO-TYPE-007",
+        "non-boolean while condition"
+    );
+
+    expect_error(
+        "fn add(a: i32, b: i32) -> i32 { return a + b; }\nfn main() -> i32 { return add(1); }",
+        "SAO-TYPE-009",
+        "wrong argument count"
+    );
+
+    expect_error(
+        "fn add(a: i32, b: i32) -> i32 { return a + b; }\nfn main() -> i32 { return add(1, true); }",
+        "SAO-TYPE-004",
+        "wrong argument type"
+    );
+
+    expect_error(
+        "fn value() { return; }\nfn main() -> i32 { let x: i32 = value(); return 0; }",
+        "SAO-TYPE-001",
+        "unit value used as i32"
+    );
+}
+
+void test_operator_errors() {
+    expect_error(
+        "fn main() -> i32 { let a: i32 = 1; let b: f64 = 2.0; let c: i32 = a + b; return 0; }",
+        "SAO-NUM-006",
+        "mixed numeric operands"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: f64 = 1.0 % 2.0; return 0; }",
+        "SAO-TYPE-002",
+        "floating-point remainder"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: bool = !1; return 0; }",
+        "SAO-TYPE-002",
+        "logical not on integer"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: u8 = 1; let other: u8 = -value; return 0; }",
+        "SAO-TYPE-002",
+        "unary minus on unsigned value"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: u8 = -1; return 0; }",
+        "SAO-TYPE-002",
+        "unary minus literal for unsigned type"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: str = \"a\" + \"b\"; return 0; }",
+        "SAO-TYPE-008",
+        "arithmetic on strings"
+    );
+
+    expect_error(
+        "fn main() -> i32 { if 1 == true { return 1; } return 0; }",
+        "SAO-TYPE-008",
+        "equality across types"
+    );
+
+    expect_error(
+        "fn main() -> i32 { if 1 && true { return 1; } return 0; }",
+        "SAO-TYPE-008",
+        "logical operator on integer"
+    );
+}
+
+void test_numeric_errors() {
+    expect_error(
+        "fn main() -> i32 { let value: i8 = 128; return 0; }",
+        "SAO-TYPE-006",
+        "positive literal out of range"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i8 = -129; return 0; }",
+        "SAO-TYPE-006",
+        "negative literal out of range"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: u8 = 255 + 1; return 0; }",
+        "SAO-NUM-001",
+        "constant unsigned overflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i8 = 127 + 1; return 0; }",
+        "SAO-NUM-001",
+        "constant signed overflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i8 = 100 * 2; return 0; }",
+        "SAO-NUM-001",
+        "constant multiplication overflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: u8 = 0 - 1; return 0; }",
+        "SAO-NUM-002",
+        "constant unsigned underflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i8 = -128 - 1; return 0; }",
+        "SAO-NUM-002",
+        "constant signed underflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1 / 0; return 0; }",
+        "SAO-NUM-003",
+        "division by zero"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1 % 0; return 0; }",
+        "SAO-NUM-004",
+        "remainder by zero"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = -2147483648 / -1; return 0; }",
+        "SAO-NUM-001",
+        "minimum divided by minus one"
+    );
+}
+
+void test_return_errors() {
+    expect_error(
+        "fn value() -> i32 { }",
+        "SAO-TYPE-010",
+        "missing return"
+    );
+
+    expect_error(
+        "fn value(flag: bool) -> i32 { if flag { return 1; } }",
+        "SAO-TYPE-010",
+        "not all paths return"
+    );
+
+    expect_error(
+        "fn value() -> i32 { return; }",
+        "SAO-TYPE-010",
+        "missing return value"
+    );
+
+    expect_error(
+        "fn value() { return 1; }",
+        "SAO-TYPE-005",
+        "unit function returning a value"
+    );
+}
+
+void test_entry_point_errors() {
+    expect_error(
+        "fn main(value: i32) -> i32 { return value; }",
+        "SAO-SEM-003",
+        "main with parameters"
+    );
+
+    expect_error(
+        "fn main() -> bool { return true; }",
+        "SAO-SEM-003",
+        "main with invalid return type"
+    );
+}
+
+} // namespace
+
+int main() {
+    test_valid_programs();
+    test_scope_and_declaration_errors();
+    test_mutability_and_type_errors();
+    test_operator_errors();
+    test_numeric_errors();
+    test_return_errors();
+    test_entry_point_errors();
+
+    std::cout << "[PASS] semantic tests\n";
+    return EXIT_SUCCESS;
+}

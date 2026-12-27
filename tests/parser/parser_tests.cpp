@@ -1,0 +1,194 @@
+#include "../support/test_support.hpp"
+
+#include "saofara/ast/ast.hpp"
+#include "saofara/diagnostics/diagnostic.hpp"
+#include "saofara/lexer/token.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <variant>
+
+namespace {
+
+using namespace saofara::ast;
+
+void fail(const std::string& message) {
+    std::cerr << "[FAIL] " << message << '\n';
+    std::exit(EXIT_FAILURE);
+}
+
+void require(bool condition, const std::string& message) {
+    if (!condition) {
+        fail(message);
+    }
+}
+
+const Stmt& statement(const Program& program, std::size_t function_index,
+                      std::size_t statement_index) {
+    return *program.functions[function_index].body->statements[statement_index];
+}
+
+void test_empty_program() {
+    auto compilation = test_support::compile_source("");
+
+    require(!compilation.has_errors(), "Empty program must compile.");
+    require(compilation.program.has_value(), "Empty program must produce an AST.");
+    require(compilation.program->functions.empty(), "No functions expected.");
+    require(compilation.program->globals.empty(), "No globals expected.");
+}
+
+void test_function_signature() {
+    auto compilation = test_support::compile_source(R"(
+fn add(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+
+fn main() {
+    return;
+}
+)");
+
+    require(!compilation.has_errors(), "Valid functions must parse.");
+    const Program& program = *compilation.program;
+    require(program.functions.size() == 2, "Two functions expected.");
+
+    const FunctionDecl& add = program.functions[0];
+    require(add.name == "add", "Function name mismatch.");
+    require(add.parameters.size() == 2, "Two parameters expected.");
+    require(add.parameters[0].name == "a", "First parameter name mismatch.");
+    require(add.parameters[0].type.kind == saofara::types::TypeKind::I32,
+            "First parameter type mismatch.");
+    require(add.return_type.kind == saofara::types::TypeKind::I32,
+            "Return type mismatch.");
+    require(add.has_explicit_return_type, "Return type must be explicit.");
+    require(add.body && add.body->statements.size() == 1,
+            "Function body statement count mismatch.");
+
+    const FunctionDecl& main_function = program.functions[1];
+    require(main_function.name == "main", "Main name mismatch.");
+    require(!main_function.has_explicit_return_type,
+            "Main must have an implicit unit return type.");
+    require(main_function.return_type.kind == saofara::types::TypeKind::Unit,
+            "Implicit return type must be unit.");
+}
+
+void test_globals_and_calls() {
+    auto compilation = test_support::compile_source(R"(
+let mut total: i32 = 1;
+let label: str = "ok";
+
+fn identity(value: i64) -> i64 {
+    return value;
+}
+
+fn main() -> i32 {
+    let result: i64 = identity(7);
+    return 0;
+}
+)");
+
+    require(!compilation.has_errors(), "Globals and calls must compile.");
+    const Program& program = *compilation.program;
+    require(program.globals.size() == 2, "Two globals expected.");
+    require(program.globals[0].name == "total", "Global name mismatch.");
+    require(program.globals[0].mutable_, "Global must be mutable.");
+    require(program.globals[1].type.kind == saofara::types::TypeKind::Str,
+            "String global type mismatch.");
+
+    const auto& declaration = std::get<LetStmt>(statement(program, 1, 0).node);
+    const auto* call = std::get_if<CallExpr>(&declaration.initializer->node);
+    require(call != nullptr, "Initializer must be a call.");
+    require(call->callee == "identity", "Callee mismatch.");
+    require(call->arguments.size() == 1, "One argument expected.");
+}
+
+void test_expression_precedence() {
+    auto compilation = test_support::compile_source(R"(
+fn main() -> i32 {
+    return 1 + 2 * 3;
+}
+)");
+
+    require(!compilation.has_errors(), "Precedence program must compile.");
+    const auto& return_statement =
+        std::get<ReturnStmt>(statement(*compilation.program, 0, 0).node);
+    const auto* root = std::get_if<BinaryExpr>(&return_statement.value->node);
+    require(root != nullptr, "Root expression must be binary.");
+    require(root->op == saofara::lexer::TokenType::Plus,
+            "Root operator must be '+'.");
+    const auto* right = std::get_if<BinaryExpr>(&root->right->node);
+    require(right != nullptr, "Right expression must be binary.");
+    require(right->op == saofara::lexer::TokenType::Star,
+            "Right operator must be '*'.");
+}
+
+void test_control_flow_ast() {
+    auto compilation = test_support::compile_source(R"(
+fn main() -> i32 {
+    let mut index: i32 = 0;
+    while index < 3 {
+        index = index + 1;
+    }
+    if index == 3 {
+        {
+            return 3;
+        }
+    } else {
+        return 0;
+    }
+}
+)");
+
+    require(!compilation.has_errors(), "Control-flow program must compile.");
+    const Program& program = *compilation.program;
+    const Block& body = *program.functions[0].body;
+    require(body.statements.size() == 3, "Three body statements expected.");
+    require(std::holds_alternative<LetStmt>(statement(program, 0, 0).node),
+            "First statement must be a let.");
+    require(std::holds_alternative<WhileStmt>(statement(program, 0, 1).node),
+            "Second statement must be a while.");
+
+    const auto& if_statement =
+        std::get<IfStmt>(statement(program, 0, 2).node);
+    require(if_statement.then_block != nullptr, "Then block expected.");
+    require(if_statement.else_block != nullptr, "Else block expected.");
+    require(std::holds_alternative<BlockStmt>(
+                if_statement.then_block->statements[0]->node),
+            "Nested block expected in then branch.");
+}
+
+void test_syntax_error_diagnostics() {
+    const std::vector<std::pair<std::string, std::string_view>> cases = {
+        {"fn main() { let x: i32 = 1 }", "SAO-PARSE-001"},
+        {"let x: wat = 1;", "SAO-PARSE-004"},
+        {"fn main() { return 1 + ; }", "SAO-PARSE-005"},
+        {"if true { }", "SAO-PARSE-003"},
+        {"fn main() { return (1; }", "SAO-PARSE-001"},
+        {"fn main() -> { return; }", "SAO-PARSE-004"},
+        {"fn main() { while true { return; }", "SAO-PARSE-001"},
+    };
+
+    for (const auto& [source, code] : cases) {
+        auto compilation = test_support::compile_source(source);
+
+        require(!compilation.program.has_value(),
+                "Invalid syntax must not produce an AST.");
+        require(compilation.has_code(code),
+                "Missing parser diagnostic " + std::string(code));
+    }
+}
+
+} // namespace
+
+int main() {
+    test_empty_program();
+    test_function_signature();
+    test_globals_and_calls();
+    test_expression_precedence();
+    test_control_flow_ast();
+    test_syntax_error_diagnostics();
+
+    std::cout << "[PASS] parser tests\n";
+    return EXIT_SUCCESS;
+}

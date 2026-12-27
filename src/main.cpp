@@ -1,12 +1,18 @@
-
+#include "saofara/ast/ast_printer.hpp"
+#include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/lexer/lexer.hpp"
+#include "saofara/parser/parser.hpp"
+#include "saofara/runtime/interpreter.hpp"
+#include "saofara/sema/semantic_analyzer.hpp"
 
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace saofara {
@@ -20,7 +26,7 @@ void print_banner() {
     std::cout << "================================\n";
     std::cout << "Version: " << PROJECT_VERSION << '\n';
     std::cout << "AI-native programming language\n";
-    std::cout << "Compiler status: Initial development\n";
+    std::cout << "Compiler status: parser, type checker and interpreter\n";
     std::cout << "================================\n";
 }
 
@@ -28,12 +34,31 @@ void print_banner() {
 
 namespace {
 
+struct Compilation {
+    std::optional<saofara::ast::Program> program;
+    std::vector<saofara::diagnostics::Diagnostic> diagnostics;
+
+    [[nodiscard]] bool has_errors() const {
+        for (const auto& diagnostic : diagnostics) {
+            if (diagnostic.severity ==
+                saofara::diagnostics::Severity::Error) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+};
+
 void print_usage(std::ostream& output) {
     output
         << "Usage:\n"
-        << "  saofara                     Show compiler information.\n"
-        << "  saofara --dump-tokens FILE  Lex FILE and print the token stream.\n"
-        << "  saofara --help              Show this help.\n";
+        << "  saofara                            Show compiler information.\n"
+        << "  saofara check FILE                 Lex, parse and type-check FILE.\n"
+        << "  saofara run FILE                   Compile and execute FILE.\n"
+        << "  saofara --dump-tokens FILE         Print the token stream.\n"
+        << "  saofara --dump-ast FILE            Print the syntax tree.\n"
+        << "  saofara --help                     Show this help.\n";
 }
 
 bool read_file(const std::string& path, std::string& contents) {
@@ -100,8 +125,54 @@ void print_diagnostic(const saofara::diagnostics::Diagnostic& diagnostic) {
         << ':' << diagnostic.range.start.column << "\n\n";
 
     std::cerr
+        << "  Phase: "
+        << saofara::diagnostics::phase_name(diagnostic.phase) << "\n\n";
+
+    std::cerr
         << "  Explanation:\n"
         << "  " << diagnostic.explanation << "\n\n";
+}
+
+void print_diagnostics(const Compilation& compilation) {
+    for (const auto& diagnostic : compilation.diagnostics) {
+        print_diagnostic(diagnostic);
+    }
+}
+
+Compilation compile_source(std::string source, const std::string& path) {
+    Compilation compilation;
+
+    saofara::lexer::Lexer lexer(source, path);
+    auto tokens = lexer.tokenize();
+
+    for (const auto& diagnostic : lexer.diagnostics()) {
+        compilation.diagnostics.push_back(diagnostic);
+    }
+
+    if (compilation.has_errors()) {
+        return compilation;
+    }
+
+    saofara::parser::Parser parser(std::move(tokens), path);
+    std::optional<saofara::ast::Program> parsed = parser.parse();
+
+    for (const auto& diagnostic : parser.diagnostics()) {
+        compilation.diagnostics.push_back(diagnostic);
+    }
+
+    if (!parsed) {
+        return compilation;
+    }
+
+    saofara::sema::SemanticAnalyzer analyzer(*parsed);
+    (void)analyzer.analyze();
+
+    for (const auto& diagnostic : analyzer.diagnostics()) {
+        compilation.diagnostics.push_back(diagnostic);
+    }
+
+    compilation.program = std::move(parsed);
+    return compilation;
 }
 
 int dump_tokens(const std::string& path) {
@@ -139,6 +210,63 @@ int dump_tokens(const std::string& path) {
     return has_error ? 1 : 0;
 }
 
+int check_file(const std::string& path) {
+    std::string source;
+
+    if (!read_file(path, source)) {
+        std::cerr << "error: cannot read '" << path << "'\n";
+        return 2;
+    }
+
+    Compilation compilation = compile_source(std::move(source), path);
+    print_diagnostics(compilation);
+
+    return compilation.has_errors() ? 1 : 0;
+}
+
+int dump_ast(const std::string& path) {
+    std::string source;
+
+    if (!read_file(path, source)) {
+        std::cerr << "error: cannot read '" << path << "'\n";
+        return 2;
+    }
+
+    Compilation compilation = compile_source(std::move(source), path);
+    print_diagnostics(compilation);
+
+    if (compilation.program) {
+        std::cout << saofara::ast::dump_program(*compilation.program);
+    }
+
+    return compilation.has_errors() ? 1 : 0;
+}
+
+int run_file(const std::string& path) {
+    std::string source;
+
+    if (!read_file(path, source)) {
+        std::cerr << "error: cannot read '" << path << "'\n";
+        return 2;
+    }
+
+    Compilation compilation = compile_source(std::move(source), path);
+    print_diagnostics(compilation);
+
+    if (compilation.has_errors() || !compilation.program) {
+        return 1;
+    }
+
+    saofara::runtime::Interpreter interpreter(*compilation.program, path);
+    saofara::runtime::Interpreter::Result result = interpreter.run();
+
+    for (const auto& diagnostic : result.diagnostics) {
+        print_diagnostic(diagnostic);
+    }
+
+    return result.ok ? result.exit_code : 1;
+}
+
 } // namespace
 
 int main(int argc, char* argv[]) {
@@ -146,9 +274,7 @@ int main(int argc, char* argv[]) {
 
     if (arguments.empty()) {
         saofara::print_banner();
-
         std::cout << "SAOFARA compiler foundation initialized.\n";
-
         return 0;
     }
 
@@ -161,13 +287,42 @@ int main(int argc, char* argv[]) {
 
     if (command == "--dump-tokens") {
         if (arguments.size() != 2) {
-            std::cerr
-                << "error: --dump-tokens requires exactly one file\n\n";
+            std::cerr << "error: --dump-tokens requires exactly one file\n\n";
             print_usage(std::cerr);
             return 2;
         }
 
         return dump_tokens(arguments[1]);
+    }
+
+    if (command == "--dump-ast") {
+        if (arguments.size() != 2) {
+            std::cerr << "error: --dump-ast requires exactly one file\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return dump_ast(arguments[1]);
+    }
+
+    if (command == "check" || command == "--check") {
+        if (arguments.size() != 2) {
+            std::cerr << "error: check requires exactly one file\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return check_file(arguments[1]);
+    }
+
+    if (command == "run" || command == "--run") {
+        if (arguments.size() != 2) {
+            std::cerr << "error: run requires exactly one file\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return run_file(arguments[1]);
     }
 
     std::cerr << "error: unknown option '" << command << "'\n\n";

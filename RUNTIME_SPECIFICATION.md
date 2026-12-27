@@ -314,9 +314,14 @@ Conflicting definitions MUST be resolved through explicit specification updates.
 
 This document defines the initial runtime architecture.
 
-It does not establish that any runtime component, allocator, ABI, or execution service has been implemented.
+A portable reference interpreter is implemented in `include/saofara/runtime`
+and `src/runtime`. It provides values, lexical environments, global
+initialization, function calls, checked integer traps, a call-depth limit and
+an execution-step limit. It does not define a native ABI, allocator, garbage
+collector or production execution service.
 
-Implementation requires separate source code, tests, and verification.
+Implementation of the remaining runtime components requires separate source
+code, tests and verification.
 
 ---
 

@@ -1,0 +1,809 @@
+#include "saofara/parser/parser.hpp"
+
+#include <utility>
+
+namespace saofara::parser {
+
+namespace {
+
+struct ParseError {
+};
+
+} // namespace
+
+Parser::Parser(std::vector<lexer::Token> tokens, std::string source_name)
+    : tokens_(std::move(tokens)),
+      source_name_(std::move(source_name)) {
+    if (tokens_.empty()) {
+        tokens_.push_back(lexer::Token{});
+        tokens_.back().type = lexer::TokenType::EndOfFile;
+    }
+}
+
+const lexer::Token& Parser::current() const noexcept {
+    return tokens_[current_];
+}
+
+const lexer::Token& Parser::previous() const noexcept {
+    return current_ == 0 ? tokens_[0] : tokens_[current_ - 1];
+}
+
+const lexer::Token& Parser::peek(std::size_t distance) const noexcept {
+    const std::size_t index = current_ + distance;
+
+    if (index >= tokens_.size()) {
+        return tokens_.back();
+    }
+
+    return tokens_[index];
+}
+
+bool Parser::check(lexer::TokenType type) const noexcept {
+    return current().type == type;
+}
+
+bool Parser::is_at_end() const noexcept {
+    return check(lexer::TokenType::EndOfFile);
+}
+
+const lexer::Token& Parser::advance() noexcept {
+    if (!is_at_end()) {
+        ++current_;
+    }
+
+    return previous();
+}
+
+bool Parser::match(lexer::TokenType type) noexcept {
+    if (!check(type)) {
+        return false;
+    }
+
+    advance();
+    return true;
+}
+
+const lexer::Token& Parser::consume(
+    lexer::TokenType type,
+    std::string_view message,
+    std::string_view explanation
+) {
+    if (check(type)) {
+        return advance();
+    }
+
+    fail(
+        diagnostics::parse_codes::expected_token,
+        std::string(message) + ", found " + describe(current()),
+        current().span,
+        explanation
+    );
+}
+
+std::string Parser::describe(const lexer::Token& token) const {
+    if (token.type == lexer::TokenType::EndOfFile) {
+        return "end of file";
+    }
+
+    if (!token.lexeme.empty()) {
+        if (token.type == lexer::TokenType::Identifier ||
+            token.type == lexer::TokenType::IntegerLiteral ||
+            token.type == lexer::TokenType::FloatLiteral ||
+            token.type == lexer::TokenType::StringLiteral) {
+            return "'" + token.lexeme + "'";
+        }
+
+        return "'" + token.lexeme + "'";
+    }
+
+    return std::string(lexer::token_type_name(token.type));
+}
+
+[[noreturn]] void Parser::fail(
+    std::string_view code,
+    std::string_view message,
+    support::SourceSpan span,
+    std::string_view explanation
+) {
+    diagnostics_.push_back(diagnostics::make_diagnostic(
+        code,
+        diagnostics::Severity::Error,
+        diagnostics::Phase::Parsing,
+        message,
+        source_name_,
+        span,
+        explanation
+    ));
+
+    throw ParseError{};
+}
+
+std::optional<ast::Program> Parser::parse() {
+    try {
+        ast::Program program;
+        program.source_name = source_name_;
+
+        while (!is_at_end()) {
+            parse_declaration(program);
+        }
+
+        return program;
+    } catch (const ParseError&) {
+        return std::nullopt;
+    }
+}
+
+const std::vector<diagnostics::Diagnostic>& Parser::diagnostics() const noexcept {
+    return diagnostics_;
+}
+
+void Parser::parse_declaration(ast::Program& program) {
+    if (match(lexer::TokenType::Fn)) {
+        program.functions.push_back(parse_function());
+        return;
+    }
+
+    if (match(lexer::TokenType::Let)) {
+        const lexer::Token let_token = previous();
+        const bool mutable_ = match(lexer::TokenType::Mut);
+        const std::string name = parse_identifier("variable name");
+
+        const lexer::Token& name_token = previous();
+
+        consume(
+            lexer::TokenType::Colon,
+            "expected ':' after variable name",
+            "Global variable declarations require an explicit type."
+        );
+
+        ast::Type type = parse_type();
+
+        consume(
+            lexer::TokenType::Equal,
+            "expected '=' after variable type",
+            "Every SAOFARA 0.1.0 variable must have an initializer."
+        );
+
+        ast::ExprPtr initializer = parse_expression();
+        const lexer::Token& semicolon = consume(
+            lexer::TokenType::Semicolon,
+            "expected ';' after variable declaration",
+            "Variable declarations end with a semicolon."
+        );
+
+        ast::GlobalDecl declaration;
+        declaration.name = name;
+        declaration.name_span = name_token.span;
+        declaration.span = support::SourceSpan{
+            let_token.span.start,
+            semicolon.span.end
+        };
+        declaration.type = type;
+        declaration.mutable_ = mutable_;
+        declaration.initializer = std::move(initializer);
+
+        program.globals.push_back(std::move(declaration));
+        return;
+    }
+
+    fail(
+        diagnostics::parse_codes::invalid_declaration,
+        std::string("expected a function or variable declaration, found ") +
+            describe(current()),
+        current().span,
+        "At the top level, SAOFARA 0.1.0 accepts only function declarations "
+        "and variable declarations."
+    );
+}
+
+ast::FunctionDecl Parser::parse_function() {
+    const lexer::Token function_token = previous();
+    const std::string name = parse_identifier("function name");
+    const lexer::Token name_token = previous();
+
+    consume(
+        lexer::TokenType::LeftParen,
+        "expected '(' after function name",
+        "A function declaration requires a parameter list."
+    );
+
+    std::vector<ast::Parameter> parameters;
+
+    if (!check(lexer::TokenType::RightParen)) {
+        do {
+            const std::string parameter_name = parse_identifier("parameter name");
+            const lexer::Token parameter_token = previous();
+
+            consume(
+                lexer::TokenType::Colon,
+                "expected ':' after parameter name",
+                "Every function parameter requires an explicit type."
+            );
+
+            ast::Parameter parameter;
+            parameter.name = parameter_name;
+            parameter.span = parameter_token.span;
+            parameter.type = parse_type();
+
+            parameters.push_back(std::move(parameter));
+        } while (match(lexer::TokenType::Comma));
+    }
+
+    consume(
+        lexer::TokenType::RightParen,
+        "expected ')' after parameter list",
+        "Close the function parameter list with ')'."
+    );
+
+    ast::Type return_type = types::make_type(types::TypeKind::Unit);
+    bool has_explicit_return_type = false;
+
+    if (match(lexer::TokenType::Arrow)) {
+        return_type = parse_type();
+        has_explicit_return_type = true;
+    }
+
+    ast::Block body = parse_block();
+    const support::SourceSpan body_span = body.span;
+
+    ast::FunctionDecl function;
+    function.name = name;
+    function.name_span = name_token.span;
+    function.span = support::SourceSpan{
+        function_token.span.start,
+        body_span.end
+    };
+    function.parameters = std::move(parameters);
+    function.return_type = return_type;
+    function.has_explicit_return_type = has_explicit_return_type;
+    function.body = std::make_unique<ast::Block>(std::move(body));
+
+    return function;
+}
+
+ast::Block Parser::parse_block() {
+    const lexer::Token& opening = consume(
+        lexer::TokenType::LeftBrace,
+        "expected '{' to start a block",
+        "SAOFARA 0.1.0 requires braces around function and control-flow "
+        "blocks."
+    );
+
+    ast::Block block;
+    block.span.start = opening.span.start;
+
+    while (!check(lexer::TokenType::RightBrace)) {
+        if (is_at_end()) {
+            fail(
+                diagnostics::parse_codes::expected_token,
+                "expected '}' to close the block, found end of file",
+                current().span,
+                "Every opening brace must have a matching closing brace."
+            );
+        }
+
+        block.statements.push_back(parse_statement());
+    }
+
+    const lexer::Token& closing = advance();
+    block.span.end = closing.span.end;
+
+    return block;
+}
+
+ast::StmtPtr Parser::parse_statement() {
+    if (match(lexer::TokenType::Let)) {
+        return parse_let_statement();
+    }
+
+    if (match(lexer::TokenType::Return)) {
+        return parse_return_statement();
+    }
+
+    if (match(lexer::TokenType::If)) {
+        return parse_if_statement();
+    }
+
+    if (match(lexer::TokenType::While)) {
+        return parse_while_statement();
+    }
+
+    if (check(lexer::TokenType::LeftBrace)) {
+        ast::Block block = parse_block();
+
+        ast::BlockStmt statement;
+        statement.block = std::make_unique<ast::Block>(std::move(block));
+
+        ast::Stmt result;
+        result.span = statement.block->span;
+        result.node = std::move(statement);
+
+        return std::make_unique<ast::Stmt>(std::move(result));
+    }
+
+    if (check(lexer::TokenType::Identifier) &&
+        peek(1).type == lexer::TokenType::Equal) {
+        return parse_assignment_statement();
+    }
+
+    ast::ExprPtr expression = parse_expression();
+    const lexer::Token& semicolon = consume(
+        lexer::TokenType::Semicolon,
+        "expected ';' after expression",
+        "Expression statements end with a semicolon."
+    );
+
+    ast::ExprStmt statement;
+    statement.expression = std::move(expression);
+
+    ast::Stmt result;
+    result.span = support::SourceSpan{
+        statement.expression->span.start,
+        semicolon.span.end
+    };
+    result.node = std::move(statement);
+
+    return std::make_unique<ast::Stmt>(std::move(result));
+}
+
+ast::StmtPtr Parser::parse_let_statement() {
+    const lexer::Token let_token = previous();
+    const bool mutable_ = match(lexer::TokenType::Mut);
+    const std::string name = parse_identifier("variable name");
+    const lexer::Token name_token = previous();
+
+    consume(
+        lexer::TokenType::Colon,
+        "expected ':' after variable name",
+        "Local variable declarations require an explicit type."
+    );
+
+    ast::Type type = parse_type();
+
+    consume(
+        lexer::TokenType::Equal,
+        "expected '=' after variable type",
+        "Every SAOFARA 0.1.0 variable must have an initializer."
+    );
+
+    ast::ExprPtr initializer = parse_expression();
+    const lexer::Token& semicolon = consume(
+        lexer::TokenType::Semicolon,
+        "expected ';' after variable declaration",
+        "Variable declarations end with a semicolon."
+    );
+
+    ast::LetStmt statement;
+    statement.name = name;
+    statement.name_span = name_token.span;
+    statement.type = type;
+    statement.mutable_ = mutable_;
+    statement.initializer = std::move(initializer);
+
+    ast::Stmt result;
+    result.span = support::SourceSpan{let_token.span.start, semicolon.span.end};
+    result.node = std::move(statement);
+
+    return std::make_unique<ast::Stmt>(std::move(result));
+}
+
+ast::StmtPtr Parser::parse_assignment_statement() {
+    const lexer::Token name_token = advance();
+    const std::string name = name_token.lexeme;
+
+    consume(
+        lexer::TokenType::Equal,
+        "expected '=' in assignment",
+        "Assignments use the form 'name = expression;'."
+    );
+
+    ast::ExprPtr value = parse_expression();
+    const lexer::Token& semicolon = consume(
+        lexer::TokenType::Semicolon,
+        "expected ';' after assignment",
+        "Assignments end with a semicolon."
+    );
+
+    ast::AssignStmt statement;
+    statement.name = name;
+    statement.name_span = name_token.span;
+    statement.value = std::move(value);
+
+    ast::Stmt result;
+    result.span = support::SourceSpan{
+        name_token.span.start,
+        semicolon.span.end
+    };
+    result.node = std::move(statement);
+
+    return std::make_unique<ast::Stmt>(std::move(result));
+}
+
+ast::StmtPtr Parser::parse_return_statement() {
+    const lexer::Token return_token = previous();
+    ast::ExprPtr value;
+
+    if (match(lexer::TokenType::Semicolon)) {
+        const lexer::Token& semicolon = previous();
+
+        ast::ReturnStmt statement;
+        statement.keyword_span = return_token.span;
+
+        ast::Stmt result;
+        result.span = support::SourceSpan{
+            return_token.span.start,
+            semicolon.span.end
+        };
+        result.node = std::move(statement);
+
+        return std::make_unique<ast::Stmt>(std::move(result));
+    }
+
+    value = parse_expression();
+    const lexer::Token& semicolon = consume(
+        lexer::TokenType::Semicolon,
+        "expected ';' after return value",
+        "Return statements end with a semicolon."
+    );
+
+    ast::ReturnStmt statement;
+    statement.keyword_span = return_token.span;
+    statement.value = std::move(value);
+
+    ast::Stmt result;
+    result.span = support::SourceSpan{
+        return_token.span.start,
+        semicolon.span.end
+    };
+    result.node = std::move(statement);
+
+    return std::make_unique<ast::Stmt>(std::move(result));
+}
+
+ast::StmtPtr Parser::parse_if_statement() {
+    const lexer::Token if_token = previous();
+    ast::ExprPtr condition = parse_expression();
+    ast::Block then_block = parse_block();
+    std::unique_ptr<ast::Block> else_block;
+
+    if (match(lexer::TokenType::Else)) {
+        else_block = std::make_unique<ast::Block>(parse_block());
+    }
+
+    ast::IfStmt statement;
+    statement.condition = std::move(condition);
+    statement.then_block =
+        std::make_unique<ast::Block>(std::move(then_block));
+    statement.else_block = std::move(else_block);
+
+    ast::Stmt result;
+    result.span.start = if_token.span.start;
+    result.span.end = statement.else_block
+                          ? statement.else_block->span.end
+                          : statement.then_block->span.end;
+    result.node = std::move(statement);
+
+    return std::make_unique<ast::Stmt>(std::move(result));
+}
+
+ast::StmtPtr Parser::parse_while_statement() {
+    const lexer::Token while_token = previous();
+    ast::ExprPtr condition = parse_expression();
+    ast::Block body = parse_block();
+
+    ast::WhileStmt statement;
+    statement.condition = std::move(condition);
+    statement.body = std::make_unique<ast::Block>(std::move(body));
+
+    ast::Stmt result;
+    result.span = support::SourceSpan{
+        while_token.span.start,
+        statement.body->span.end
+    };
+    result.node = std::move(statement);
+
+    return std::make_unique<ast::Stmt>(std::move(result));
+}
+
+ast::ExprPtr Parser::parse_expression() {
+    return parse_logical_or();
+}
+
+ast::ExprPtr Parser::parse_logical_or() {
+    ast::ExprPtr expression = parse_logical_and();
+
+    while (match(lexer::TokenType::OrOr)) {
+        const lexer::Token& op = previous();
+        ast::ExprPtr right = parse_logical_and();
+
+        const support::SourceSpan span{expression->span.start, right->span.end};
+        ast::BinaryExpr binary;
+        binary.op = op.type;
+        binary.left = std::move(expression);
+        binary.right = std::move(right);
+
+        expression = std::make_unique<ast::Expr>(
+            ast::Expr{span, std::move(binary)}
+        );
+    }
+
+    return expression;
+}
+
+ast::ExprPtr Parser::parse_logical_and() {
+    ast::ExprPtr expression = parse_equality();
+
+    while (match(lexer::TokenType::AndAnd)) {
+        const lexer::Token& op = previous();
+        ast::ExprPtr right = parse_equality();
+
+        const support::SourceSpan span{expression->span.start, right->span.end};
+        ast::BinaryExpr binary;
+        binary.op = op.type;
+        binary.left = std::move(expression);
+        binary.right = std::move(right);
+
+        expression = std::make_unique<ast::Expr>(
+            ast::Expr{span, std::move(binary)}
+        );
+    }
+
+    return expression;
+}
+
+ast::ExprPtr Parser::parse_equality() {
+    ast::ExprPtr expression = parse_comparison();
+
+    while (check(lexer::TokenType::EqualEqual) ||
+           check(lexer::TokenType::BangEqual)) {
+        const lexer::Token op = advance();
+        ast::ExprPtr right = parse_comparison();
+
+        const support::SourceSpan span{expression->span.start, right->span.end};
+        ast::BinaryExpr binary;
+        binary.op = op.type;
+        binary.left = std::move(expression);
+        binary.right = std::move(right);
+
+        expression = std::make_unique<ast::Expr>(
+            ast::Expr{span, std::move(binary)}
+        );
+    }
+
+    return expression;
+}
+
+ast::ExprPtr Parser::parse_comparison() {
+    ast::ExprPtr expression = parse_additive();
+
+    while (check(lexer::TokenType::Less) ||
+           check(lexer::TokenType::LessEqual) ||
+           check(lexer::TokenType::Greater) ||
+           check(lexer::TokenType::GreaterEqual)) {
+        const lexer::Token op = advance();
+        ast::ExprPtr right = parse_additive();
+
+        const support::SourceSpan span{expression->span.start, right->span.end};
+        ast::BinaryExpr binary;
+        binary.op = op.type;
+        binary.left = std::move(expression);
+        binary.right = std::move(right);
+
+        expression = std::make_unique<ast::Expr>(
+            ast::Expr{span, std::move(binary)}
+        );
+    }
+
+    return expression;
+}
+
+ast::ExprPtr Parser::parse_additive() {
+    ast::ExprPtr expression = parse_multiplicative();
+
+    while (check(lexer::TokenType::Plus) ||
+           check(lexer::TokenType::Minus)) {
+        const lexer::Token op = advance();
+        ast::ExprPtr right = parse_multiplicative();
+
+        const support::SourceSpan span{expression->span.start, right->span.end};
+        ast::BinaryExpr binary;
+        binary.op = op.type;
+        binary.left = std::move(expression);
+        binary.right = std::move(right);
+
+        expression = std::make_unique<ast::Expr>(
+            ast::Expr{span, std::move(binary)}
+        );
+    }
+
+    return expression;
+}
+
+ast::ExprPtr Parser::parse_multiplicative() {
+    ast::ExprPtr expression = parse_unary();
+
+    while (check(lexer::TokenType::Star) ||
+           check(lexer::TokenType::Slash) ||
+           check(lexer::TokenType::Percent)) {
+        const lexer::Token op = advance();
+        ast::ExprPtr right = parse_unary();
+
+        const support::SourceSpan span{expression->span.start, right->span.end};
+        ast::BinaryExpr binary;
+        binary.op = op.type;
+        binary.left = std::move(expression);
+        binary.right = std::move(right);
+
+        expression = std::make_unique<ast::Expr>(
+            ast::Expr{span, std::move(binary)}
+        );
+    }
+
+    return expression;
+}
+
+ast::ExprPtr Parser::parse_unary() {
+    if (check(lexer::TokenType::Bang) || check(lexer::TokenType::Minus)) {
+        const lexer::Token op = advance();
+        ast::ExprPtr operand = parse_primary();
+
+        const support::SourceSpan span{op.span.start, operand->span.end};
+        ast::UnaryExpr unary;
+        unary.op = op.type;
+        unary.operand = std::move(operand);
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{span, std::move(unary)}
+        );
+    }
+
+    return parse_primary();
+}
+
+ast::ExprPtr Parser::parse_primary() {
+    if (match(lexer::TokenType::IntegerLiteral)) {
+        const lexer::Token token = previous();
+
+        ast::IntegerLiteralExpr literal;
+        literal.lexeme = token.lexeme;
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{token.span, std::move(literal)}
+        );
+    }
+
+    if (match(lexer::TokenType::FloatLiteral)) {
+        const lexer::Token token = previous();
+
+        ast::FloatLiteralExpr literal;
+        literal.lexeme = token.lexeme;
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{token.span, std::move(literal)}
+        );
+    }
+
+    if (match(lexer::TokenType::StringLiteral)) {
+        const lexer::Token token = previous();
+
+        ast::StringLiteralExpr literal;
+        literal.lexeme = token.lexeme;
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{token.span, std::move(literal)}
+        );
+    }
+
+    if (match(lexer::TokenType::True) ||
+        match(lexer::TokenType::False) ||
+        match(lexer::TokenType::BooleanLiteral)) {
+        const lexer::Token token = previous();
+
+        ast::BoolLiteralExpr literal;
+        literal.value = token.lexeme == "true";
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{token.span, std::move(literal)}
+        );
+    }
+
+    if (match(lexer::TokenType::Identifier)) {
+        const lexer::Token name = previous();
+
+        if (match(lexer::TokenType::LeftParen)) {
+            std::vector<ast::ExprPtr> arguments;
+
+            if (!check(lexer::TokenType::RightParen)) {
+                do {
+                    arguments.push_back(parse_expression());
+                } while (match(lexer::TokenType::Comma));
+            }
+
+            const lexer::Token& closing = consume(
+                lexer::TokenType::RightParen,
+                "expected ')' after function arguments",
+                "Close the argument list with ')'."
+            );
+
+            ast::CallExpr call;
+            call.callee = name.lexeme;
+            call.callee_span = name.span;
+            call.arguments = std::move(arguments);
+
+            return std::make_unique<ast::Expr>(
+                ast::Expr{
+                    support::SourceSpan{name.span.start, closing.span.end},
+                    std::move(call)
+                }
+            );
+        }
+
+        ast::IdentifierExpr identifier;
+        identifier.name = name.lexeme;
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{name.span, std::move(identifier)}
+        );
+    }
+
+    if (match(lexer::TokenType::LeftParen)) {
+        ast::ExprPtr expression = parse_expression();
+
+        consume(
+            lexer::TokenType::RightParen,
+            "expected ')' after expression",
+            "Close the parenthesized expression with ')'."
+        );
+
+        return expression;
+    }
+
+    fail(
+        diagnostics::parse_codes::expected_expression,
+        std::string("expected an expression, found ") + describe(current()),
+        current().span,
+        "Expressions are literals, identifiers, function calls, unary "
+        "operations, binary operations or parenthesized expressions."
+    );
+}
+
+ast::Type Parser::parse_type() {
+    if (!check(lexer::TokenType::Identifier)) {
+        fail(
+            diagnostics::parse_codes::expected_type,
+            std::string("expected a primitive type, found ") +
+                describe(current()),
+            current().span,
+            "SAOFARA 0.1.0 supports bool, i8, i16, i32, i64, u8, u16, u32, "
+            "u64, f32, f64 and str."
+        );
+    }
+
+    const lexer::Token token = advance();
+    const auto kind = types::primitive_type_from_name(token.lexeme);
+
+    if (!kind) {
+        fail(
+            diagnostics::parse_codes::expected_type,
+            "'" + token.lexeme + "' is not a primitive type",
+            token.span,
+            "Type annotations must use one of the SAOFARA 0.1.0 primitive "
+            "types."
+        );
+    }
+
+    return ast::Type{*kind, token.span};
+}
+
+std::string Parser::parse_identifier(std::string_view role) {
+    const lexer::Token& token = consume(
+        lexer::TokenType::Identifier,
+        "expected " + std::string(role),
+        "Identifiers begin with a letter or underscore and contain letters, "
+        "digits or underscores."
+    );
+
+    return token.lexeme;
+}
+
+} // namespace saofara::parser

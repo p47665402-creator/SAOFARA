@@ -1,0 +1,200 @@
+#ifndef SAOFARA_AST_AST_HPP
+#define SAOFARA_AST_AST_HPP
+
+#include "saofara/lexer/token.hpp"
+#include "saofara/support/source.hpp"
+#include "saofara/types/type.hpp"
+
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <variant>
+#include <vector>
+
+namespace saofara::ast {
+
+using lexer::TokenType;
+using support::SourceSpan;
+using types::Type;
+using types::TypeKind;
+
+struct LiteralValue {
+    enum class Kind {
+        None,
+        Bool,
+        SignedInteger,
+        UnsignedInteger,
+        Float,
+        String
+    };
+
+    Kind kind = Kind::None;
+    bool boolean = false;
+    std::int64_t signed_integer = 0;
+    std::uint64_t unsigned_integer = 0;
+    double floating = 0.0;
+    std::string string;
+
+    [[nodiscard]] bool has_value() const noexcept {
+        return kind != Kind::None;
+    }
+};
+
+struct Expr;
+using ExprPtr = std::unique_ptr<Expr>;
+
+struct IntegerLiteralExpr {
+    std::string lexeme;
+};
+
+struct FloatLiteralExpr {
+    std::string lexeme;
+};
+
+struct StringLiteralExpr {
+    std::string lexeme;
+};
+
+struct BoolLiteralExpr {
+    bool value = false;
+};
+
+struct IdentifierExpr {
+    std::string name;
+};
+
+struct UnaryExpr {
+    TokenType op = TokenType::Invalid;
+    ExprPtr operand;
+};
+
+struct BinaryExpr {
+    TokenType op = TokenType::Invalid;
+    ExprPtr left;
+    ExprPtr right;
+};
+
+struct CallExpr {
+    std::string callee;
+    SourceSpan callee_span;
+    std::vector<ExprPtr> arguments;
+};
+
+struct Expr {
+    using Node = std::variant<
+        IntegerLiteralExpr,
+        FloatLiteralExpr,
+        StringLiteralExpr,
+        BoolLiteralExpr,
+        IdentifierExpr,
+        UnaryExpr,
+        BinaryExpr,
+        CallExpr
+    >;
+
+    Expr() = default;
+
+    Expr(SourceSpan source_span, Node expression_node)
+        : span(source_span),
+          node(std::move(expression_node)) {
+    }
+
+    SourceSpan span{};
+    Node node;
+    Type type{TypeKind::Invalid};
+    LiteralValue constant;
+};
+
+struct Stmt;
+using StmtPtr = std::unique_ptr<Stmt>;
+
+struct Block {
+    SourceSpan span{};
+    std::vector<StmtPtr> statements;
+};
+
+struct LetStmt {
+    std::string name;
+    SourceSpan name_span;
+    Type type{TypeKind::Invalid};
+    bool mutable_ = false;
+    ExprPtr initializer;
+};
+
+struct AssignStmt {
+    std::string name;
+    SourceSpan name_span;
+    ExprPtr value;
+};
+
+struct ReturnStmt {
+    SourceSpan keyword_span;
+    ExprPtr value;
+};
+
+struct IfStmt {
+    ExprPtr condition;
+    std::unique_ptr<Block> then_block;
+    std::unique_ptr<Block> else_block;
+};
+
+struct WhileStmt {
+    ExprPtr condition;
+    std::unique_ptr<Block> body;
+};
+
+struct ExprStmt {
+    ExprPtr expression;
+};
+
+struct BlockStmt {
+    std::unique_ptr<Block> block;
+};
+
+struct Stmt {
+    SourceSpan span{};
+    std::variant<
+        LetStmt,
+        AssignStmt,
+        ReturnStmt,
+        IfStmt,
+        WhileStmt,
+        ExprStmt,
+        BlockStmt
+    > node;
+};
+
+struct Parameter {
+    std::string name;
+    SourceSpan span;
+    Type type{TypeKind::Invalid};
+};
+
+struct FunctionDecl {
+    std::string name;
+    SourceSpan name_span;
+    SourceSpan span;
+    std::vector<Parameter> parameters;
+    Type return_type{TypeKind::Unit};
+    bool has_explicit_return_type = false;
+    std::unique_ptr<Block> body;
+};
+
+struct GlobalDecl {
+    std::string name;
+    SourceSpan name_span;
+    SourceSpan span;
+    Type type{TypeKind::Invalid};
+    bool mutable_ = false;
+    ExprPtr initializer;
+};
+
+struct Program {
+    std::string source_name;
+    std::vector<GlobalDecl> globals;
+    std::vector<FunctionDecl> functions;
+};
+
+} // namespace saofara::ast
+
+#endif // SAOFARA_AST_AST_HPP

@@ -1,22 +1,134 @@
 # SAOFARA
-SAOFARA is an AI-native systems programming language designed for intelligent coding agents, memory safety, native performance, and formally verifiable software.
+
+SAOFARA is an AI-native systems programming language designed for intelligent
+coding agents, memory safety, native performance and formally verifiable
+software.
 
 ## Current status
 
-The lexer is implemented in C++20. It produces tokens with source spans and stable lexical diagnostics. The parser and later compiler stages are not implemented.
+The 0.1.0 front end and a reference runtime are implemented in C++20:
+
+- lexer with source spans and stable lexical diagnostics;
+- recursive-descent parser and typed AST for the complete 0.1.0 grammar;
+- semantic analyzer and static type checker;
+- compile-time constant folding with checked integer arithmetic;
+- tree-walking reference interpreter with runtime traps;
+- CLI commands for checking, running, token dumping and AST dumping.
+
+Not implemented yet: SAO-IR lowering, SSA construction, optimizer, LLVM
+backend, verification engine, modules, standard library, package manager and
+the JSON diagnostic protocol.
 
 ## Build and test
 
 ```sh
-cmake -S . -B build -DSAOFARA_BUILD_TESTS=ON
+cmake -S . -B build -DSAOFARA_BUILD_TESTS=ON -DSAOFARA_ENABLE_LLVM=OFF
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
+The build uses C++20 with `-Wall -Wextra -Wpedantic`.
+
 ## Usage
 
 ```sh
-saofara --dump-tokens tests/cli/tokens.sao
-saofara --help
+build/saofara check program.sao
+build/saofara run program.sao
+build/saofara --dump-tokens program.sao
+build/saofara --dump-ast program.sao
+build/saofara --help
 ```
 
+`check` lexes, parses and type-checks a file without requiring a `main`
+function. `run` compiles and executes the program; the `i32` returned by
+`main` becomes the process exit status.
+
+## Language core (0.1.0)
+
+```sao
+let mut total: i32 = 0;
+
+fn add(a: i32, b: i32) -> i32 {
+    return a + b;
+}
+
+fn main() -> i32 {
+    let mut index: i32 = 0;
+
+    while index < 3 {
+        total = add(total, index);
+        index = index + 1;
+    }
+
+    if total == 3 {
+        return 0;
+    } else {
+        return 1;
+    }
+}
+```
+
+Implemented rules:
+
+- Explicit types only; no type inference and no implicit conversions.
+- `let` and `let mut`; assignments to immutable variables are rejected.
+- Primitive types: `bool`, `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`,
+  `u64`, `f32`, `f64`, `str`.
+- Functions with typed parameters, optional `-> type`, recursion and forward
+  calls.
+- Top-level global variables, nested blocks and lexical shadowing.
+- `if`/`else`, `while`, `return`, expression statements, assignment statements
+  and block statements.
+- Arithmetic, comparison, equality and short-circuit logical operators.
+- Integer literals adapt to an expected type and default to `i32`; floating
+  literals default to `f64`.
+- Checked integer arithmetic at compile time and runtime; no silent wrapping.
+- IEEE 754 floating point, including infinities, NaN and signed zero.
+
+## Execution semantics
+
+- Global initializers run in source order. A global initializer may only refer
+  to globals declared before it. A function called during initialization that
+  reads a not-yet-initialized global produces a runtime error.
+- `main` must have no parameters and return `i32` or unit.
+- The runtime limit is 1024 nested calls and 10,000,000 execution steps.
+- String escapes decoded by the implementation are `\n`, `\r`, `\t`, `\0`,
+  `\\` and `\"`. Unknown escapes keep the escaped character.
+
+## Diagnostics
+
+Diagnostics use stable identifiers and include severity, source location,
+phase and an explanation. The implemented registries are:
+
+- `SAO-LEX-001..003`: lexical errors;
+- `SAO-PARSE-001..005`: syntax errors;
+- `SAO-SEM-001..003`: declarations, scopes and entry point;
+- `SAO-TYPE-001..010`: type checking and return checking;
+- `SAO-NUM-001..007`: numeric validation;
+- `SAO-RUN-001..004`: runtime failures.
+
+## Repository layout
+
+```text
+include/saofara/lexer       tokenization
+include/saofara/parser      recursive-descent parser
+include/saofara/ast         AST and AST printer
+include/saofara/types       primitive types and checked arithmetic
+include/saofara/sema        scopes, declarations and type checking
+include/saofara/runtime     values and reference interpreter
+include/saofara/diagnostics diagnostic model and code registry
+src/                        implementation files
+tests/lexer                 lexer unit tests
+tests/parser                parser unit tests
+tests/sema                  semantic and type-checking tests
+tests/runtime               interpreter tests
+tests/cli                   CLI integration fixtures and CMake checks
+```
+
+## Roadmap
+
+1. SAO-IR and SSA lowering with verifier and golden tests.
+2. Optimizer passes that preserve checked arithmetic semantics.
+3. Optional LLVM backend behind `SAOFARA_ENABLE_LLVM`.
+4. Verification engine, memory model and contracts.
+5. Modules, standard library, package manager and AI agent protocol.

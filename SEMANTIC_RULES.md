@@ -298,9 +298,12 @@ The compiler must perform these checks before code generation.
 
 This document defines the initial semantic design of SAOFARA.
 
-It does not claim that semantic analysis has been implemented.
+Declaration, scope, mutability, signature, call, return-path and entry-point
+rules for the 0.1.0 grammar are implemented in `include/saofara/sema` and
+`src/sema`.
 
-All rules must be validated through compiler tests, semantic analysis tests and regression tests.
+All rules continue to be validated through compiler tests, semantic analysis
+tests and regression tests.
 
 ---
 

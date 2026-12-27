@@ -1,0 +1,19 @@
+let mut total: i64 = 0;
+
+fn accumulate(limit: i32) -> i64 {
+    let mut index: i32 = 0;
+    while index < limit {
+        total = total + 2;
+        index = index + 1;
+    }
+    return total;
+}
+
+fn main() -> i32 {
+    let value: i64 = accumulate(5);
+    if value == 10 {
+        return 0;
+    } else {
+        return 1;
+    }
+}

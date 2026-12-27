@@ -335,9 +335,13 @@ Each extension requires a dedicated specification.
 
 This document defines the initial type system design.
 
-It does not claim that a working type checker has been implemented.
+A static type checker implementing the 0.1.0 primitive types, explicit
+annotations, operator rules, function signatures, literal ranges, conditions
+and return checking is implemented in `include/saofara/sema` and `src/sema`.
 
-All rules must be validated through formal specifications, compiler tests and regression tests before being considered implemented.
+The JSON type-information interface and the advanced extensions listed in
+section 17 are not implemented. All rules continue to be validated through
+compiler tests and regression tests.
 
 ---
 

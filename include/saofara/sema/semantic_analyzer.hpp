@@ -1,0 +1,215 @@
+#ifndef SAOFARA_SEMA_SEMANTIC_ANALYZER_HPP
+#define SAOFARA_SEMA_SEMANTIC_ANALYZER_HPP
+
+#include "saofara/ast/ast.hpp"
+#include "saofara/diagnostics/diagnostic.hpp"
+#include "saofara/types/numeric.hpp"
+#include "saofara/types/type.hpp"
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace saofara::sema {
+
+class SemanticAnalyzer {
+public:
+    explicit SemanticAnalyzer(ast::Program& program);
+
+    [[nodiscard]] bool analyze();
+
+    [[nodiscard]] const std::vector<diagnostics::Diagnostic>&
+    diagnostics() const noexcept;
+
+private:
+    struct Symbol {
+        std::string name;
+        ast::Type type;
+        support::SourceSpan span;
+        bool mutable_ = false;
+    };
+
+    struct VariableInfo {
+        ast::Type type;
+        bool mutable_ = false;
+        support::SourceSpan span;
+    };
+
+    struct NumericPair {
+        ast::Type left;
+        ast::Type right;
+    };
+
+    void collect_globals();
+    void collect_functions();
+    void check_global(ast::GlobalDecl& declaration, std::size_t index);
+    void check_function(ast::FunctionDecl& function);
+    void validate_main();
+
+    void check_block(ast::Block& block, bool create_scope);
+    void check_statement(ast::Stmt& statement);
+
+    [[nodiscard]] bool block_definitely_returns(const ast::Block& block) const;
+    [[nodiscard]] bool statement_definitely_returns(const ast::Stmt& statement) const;
+
+    void push_scope();
+    void pop_scope();
+    bool declare_local(
+        std::string_view name,
+        const ast::Type& type,
+        bool mutable_,
+        support::SourceSpan span
+    );
+    [[nodiscard]] std::optional<VariableInfo>
+    lookup_variable(std::string_view name) const;
+
+    ast::Type check_expr(
+        ast::Expr& expression,
+        const ast::Type* expected = nullptr,
+        std::string_view mismatch_code = diagnostics::type_codes::mismatch
+    );
+
+    [[nodiscard]] ast::Type finish_expr(
+        ast::Expr& expression,
+        ast::Type actual,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
+    [[nodiscard]] NumericPair check_numeric_pair(
+        ast::Expr& left,
+        ast::Expr& right
+    );
+
+    [[nodiscard]] ast::Type check_unary(
+        ast::Expr& expression,
+        ast::UnaryExpr& unary,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    [[nodiscard]] ast::Type check_binary(
+        ast::Expr& expression,
+        ast::BinaryExpr& binary,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    [[nodiscard]] ast::Type check_call(
+        ast::Expr& expression,
+        ast::CallExpr& call,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
+    [[nodiscard]] ast::Type check_integer_literal(
+        ast::Expr& expression,
+        ast::IntegerLiteralExpr& literal,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    [[nodiscard]] ast::Type check_float_literal(
+        ast::Expr& expression,
+        ast::FloatLiteralExpr& literal,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    [[nodiscard]] ast::Type check_string_literal(
+        ast::Expr& expression,
+        ast::StringLiteralExpr& literal,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    [[nodiscard]] ast::Type check_bool_literal(
+        ast::Expr& expression,
+        ast::BoolLiteralExpr& literal,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    [[nodiscard]] ast::Type check_identifier(
+        ast::Expr& expression,
+        ast::IdentifierExpr& identifier,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
+    void resolve_integer_literal(
+        ast::Expr& expression,
+        std::string_view lexeme,
+        types::TypeKind target
+    );
+    void resolve_negated_integer_literal(
+        ast::Expr& unary_expression,
+        ast::Expr& operand,
+        std::string_view lexeme,
+        types::TypeKind target
+    );
+
+    void fold_unary(
+        ast::Expr& expression,
+        lexer::TokenType op,
+        types::TypeKind result_kind
+    );
+    void fold_arithmetic(
+        ast::Expr& expression,
+        lexer::TokenType op,
+        types::TypeKind result_kind,
+        const ast::LiteralValue& left,
+        const ast::LiteralValue& right
+    );
+    void fold_comparison(
+        ast::Expr& expression,
+        lexer::TokenType op,
+        types::TypeKind operand_kind,
+        const ast::LiteralValue& left,
+        const ast::LiteralValue& right,
+        bool equality
+    );
+    void fold_logical(
+        ast::Expr& expression,
+        lexer::TokenType op,
+        const ast::LiteralValue& left,
+        const ast::LiteralValue& right
+    );
+
+    void set_integer_constant(
+        ast::Expr& expression,
+        types::TypeKind kind,
+        types::IntegerValue value
+    );
+
+    void report_numeric_error(
+        ast::Expr& expression,
+        types::ArithmeticError arithmetic_error
+    );
+
+    void error(
+        std::string_view code,
+        diagnostics::Phase phase,
+        std::string_view message,
+        support::SourceSpan span,
+        std::string_view explanation
+    );
+
+private:
+    ast::Program& program_;
+    std::string source_name_;
+
+    std::vector<diagnostics::Diagnostic> diagnostics_;
+    std::vector<std::vector<Symbol>> scopes_;
+
+    std::unordered_map<std::string, std::size_t> functions_;
+    std::unordered_map<std::string, std::size_t> globals_;
+
+    std::size_t visible_globals_ = 0;
+    bool checking_global_ = false;
+
+    const ast::FunctionDecl* current_function_ = nullptr;
+    ast::Type current_return_type_{types::TypeKind::Unit};
+    bool return_value_error_ = false;
+};
+
+} // namespace saofara::sema
+
+#endif // SAOFARA_SEMA_SEMANTIC_ANALYZER_HPP

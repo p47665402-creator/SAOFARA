@@ -1,0 +1,568 @@
+#include "../support/test_support.hpp"
+
+#include "saofara/diagnostics/diagnostic.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <string_view>
+
+namespace {
+
+void fail(const std::string& message) {
+    std::cerr << "[FAIL] " << message << '\n';
+    std::exit(EXIT_FAILURE);
+}
+
+void print_diagnostics(const test_support::Compilation& compilation) {
+    for (const auto& diagnostic : compilation.diagnostics) {
+        std::cerr << "  " << diagnostic.code << ": "
+                  << diagnostic.message << '\n';
+    }
+}
+
+int run_source(std::string_view source, const std::string& label) {
+    auto compilation = test_support::compile_source(std::string(source));
+
+    if (compilation.has_errors() || !compilation.program) {
+        std::cerr << "Compilation diagnostics for " << label << ":\n";
+        print_diagnostics(compilation);
+        fail("Expected executable program: " + label);
+    }
+
+    auto result = test_support::run(*compilation.program);
+
+    if (!result.ok) {
+        std::cerr << "Runtime diagnostics for " << label << ":\n";
+
+        for (const auto& diagnostic : result.diagnostics) {
+            std::cerr << "  " << diagnostic.code << ": "
+                      << diagnostic.message << '\n';
+        }
+
+        fail("Unexpected runtime failure: " + label);
+    }
+
+    return result.exit_code;
+}
+
+void expect_exit(
+    std::string_view source,
+    int expected,
+    const std::string& label
+) {
+    const int actual = run_source(source, label);
+
+    if (actual != expected) {
+        fail(
+            label + ": expected exit code " + std::to_string(expected) +
+            ", got " + std::to_string(actual)
+        );
+    }
+}
+
+void expect_runtime_error(
+    std::string_view source,
+    std::string_view code,
+    const std::string& label
+) {
+    auto compilation = test_support::compile_source(std::string(source));
+
+    if (compilation.has_errors() || !compilation.program) {
+        std::cerr << "Compilation diagnostics for " << label << ":\n";
+        print_diagnostics(compilation);
+        fail("Expected runtime failure, but compilation failed: " + label);
+    }
+
+    auto result = test_support::run(*compilation.program);
+
+    if (result.ok) {
+        fail("Expected runtime failure: " + label);
+    }
+
+    bool found = false;
+
+    for (const auto& diagnostic : result.diagnostics) {
+        if (diagnostic.code == code) {
+            found = true;
+        }
+    }
+
+    if (!found) {
+        std::cerr << "Runtime diagnostics for " << label << ":\n";
+
+        for (const auto& diagnostic : result.diagnostics) {
+            std::cerr << "  " << diagnostic.code << ": "
+                      << diagnostic.message << '\n';
+        }
+
+        fail("Missing runtime diagnostic " + std::string(code) + ": " + label);
+    }
+}
+
+void test_arithmetic() {
+    expect_exit(
+        "fn main() -> i32 { return 1 + 2 * 3; }",
+        7,
+        "precedence"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let a: i32 = -7 / 2;
+    let b: i32 = -7 % 3;
+    let c: i32 = 7 % -3;
+    if a == -3 && b == -1 && c == 1 {
+        return 9;
+    }
+    return 0;
+}
+)",
+        9,
+        "truncating division and remainder"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let max: u64 = 18446744073709551615;
+    let min: i64 = -9223372036854775808;
+    if max > 0 && min < 0 {
+        return 3;
+    }
+    return 0;
+}
+)",
+        3,
+        "integer boundaries"
+    );
+}
+
+void test_contextual_literals() {
+    expect_exit(R"(
+fn main() -> i32 {
+    let wide: i64 = 1;
+    let maximum: u64 = 18446744073709551615;
+    if wide == 9223372036854775807 {
+        return 1;
+    }
+    let sum: i64 = 4294967296 + wide;
+    if maximum == 18446744073709551615 {
+        if sum == 4294967297 {
+            return 3;
+        }
+    }
+    return 0;
+}
+)",
+        3,
+        "wide contextual literals"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let small: i8 = 1;
+    let single: i8 = 2;
+    let real: f32 = 1.0;
+    if small == -1 {
+        return 1;
+    }
+    if single == 1 + 1 {
+        return 7;
+    }
+    if real == -1.0 {
+        return 9;
+    }
+    return 0;
+}
+)",
+        7,
+        "contextual literal expressions"
+    );
+}
+
+void test_floating_point() {
+    expect_exit(R"(
+fn main() -> i32 {
+    let nan: f64 = 0.0 / 0.0;
+    if nan == nan {
+        return 1;
+    }
+    if nan != nan {
+        return 7;
+    }
+    return 3;
+}
+)",
+        7,
+        "NaN comparisons"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let value: f32 = 16777217.0;
+    if value == 16777216.0 {
+        return 6;
+    }
+    return 0;
+}
+)",
+        6,
+        "f32 literal rounding"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let infinity: f64 = 1.0 / zero;
+    if infinity > 0.0 {
+        return 2;
+    }
+    return 0;
+}
+)",
+        2,
+        "floating-point division by zero"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let negative_zero: f64 = -0.0;
+    if negative_zero == 0.0 && 1.0 / negative_zero < 0.0 {
+        return 5;
+    }
+    return 0;
+}
+)",
+        5,
+        "signed zero"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    if true == true && false != true {
+        return 8;
+    }
+    return 0;
+}
+)",
+        8,
+        "boolean equality"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let a: f64 = 1.5;
+    let b: f64 = 2.0;
+    if a + b == 3.5 && a * b == 3.0 {
+        return 4;
+    }
+    return 0;
+}
+)",
+        4,
+        "floating-point arithmetic"
+    );
+}
+
+void test_functions_and_recursion() {
+    expect_exit(R"(
+fn factorial(n: i32) -> i32 {
+    if n <= 1 {
+        return 1;
+    } else {
+        return n * factorial(n - 1);
+    }
+}
+fn main() -> i32 { return factorial(5); }
+)",
+        120,
+        "recursive factorial"
+    );
+
+    expect_exit(R"(
+fn even(n: i32) -> bool {
+    if n == 0 { return true; } else { return odd(n - 1); }
+}
+fn odd(n: i32) -> bool {
+    if n == 0 { return false; } else { return even(n - 1); }
+}
+fn main() -> i32 {
+    if even(10) && odd(7) {
+        return 8;
+    }
+    return 0;
+}
+)",
+        8,
+        "mutual recursion"
+    );
+
+    expect_exit(R"(
+fn greet() {
+    return;
+}
+fn main() -> i32 {
+    greet();
+    return 5;
+}
+)",
+        5,
+        "unit function call"
+    );
+}
+
+void test_control_flow_and_scopes() {
+    expect_exit(
+        "fn main() { return; }",
+        0,
+        "unit main"
+    );
+
+    expect_exit(
+        "fn main() { }",
+        0,
+        "implicit unit main"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut count: i32 = 0;
+    while count < 10 {
+        count = count + 1;
+    }
+    return count;
+}
+)",
+        10,
+        "while loop"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let x: i32 = 1;
+    {
+        let x: i32 = 2;
+        if x != 2 { return 0; }
+    }
+    return x + 10;
+}
+)",
+        11,
+        "block shadowing"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut x: i32 = 0;
+    if true {
+        x = 3;
+    } else {
+        x = 9;
+    }
+    return x;
+}
+)",
+        3,
+        "if else"
+    );
+}
+
+void test_globals_and_strings() {
+    expect_exit(R"(
+fn one() -> i32 {
+    return 1;
+}
+let first: i32 = one();
+let second: i32 = first + 1;
+fn main() -> i32 { return second; }
+)",
+        2,
+        "global initializer order and calls"
+    );
+
+    expect_exit(R"(
+let mut total: i32 = 10;
+fn bump(x: i32) -> i32 {
+    total = total + x;
+    return total;
+}
+fn main() -> i32 { return bump(5); }
+)",
+        15,
+        "mutable global"
+    );
+
+    expect_exit(R"(
+let prefix: str = "SAO";
+fn main() -> i32 {
+    let name: str = "FARA";
+    if prefix == "SAO" && name != "OTHER" {
+        return 4;
+    }
+    return 0;
+}
+)",
+        4,
+        "string equality"
+    );
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let escaped: str = "line\n\t\"quoted\"";
+    if escaped == "line\n\t\"quoted\"" {
+        return 6;
+    }
+    return 0;
+}
+)",
+        6,
+        "string escape decoding"
+    );
+}
+
+void test_short_circuit() {
+    expect_exit(R"(
+fn boom(value: i32) -> bool {
+    return 10 / value > 0;
+}
+fn main() -> i32 {
+    let zero: i32 = 0;
+    if false && boom(zero) {
+        return 1;
+    }
+    if true || boom(zero) {
+        return 7;
+    }
+    return 0;
+}
+)",
+        7,
+        "logical short-circuit"
+    );
+}
+
+void test_runtime_traps() {
+    expect_runtime_error(
+        "fn helper() { return; }",
+        "SAO-RUN-003",
+        "missing main"
+    );
+
+    expect_runtime_error(R"(
+fn overflow() -> i32 {
+    let x: i8 = 127;
+    let y: i8 = 1;
+    let z: i8 = x + y;
+    return 0;
+}
+fn main() -> i32 { return overflow(); }
+)",
+        "SAO-NUM-001",
+        "runtime signed overflow"
+    );
+
+    expect_runtime_error(R"(
+fn divide(value: i32) -> i32 {
+    return 10 / value;
+}
+fn main() -> i32 {
+    let zero: i32 = 0;
+    return divide(zero);
+}
+)",
+        "SAO-NUM-003",
+        "runtime division by zero"
+    );
+
+    expect_runtime_error(R"(
+fn remainder(value: i32) -> i32 {
+    return 10 % value;
+}
+fn main() -> i32 {
+    let zero: i32 = 0;
+    return remainder(zero);
+}
+)",
+        "SAO-NUM-004",
+        "runtime remainder by zero"
+    );
+
+    expect_runtime_error(R"(
+fn overflow() -> i32 {
+    let x: i8 = 100;
+    let y: i8 = 2;
+    let z: i8 = x * y;
+    return 0;
+}
+fn main() -> i32 { return overflow(); }
+)",
+        "SAO-NUM-001",
+        "runtime multiplication overflow"
+    );
+
+    expect_runtime_error(R"(
+fn underflow() -> i32 {
+    let x: i8 = -128;
+    let y: i8 = 1;
+    let z: i8 = x - y;
+    return 0;
+}
+fn main() -> i32 { return underflow(); }
+)",
+        "SAO-NUM-002",
+        "runtime signed underflow"
+    );
+
+    expect_runtime_error(R"(
+fn divide_min() -> i32 {
+    let minimum: i32 = -2147483648;
+    let minus_one: i32 = -1;
+    return minimum / minus_one;
+}
+fn main() -> i32 { return divide_min(); }
+)",
+        "SAO-NUM-001",
+        "runtime minimum divided by minus one"
+    );
+
+    expect_runtime_error(R"(
+fn read_later() -> i32 {
+    return later;
+}
+let first: i32 = read_later();
+let later: i32 = 5;
+fn main() -> i32 { return first; }
+)",
+        "SAO-RUN-004",
+        "read of uninitialized global"
+    );
+
+    expect_runtime_error(R"(
+fn down(n: i32) -> i32 {
+    if n == 0 {
+        return 0;
+    }
+    return down(n - 1);
+}
+fn main() -> i32 { return down(2000); }
+)",
+        "SAO-RUN-001",
+        "call depth limit"
+    );
+}
+
+} // namespace
+
+int main() {
+    test_arithmetic();
+    test_contextual_literals();
+    test_floating_point();
+    test_functions_and_recursion();
+    test_control_flow_and_scopes();
+    test_globals_and_strings();
+    test_short_circuit();
+    test_runtime_traps();
+
+    std::cout << "[PASS] interpreter tests\n";
+    return EXIT_SUCCESS;
+}

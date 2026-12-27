@@ -25,6 +25,7 @@ enum class Phase {
     Verification,
     CodeGeneration,
     Build,
+    Runtime,
     Internal
 };
 
@@ -51,6 +52,7 @@ phase_name(Phase phase) noexcept {
         case Phase::Verification: return "verification";
         case Phase::CodeGeneration: return "code_generation";
         case Phase::Build: return "build";
+        case Phase::Runtime: return "runtime";
         case Phase::Internal: return "internal";
     }
 
@@ -96,6 +98,60 @@ inline constexpr std::string_view unterminated_string = "SAO-LEX-002";
 inline constexpr std::string_view newline_in_string = "SAO-LEX-003";
 
 } // namespace lex_codes
+
+namespace parse_codes {
+
+inline constexpr std::string_view expected_token = "SAO-PARSE-001";
+inline constexpr std::string_view unexpected_token = "SAO-PARSE-002";
+inline constexpr std::string_view invalid_declaration = "SAO-PARSE-003";
+inline constexpr std::string_view expected_type = "SAO-PARSE-004";
+inline constexpr std::string_view expected_expression = "SAO-PARSE-005";
+
+} // namespace parse_codes
+
+namespace semantic_codes {
+
+inline constexpr std::string_view undeclared_identifier = "SAO-SEM-001";
+inline constexpr std::string_view duplicate_declaration = "SAO-SEM-002";
+inline constexpr std::string_view invalid_main = "SAO-SEM-003";
+
+} // namespace semantic_codes
+
+namespace type_codes {
+
+inline constexpr std::string_view mismatch = "SAO-TYPE-001";
+inline constexpr std::string_view invalid_operation = "SAO-TYPE-002";
+inline constexpr std::string_view immutable_assignment = "SAO-TYPE-003";
+inline constexpr std::string_view invalid_argument = "SAO-TYPE-004";
+inline constexpr std::string_view invalid_return = "SAO-TYPE-005";
+inline constexpr std::string_view literal_out_of_range = "SAO-TYPE-006";
+inline constexpr std::string_view invalid_condition = "SAO-TYPE-007";
+inline constexpr std::string_view invalid_operands = "SAO-TYPE-008";
+inline constexpr std::string_view invalid_call = "SAO-TYPE-009";
+inline constexpr std::string_view missing_return = "SAO-TYPE-010";
+
+} // namespace type_codes
+
+namespace numeric_codes {
+
+inline constexpr std::string_view overflow = "SAO-NUM-001";
+inline constexpr std::string_view underflow = "SAO-NUM-002";
+inline constexpr std::string_view division_by_zero = "SAO-NUM-003";
+inline constexpr std::string_view remainder_by_zero = "SAO-NUM-004";
+inline constexpr std::string_view invalid_literal_range = "SAO-NUM-005";
+inline constexpr std::string_view invalid_type_combination = "SAO-NUM-006";
+inline constexpr std::string_view invalid_float_operation = "SAO-NUM-007";
+
+} // namespace numeric_codes
+
+namespace runtime_codes {
+
+inline constexpr std::string_view stack_exhaustion = "SAO-RUN-001";
+inline constexpr std::string_view execution_limit = "SAO-RUN-002";
+inline constexpr std::string_view missing_entry_point = "SAO-RUN-003";
+inline constexpr std::string_view internal_error = "SAO-RUN-004";
+
+} // namespace runtime_codes
 
 } // namespace saofara::diagnostics
 

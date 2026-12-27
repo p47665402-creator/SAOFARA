@@ -1,0 +1,1808 @@
+#include "saofara/sema/semantic_analyzer.hpp"
+
+#include "saofara/support/string_literal.hpp"
+
+#include <charconv>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <system_error>
+#include <utility>
+#include <variant>
+
+namespace saofara::sema {
+
+namespace {
+
+using types::TypeKind;
+
+[[nodiscard]] bool parse_magnitude(
+    std::string_view text,
+    std::uint64_t& magnitude
+) noexcept {
+    if (text.empty()) {
+        return false;
+    }
+
+    const char* begin = text.data();
+    const char* end = text.data() + text.size();
+    const auto result = std::from_chars(begin, end, magnitude);
+
+    return result.ec == std::errc{} && result.ptr == end;
+}
+
+[[nodiscard]] std::string range_text(TypeKind kind) {
+    const types::IntegerBounds bounds = types::integer_bounds(kind);
+
+    if (bounds.is_signed) {
+        return "[" + std::to_string(bounds.min_signed) + ", " +
+               std::to_string(bounds.max_signed) + "]";
+    }
+
+    return "[0, " + std::to_string(bounds.max_unsigned) + "]";
+}
+
+[[nodiscard]] std::string operator_text(lexer::TokenType op) {
+    switch (op) {
+        case lexer::TokenType::Plus: return "+";
+        case lexer::TokenType::Minus: return "-";
+        case lexer::TokenType::Star: return "*";
+        case lexer::TokenType::Slash: return "/";
+        case lexer::TokenType::Percent: return "%";
+        case lexer::TokenType::EqualEqual: return "==";
+        case lexer::TokenType::BangEqual: return "!=";
+        case lexer::TokenType::Less: return "<";
+        case lexer::TokenType::LessEqual: return "<=";
+        case lexer::TokenType::Greater: return ">";
+        case lexer::TokenType::GreaterEqual: return ">=";
+        case lexer::TokenType::AndAnd: return "&&";
+        case lexer::TokenType::OrOr: return "||";
+        case lexer::TokenType::Bang: return "!";
+        default: return "?";
+    }
+}
+
+[[nodiscard]] bool literal_is_integer(const ast::LiteralValue& value) noexcept {
+    return value.kind == ast::LiteralValue::Kind::SignedInteger ||
+           value.kind == ast::LiteralValue::Kind::UnsignedInteger;
+}
+
+[[nodiscard]] types::IntegerValue literal_to_integer(
+    const ast::LiteralValue& value
+) noexcept {
+    if (value.kind == ast::LiteralValue::Kind::UnsignedInteger) {
+        return types::IntegerValue{true, 0, value.unsigned_integer};
+    }
+
+    return types::IntegerValue{false, value.signed_integer, 0};
+}
+
+[[nodiscard]] bool is_literal_like(const ast::Expr& expression) {
+    if (std::holds_alternative<ast::IntegerLiteralExpr>(expression.node) ||
+        std::holds_alternative<ast::FloatLiteralExpr>(expression.node) ||
+        std::holds_alternative<ast::StringLiteralExpr>(expression.node) ||
+        std::holds_alternative<ast::BoolLiteralExpr>(expression.node)) {
+        return true;
+    }
+
+    if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
+        return unary->operand && is_literal_like(*unary->operand);
+    }
+
+    if (const auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
+        const bool arithmetic =
+            binary->op == lexer::TokenType::Plus ||
+            binary->op == lexer::TokenType::Minus ||
+            binary->op == lexer::TokenType::Star ||
+            binary->op == lexer::TokenType::Slash ||
+            binary->op == lexer::TokenType::Percent;
+
+        return arithmetic && binary->left && binary->right &&
+               is_literal_like(*binary->left) &&
+               is_literal_like(*binary->right);
+    }
+
+    return false;
+}
+
+} // namespace
+
+SemanticAnalyzer::SemanticAnalyzer(ast::Program& program)
+    : program_(program),
+      source_name_(program.source_name) {
+}
+
+const std::vector<diagnostics::Diagnostic>&
+SemanticAnalyzer::diagnostics() const noexcept {
+    return diagnostics_;
+}
+
+bool SemanticAnalyzer::analyze() {
+    collect_globals();
+    collect_functions();
+
+    for (std::size_t index = 0; index < program_.globals.size(); ++index) {
+        check_global(program_.globals[index], index);
+    }
+
+    checking_global_ = false;
+    visible_globals_ = program_.globals.size();
+
+    for (auto& function : program_.functions) {
+        check_function(function);
+    }
+
+    validate_main();
+
+    for (const auto& diagnostic : diagnostics_) {
+        if (diagnostic.severity == diagnostics::Severity::Error) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+void SemanticAnalyzer::collect_globals() {
+    for (std::size_t index = 0; index < program_.globals.size(); ++index) {
+        const ast::GlobalDecl& declaration = program_.globals[index];
+
+        if (globals_.contains(declaration.name)) {
+            error(
+                diagnostics::semantic_codes::duplicate_declaration,
+                diagnostics::Phase::Semantic,
+                "duplicate global variable '" + declaration.name + "'",
+                declaration.name_span,
+                "Two global variables cannot share a name in the same module."
+            );
+            continue;
+        }
+
+        globals_.emplace(declaration.name, index);
+    }
+}
+
+void SemanticAnalyzer::collect_functions() {
+    for (std::size_t index = 0; index < program_.functions.size(); ++index) {
+        const ast::FunctionDecl& function = program_.functions[index];
+
+        if (functions_.contains(function.name)) {
+            error(
+                diagnostics::semantic_codes::duplicate_declaration,
+                diagnostics::Phase::Semantic,
+                "duplicate function '" + function.name + "'",
+                function.name_span,
+                "SAOFARA 0.1.0 does not support function overloading; "
+                "function names must be unique in a module."
+            );
+            continue;
+        }
+
+        functions_.emplace(function.name, index);
+    }
+}
+
+void SemanticAnalyzer::check_global(
+    ast::GlobalDecl& declaration,
+    std::size_t index
+) {
+    checking_global_ = true;
+    visible_globals_ = index;
+
+    if (declaration.initializer) {
+        check_expr(*declaration.initializer, &declaration.type);
+    }
+
+    checking_global_ = false;
+}
+
+void SemanticAnalyzer::check_function(ast::FunctionDecl& function) {
+    push_scope();
+
+    for (const auto& parameter : function.parameters) {
+        declare_local(
+            parameter.name,
+            parameter.type,
+            false,
+            parameter.span
+        );
+    }
+
+    current_function_ = &function;
+    current_return_type_ = function.return_type;
+    return_value_error_ = false;
+    checking_global_ = false;
+    visible_globals_ = program_.globals.size();
+
+    if (function.body) {
+        check_block(*function.body, false);
+
+        if (function.return_type.kind != TypeKind::Unit &&
+            !return_value_error_ &&
+            !block_definitely_returns(*function.body)) {
+            error(
+                diagnostics::type_codes::missing_return,
+                diagnostics::Phase::TypeChecking,
+                "non-unit function '" + function.name +
+                    "' may complete without returning a value",
+                function.name_span,
+                "Every reachable execution path of a function returning '" +
+                    std::string(types::type_name(function.return_type.kind)) +
+                    "' must end with a return statement that produces a value."
+            );
+        }
+    }
+
+    current_function_ = nullptr;
+    current_return_type_ = types::make_type(TypeKind::Unit);
+    pop_scope();
+}
+
+void SemanticAnalyzer::validate_main() {
+    const auto iterator = functions_.find("main");
+
+    if (iterator == functions_.end()) {
+        return;
+    }
+
+    const ast::FunctionDecl& main_function = program_.functions[iterator->second];
+
+    if (!main_function.parameters.empty()) {
+        error(
+            diagnostics::semantic_codes::invalid_main,
+            diagnostics::Phase::Semantic,
+            "function 'main' must not declare parameters",
+            main_function.name_span,
+            "The SAOFARA 0.1.0 entry point takes no arguments."
+        );
+    }
+
+    if (main_function.return_type.kind != TypeKind::Unit &&
+        main_function.return_type.kind != TypeKind::I32) {
+        error(
+            diagnostics::semantic_codes::invalid_main,
+            diagnostics::Phase::Semantic,
+            "function 'main' must return 'i32' or unit, found '" +
+                std::string(types::type_name(
+                    main_function.return_type.kind
+                )) + "'",
+            main_function.name_span,
+            "Use 'fn main() -> i32' for an exit status or 'fn main()' for a "
+            "unit entry point."
+        );
+    }
+}
+
+void SemanticAnalyzer::push_scope() {
+    scopes_.emplace_back();
+}
+
+void SemanticAnalyzer::pop_scope() {
+    if (!scopes_.empty()) {
+        scopes_.pop_back();
+    }
+}
+
+bool SemanticAnalyzer::declare_local(
+    std::string_view name,
+    const ast::Type& type,
+    bool mutable_,
+    support::SourceSpan span
+) {
+    if (scopes_.empty()) {
+        push_scope();
+    }
+
+    for (const auto& symbol : scopes_.back()) {
+        if (symbol.name == name) {
+            error(
+                diagnostics::semantic_codes::duplicate_declaration,
+                diagnostics::Phase::Semantic,
+                "duplicate declaration of '" + std::string(name) +
+                    "' in the same scope",
+                span,
+                "Shadowing an outer variable is allowed, but two variables "
+                "cannot share a name in the same scope."
+            );
+            return false;
+        }
+    }
+
+    scopes_.back().push_back(Symbol{
+        std::string(name),
+        type,
+        span,
+        mutable_
+    });
+
+    return true;
+}
+
+std::optional<SemanticAnalyzer::VariableInfo>
+SemanticAnalyzer::lookup_variable(std::string_view name) const {
+    for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
+        for (const auto& symbol : *scope) {
+            if (symbol.name == name) {
+                return VariableInfo{symbol.type, symbol.mutable_, symbol.span};
+            }
+        }
+    }
+
+    const auto iterator = globals_.find(std::string(name));
+
+    if (iterator == globals_.end()) {
+        return std::nullopt;
+    }
+
+    if (checking_global_ && iterator->second >= visible_globals_) {
+        return std::nullopt;
+    }
+
+    const ast::GlobalDecl& declaration = program_.globals[iterator->second];
+
+    return VariableInfo{declaration.type, declaration.mutable_,
+                        declaration.name_span};
+}
+
+void SemanticAnalyzer::check_block(ast::Block& block, bool create_scope) {
+    if (create_scope) {
+        push_scope();
+    }
+
+    for (auto& statement : block.statements) {
+        check_statement(*statement);
+    }
+
+    if (create_scope) {
+        pop_scope();
+    }
+}
+
+void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
+    if (auto* declaration = std::get_if<ast::LetStmt>(&statement.node)) {
+        if (declaration->initializer) {
+            check_expr(*declaration->initializer, &declaration->type);
+        }
+
+        declare_local(
+            declaration->name,
+            declaration->type,
+            declaration->mutable_,
+            declaration->name_span
+        );
+        return;
+    }
+
+    if (auto* assignment = std::get_if<ast::AssignStmt>(&statement.node)) {
+        const auto variable = lookup_variable(assignment->name);
+
+        if (!variable) {
+            error(
+                diagnostics::semantic_codes::undeclared_identifier,
+                diagnostics::Phase::Semantic,
+                "assignment to undeclared variable '" + assignment->name + "'",
+                assignment->name_span,
+                "Declare the variable with 'let' or 'let mut' before assigning it."
+            );
+
+            if (assignment->value) {
+                check_expr(*assignment->value);
+            }
+
+            return;
+        }
+
+        if (!variable->mutable_) {
+            error(
+                diagnostics::type_codes::immutable_assignment,
+                diagnostics::Phase::TypeChecking,
+                "cannot assign to immutable variable '" + assignment->name + "'",
+                assignment->name_span,
+                "Declare the variable with 'let mut' if it must be reassigned."
+            );
+        }
+
+        if (assignment->value) {
+            check_expr(*assignment->value, &variable->type);
+        }
+
+        return;
+    }
+
+    if (auto* return_statement = std::get_if<ast::ReturnStmt>(&statement.node)) {
+        if (!current_function_) {
+            error(
+                diagnostics::semantic_codes::undeclared_identifier,
+                diagnostics::Phase::Semantic,
+                "return statement outside a function",
+                return_statement->keyword_span,
+                "Return statements are only valid inside a function body."
+            );
+            return;
+        }
+
+        if (return_statement->value) {
+            if (current_return_type_.kind == TypeKind::Unit) {
+                error(
+                    diagnostics::type_codes::invalid_return,
+                    diagnostics::Phase::TypeChecking,
+                    "unit function cannot return a value",
+                    return_statement->value->span,
+                    "Use 'return;' in a function that has no declared return type."
+                );
+
+                check_expr(*return_statement->value);
+            } else {
+                check_expr(
+                    *return_statement->value,
+                    &current_return_type_,
+                    diagnostics::type_codes::invalid_return
+                );
+            }
+
+            return;
+        }
+
+        if (current_return_type_.kind != TypeKind::Unit) {
+            return_value_error_ = true;
+            error(
+                diagnostics::type_codes::missing_return,
+                diagnostics::Phase::TypeChecking,
+                "return statement is missing a value",
+                return_statement->keyword_span,
+                "A function returning '" +
+                    std::string(types::type_name(current_return_type_.kind)) +
+                    "' must return a compatible value."
+            );
+        }
+
+        return;
+    }
+
+    if (auto* if_statement = std::get_if<ast::IfStmt>(&statement.node)) {
+        const ast::Type bool_type = types::make_type(TypeKind::Bool);
+
+        if (if_statement->condition) {
+            check_expr(
+                *if_statement->condition,
+                &bool_type,
+                diagnostics::type_codes::invalid_condition
+            );
+        }
+
+        if (if_statement->then_block) {
+            check_block(*if_statement->then_block, true);
+        }
+
+        if (if_statement->else_block) {
+            check_block(*if_statement->else_block, true);
+        }
+
+        return;
+    }
+
+    if (auto* while_statement = std::get_if<ast::WhileStmt>(&statement.node)) {
+        const ast::Type bool_type = types::make_type(TypeKind::Bool);
+
+        if (while_statement->condition) {
+            check_expr(
+                *while_statement->condition,
+                &bool_type,
+                diagnostics::type_codes::invalid_condition
+            );
+        }
+
+        if (while_statement->body) {
+            check_block(*while_statement->body, true);
+        }
+
+        return;
+    }
+
+    if (auto* expression_statement = std::get_if<ast::ExprStmt>(&statement.node)) {
+        if (expression_statement->expression) {
+            check_expr(*expression_statement->expression);
+        }
+
+        return;
+    }
+
+    if (auto* block_statement = std::get_if<ast::BlockStmt>(&statement.node)) {
+        if (block_statement->block) {
+            check_block(*block_statement->block, true);
+        }
+
+        return;
+    }
+}
+
+bool SemanticAnalyzer::statement_definitely_returns(
+    const ast::Stmt& statement
+) const {
+    if (std::holds_alternative<ast::ReturnStmt>(statement.node)) {
+        return true;
+    }
+
+    if (const auto* if_statement = std::get_if<ast::IfStmt>(&statement.node)) {
+        return if_statement->then_block && if_statement->else_block &&
+               block_definitely_returns(*if_statement->then_block) &&
+               block_definitely_returns(*if_statement->else_block);
+    }
+
+    if (const auto* block_statement =
+            std::get_if<ast::BlockStmt>(&statement.node)) {
+        return block_statement->block &&
+               block_definitely_returns(*block_statement->block);
+    }
+
+    return false;
+}
+
+bool SemanticAnalyzer::block_definitely_returns(
+    const ast::Block& block
+) const {
+    for (const auto& statement : block.statements) {
+        if (statement_definitely_returns(*statement)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+ast::Type SemanticAnalyzer::finish_expr(
+    ast::Expr& expression,
+    ast::Type actual,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    expression.type = actual;
+
+    if (!expected || expected->kind == TypeKind::Invalid ||
+        expected->kind == TypeKind::Unit || actual.kind == TypeKind::Invalid) {
+        return actual;
+    }
+
+    if (actual != *expected) {
+        error(
+            mismatch_code,
+            diagnostics::Phase::TypeChecking,
+            "type mismatch: expected '" +
+                std::string(types::type_name(expected->kind)) +
+                "', found '" + std::string(types::type_name(actual.kind)) + "'",
+            expression.span,
+            "SAOFARA 0.1.0 uses strong static typing and does not perform "
+            "implicit conversions."
+        );
+    }
+
+    return actual;
+}
+
+ast::Type SemanticAnalyzer::check_expr(
+    ast::Expr& expression,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    if (auto* literal = std::get_if<ast::IntegerLiteralExpr>(&expression.node)) {
+        return check_integer_literal(
+            expression,
+            *literal,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* literal = std::get_if<ast::FloatLiteralExpr>(&expression.node)) {
+        return check_float_literal(
+            expression,
+            *literal,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* literal = std::get_if<ast::StringLiteralExpr>(&expression.node)) {
+        return check_string_literal(
+            expression,
+            *literal,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* literal = std::get_if<ast::BoolLiteralExpr>(&expression.node)) {
+        return check_bool_literal(
+            expression,
+            *literal,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* identifier = std::get_if<ast::IdentifierExpr>(&expression.node)) {
+        return check_identifier(
+            expression,
+            *identifier,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
+        return check_unary(expression, *unary, expected, mismatch_code);
+    }
+
+    if (auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
+        return check_binary(expression, *binary, expected, mismatch_code);
+    }
+
+    if (auto* call = std::get_if<ast::CallExpr>(&expression.node)) {
+        return check_call(expression, *call, expected, mismatch_code);
+    }
+
+    error(
+        diagnostics::runtime_codes::internal_error,
+        diagnostics::Phase::Internal,
+        "unknown expression node in semantic analysis",
+        expression.span,
+        "This is an internal compiler error."
+    );
+
+    expression.type = types::make_type(TypeKind::Invalid);
+    return expression.type;
+}
+
+ast::Type SemanticAnalyzer::check_integer_literal(
+    ast::Expr& expression,
+    ast::IntegerLiteralExpr& literal,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    if (expected && expected->kind != TypeKind::Invalid &&
+        expected->kind != TypeKind::Unit &&
+        !types::is_integer(expected->kind)) {
+        resolve_integer_literal(
+            expression,
+            literal.lexeme,
+            TypeKind::I32
+        );
+
+        return finish_expr(expression, expression.type, expected, mismatch_code);
+    }
+
+    const TypeKind target = expected ? expected->kind : TypeKind::I32;
+
+    resolve_integer_literal(
+        expression,
+        literal.lexeme,
+        target
+    );
+
+    return finish_expr(expression, expression.type, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_float_literal(
+    ast::Expr& expression,
+    ast::FloatLiteralExpr& literal,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    TypeKind target = TypeKind::F64;
+
+    if (expected && expected->kind != TypeKind::Invalid &&
+        expected->kind != TypeKind::Unit) {
+        if (types::is_float(expected->kind)) {
+            target = expected->kind;
+        }
+    }
+
+    double value = 0.0;
+    const char* begin = literal.lexeme.data();
+    const char* end = literal.lexeme.data() + literal.lexeme.size();
+    const auto parsed = std::from_chars(begin, end, value);
+
+    if (parsed.ec != std::errc{} || parsed.ptr != end) {
+        error(
+            diagnostics::type_codes::literal_out_of_range,
+            diagnostics::Phase::TypeChecking,
+            "floating-point literal '" + literal.lexeme + "' is out of range",
+            expression.span,
+            "The literal cannot be represented by the target floating-point "
+            "type."
+        );
+        value = 0.0;
+    }
+
+    if (target == TypeKind::F32) {
+        const double rounded = static_cast<double>(static_cast<float>(value));
+
+        if (std::isfinite(value) && !std::isfinite(rounded)) {
+            error(
+                diagnostics::type_codes::literal_out_of_range,
+                diagnostics::Phase::TypeChecking,
+                "floating-point literal '" + literal.lexeme +
+                    "' is out of range for type 'f32'",
+                expression.span,
+                "A finite literal must remain finite after conversion to f32."
+            );
+            value = 0.0;
+        } else {
+            value = rounded;
+        }
+    }
+
+    expression.type = types::make_type(target);
+    expression.constant = ast::LiteralValue{};
+    expression.constant.kind = ast::LiteralValue::Kind::Float;
+    expression.constant.floating = value;
+
+    return finish_expr(expression, expression.type, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_string_literal(
+    ast::Expr& expression,
+    ast::StringLiteralExpr& literal,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    expression.type = types::make_type(TypeKind::Str);
+    expression.constant = ast::LiteralValue{};
+    expression.constant.kind = ast::LiteralValue::Kind::String;
+    expression.constant.string = support::decode_string_literal(literal.lexeme);
+
+    return finish_expr(expression, expression.type, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_bool_literal(
+    ast::Expr& expression,
+    ast::BoolLiteralExpr& literal,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    expression.type = types::make_type(TypeKind::Bool);
+    expression.constant = ast::LiteralValue{};
+    expression.constant.kind = ast::LiteralValue::Kind::Bool;
+    expression.constant.boolean = literal.value;
+
+    return finish_expr(expression, expression.type, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_identifier(
+    ast::Expr& expression,
+    ast::IdentifierExpr& identifier,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    const auto variable = lookup_variable(identifier.name);
+
+    if (!variable) {
+        error(
+            diagnostics::semantic_codes::undeclared_identifier,
+            diagnostics::Phase::Semantic,
+            "use of undeclared variable '" + identifier.name + "'",
+            expression.span,
+            "Declare the variable with 'let' or 'let mut' in an enclosing "
+            "scope before using it."
+        );
+
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    return finish_expr(expression, variable->type, expected, mismatch_code);
+}
+
+SemanticAnalyzer::NumericPair SemanticAnalyzer::check_numeric_pair(
+    ast::Expr& left,
+    ast::Expr& right
+) {
+    ast::Type left_type;
+    ast::Type right_type;
+
+    const bool left_is_literal = is_literal_like(left);
+    const bool right_is_literal = is_literal_like(right);
+
+    if (!left_is_literal) {
+        left_type = check_expr(left);
+        right_type = check_expr(
+            right,
+            types::is_numeric(left_type.kind) ? &left_type : nullptr
+        );
+    } else if (!right_is_literal) {
+        right_type = check_expr(right);
+        left_type = check_expr(
+            left,
+            types::is_numeric(right_type.kind) ? &right_type : nullptr
+        );
+    } else {
+        left_type = check_expr(left);
+        right_type = check_expr(right);
+    }
+
+    return NumericPair{left_type, right_type};
+}
+
+void SemanticAnalyzer::resolve_integer_literal(
+    ast::Expr& expression,
+    std::string_view lexeme,
+    TypeKind target
+) {
+    expression.type = types::make_type(target);
+
+    std::uint64_t magnitude = 0;
+
+    if (!parse_magnitude(lexeme, magnitude)) {
+        error(
+            diagnostics::type_codes::literal_out_of_range,
+            diagnostics::Phase::TypeChecking,
+            "integer literal '" + std::string(lexeme) + "' is out of range",
+            expression.span,
+            "Integer literals must fit in an unsigned 64-bit magnitude before "
+            "their target type is applied."
+        );
+
+        expression.constant = ast::LiteralValue{};
+        return;
+    }
+
+    const types::IntegerBounds bounds = types::integer_bounds(target);
+
+    if (bounds.is_signed) {
+        if (magnitude >
+            static_cast<std::uint64_t>(bounds.max_signed)) {
+            error(
+                diagnostics::type_codes::literal_out_of_range,
+                diagnostics::Phase::TypeChecking,
+                "integer literal '" + std::string(lexeme) +
+                    "' is out of range for type '" +
+                    std::string(types::type_name(target)) + "'",
+                expression.span,
+                "The valid range of '" + std::string(types::type_name(target)) +
+                    "' is " + range_text(target) + "."
+            );
+
+            expression.constant = ast::LiteralValue{};
+            expression.constant.kind =
+                ast::LiteralValue::Kind::SignedInteger;
+            return;
+        }
+
+        expression.constant = ast::LiteralValue{};
+        expression.constant.kind = ast::LiteralValue::Kind::SignedInteger;
+        expression.constant.signed_integer =
+            static_cast<std::int64_t>(magnitude);
+        return;
+    }
+
+    if (magnitude > bounds.max_unsigned) {
+        error(
+            diagnostics::type_codes::literal_out_of_range,
+            diagnostics::Phase::TypeChecking,
+            "integer literal '" + std::string(lexeme) +
+                "' is out of range for type '" +
+                std::string(types::type_name(target)) + "'",
+            expression.span,
+            "The valid range of '" + std::string(types::type_name(target)) +
+                "' is " + range_text(target) + "."
+        );
+
+        expression.constant = ast::LiteralValue{};
+        expression.constant.kind =
+            ast::LiteralValue::Kind::UnsignedInteger;
+        return;
+    }
+
+    expression.constant = ast::LiteralValue{};
+    expression.constant.kind = ast::LiteralValue::Kind::UnsignedInteger;
+    expression.constant.unsigned_integer = magnitude;
+}
+
+ast::Type SemanticAnalyzer::check_unary(
+    ast::Expr& expression,
+    ast::UnaryExpr& unary,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    if (!unary.operand) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (unary.op == lexer::TokenType::Bang) {
+        const ast::Type operand_type = check_expr(*unary.operand);
+
+        if (operand_type.kind != TypeKind::Invalid &&
+            operand_type.kind != TypeKind::Bool) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "operator '!' requires a 'bool' operand, found '" +
+                    std::string(types::type_name(operand_type.kind)) + "'",
+                unary.operand->span,
+                "Logical negation is defined only for boolean values."
+            );
+        }
+
+        expression.type = types::make_type(TypeKind::Bool);
+
+        if (unary.operand->constant.kind == ast::LiteralValue::Kind::Bool) {
+            expression.constant = ast::LiteralValue{};
+            expression.constant.kind = ast::LiteralValue::Kind::Bool;
+            expression.constant.boolean = !unary.operand->constant.boolean;
+        }
+
+        return finish_expr(
+            expression,
+            expression.type,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* literal = std::get_if<ast::IntegerLiteralExpr>(
+            &unary.operand->node)) {
+        if (expected && types::is_unsigned_integer(expected->kind)) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "unary minus is invalid for unsigned type '" +
+                    std::string(types::type_name(expected->kind)) + "'",
+                expression.span,
+                "SAOFARA 0.1.0 defines unary minus only for signed integers "
+                "and floating-point values."
+            );
+
+            resolve_integer_literal(
+                *unary.operand,
+                literal->lexeme,
+                expected->kind
+            );
+            expression.type = types::make_type(expected->kind);
+            return expression.type;
+        }
+
+        TypeKind target = TypeKind::I32;
+
+        if (expected && types::is_signed_integer(expected->kind)) {
+            target = expected->kind;
+        }
+
+        resolve_negated_integer_literal(
+            expression,
+            *unary.operand,
+            literal->lexeme,
+            target
+        );
+
+        return finish_expr(
+            expression,
+            expression.type,
+            expected,
+            mismatch_code
+        );
+    }
+
+    const ast::Type* hint = nullptr;
+
+    if (expected && (types::is_signed_integer(expected->kind) ||
+                     types::is_float(expected->kind))) {
+        hint = expected;
+    }
+
+    const ast::Type operand_type = check_expr(*unary.operand, hint);
+
+    if (operand_type.kind != TypeKind::Invalid &&
+        !types::is_signed_integer(operand_type.kind) &&
+        !types::is_float(operand_type.kind)) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "unary minus requires a signed integer or floating-point operand, "
+            "found '" + std::string(types::type_name(operand_type.kind)) + "'",
+            unary.operand->span,
+            "Unsigned values, booleans and strings cannot be negated in "
+            "SAOFARA 0.1.0."
+        );
+    }
+
+    expression.type = operand_type;
+
+    if (types::is_signed_integer(operand_type.kind) ||
+        types::is_float(operand_type.kind)) {
+        fold_unary(expression, unary.op, operand_type.kind);
+    }
+
+    return finish_expr(expression, expression.type, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_binary(
+    ast::Expr& expression,
+    ast::BinaryExpr& binary,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    if (!binary.left || !binary.right) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const lexer::TokenType op = binary.op;
+
+    if (op == lexer::TokenType::Plus ||
+        op == lexer::TokenType::Minus ||
+        op == lexer::TokenType::Star ||
+        op == lexer::TokenType::Slash ||
+        op == lexer::TokenType::Percent) {
+        ast::Type left_type;
+        ast::Type right_type;
+
+        if (expected && types::is_numeric(expected->kind)) {
+            left_type = check_expr(*binary.left, expected);
+            right_type = check_expr(*binary.right, expected);
+        } else {
+            const NumericPair pair = check_numeric_pair(
+                *binary.left,
+                *binary.right
+            );
+            left_type = pair.left;
+            right_type = pair.right;
+        }
+
+        bool valid = true;
+
+        if (left_type.kind != TypeKind::Invalid &&
+            !types::is_numeric(left_type.kind)) {
+            error(
+                diagnostics::type_codes::invalid_operands,
+                diagnostics::Phase::TypeChecking,
+                "operator '" + operator_text(op) +
+                    "' requires numeric operands, found '" +
+                    std::string(types::type_name(left_type.kind)) + "'",
+                binary.left->span,
+                "Arithmetic operators are defined only for numeric types."
+            );
+            valid = false;
+        }
+
+        if (right_type.kind != TypeKind::Invalid &&
+            !types::is_numeric(right_type.kind)) {
+            error(
+                diagnostics::type_codes::invalid_operands,
+                diagnostics::Phase::TypeChecking,
+                "operator '" + operator_text(op) +
+                    "' requires numeric operands, found '" +
+                    std::string(types::type_name(right_type.kind)) + "'",
+                binary.right->span,
+                "Arithmetic operators are defined only for numeric types."
+            );
+            valid = false;
+        }
+
+        if (valid && left_type != right_type) {
+            error(
+                diagnostics::numeric_codes::invalid_type_combination,
+                diagnostics::Phase::Numeric,
+                "mixed numeric types '" +
+                    std::string(types::type_name(left_type.kind)) + "' and '" +
+                    std::string(types::type_name(right_type.kind)) +
+                    "' in '" + operator_text(op) + "' expression",
+                expression.span,
+                "Both operands must have the same numeric type; SAOFARA 0.1.0 "
+                "does not perform implicit conversions."
+            );
+            valid = false;
+        }
+
+        if (valid && op == lexer::TokenType::Percent &&
+            (types::is_float(left_type.kind) ||
+             types::is_float(right_type.kind))) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "operator '%' is defined only for integer types",
+                expression.span,
+                "Floating-point remainder is not part of SAOFARA 0.1.0."
+            );
+            valid = false;
+        }
+
+        expression.type = valid ? left_type
+                                : types::make_type(TypeKind::Invalid);
+
+        if (valid && binary.left->constant.has_value() &&
+            binary.right->constant.has_value()) {
+            fold_arithmetic(
+                expression,
+                op,
+                left_type.kind,
+                binary.left->constant,
+                binary.right->constant
+            );
+        }
+
+        return finish_expr(
+            expression,
+            expression.type,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (op == lexer::TokenType::Less ||
+        op == lexer::TokenType::LessEqual ||
+        op == lexer::TokenType::Greater ||
+        op == lexer::TokenType::GreaterEqual) {
+        const NumericPair pair = check_numeric_pair(
+            *binary.left,
+            *binary.right
+        );
+
+        bool valid = true;
+
+        if (pair.left.kind != TypeKind::Invalid &&
+            !types::is_numeric(pair.left.kind)) {
+            error(
+                diagnostics::type_codes::invalid_operands,
+                diagnostics::Phase::TypeChecking,
+                "operator '" + operator_text(op) +
+                    "' requires numeric operands, found '" +
+                    std::string(types::type_name(pair.left.kind)) + "'",
+                binary.left->span,
+                "Relational operators are defined only for numeric types."
+            );
+            valid = false;
+        }
+
+        if (pair.right.kind != TypeKind::Invalid &&
+            !types::is_numeric(pair.right.kind)) {
+            error(
+                diagnostics::type_codes::invalid_operands,
+                diagnostics::Phase::TypeChecking,
+                "operator '" + operator_text(op) +
+                    "' requires numeric operands, found '" +
+                    std::string(types::type_name(pair.right.kind)) + "'",
+                binary.right->span,
+                "Relational operators are defined only for numeric types."
+            );
+            valid = false;
+        }
+
+        if (valid && pair.left != pair.right) {
+            error(
+                diagnostics::numeric_codes::invalid_type_combination,
+                diagnostics::Phase::Numeric,
+                "mixed numeric types '" +
+                    std::string(types::type_name(pair.left.kind)) + "' and '" +
+                    std::string(types::type_name(pair.right.kind)) +
+                    "' in '" + operator_text(op) + "' expression",
+                expression.span,
+                "Both operands must have the same numeric type."
+            );
+            valid = false;
+        }
+
+        expression.type = valid ? types::make_type(TypeKind::Bool)
+                                : types::make_type(TypeKind::Invalid);
+
+        if (valid && binary.left->constant.has_value() &&
+            binary.right->constant.has_value()) {
+            fold_comparison(
+                expression,
+                op,
+                pair.left.kind,
+                binary.left->constant,
+                binary.right->constant,
+                false
+            );
+        }
+
+        return finish_expr(
+            expression,
+            expression.type,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (op == lexer::TokenType::EqualEqual ||
+        op == lexer::TokenType::BangEqual) {
+        const NumericPair pair = check_numeric_pair(
+            *binary.left,
+            *binary.right
+        );
+
+        bool valid = pair.left.kind != TypeKind::Invalid &&
+                     pair.right.kind != TypeKind::Invalid;
+
+        if (valid && pair.left != pair.right) {
+            if (types::is_numeric(pair.left.kind) &&
+                types::is_numeric(pair.right.kind)) {
+                error(
+                    diagnostics::numeric_codes::invalid_type_combination,
+                    diagnostics::Phase::Numeric,
+                    "mixed numeric types '" +
+                        std::string(types::type_name(pair.left.kind)) +
+                        "' and '" +
+                        std::string(types::type_name(pair.right.kind)) +
+                        "' in '" + operator_text(op) + "' expression",
+                    expression.span,
+                    "Equality operands must have the same numeric type."
+                );
+            } else {
+                error(
+                    diagnostics::type_codes::invalid_operands,
+                    diagnostics::Phase::TypeChecking,
+                    "operator '" + operator_text(op) +
+                        "' requires operands of the same type, found '" +
+                        std::string(types::type_name(pair.left.kind)) +
+                        "' and '" +
+                        std::string(types::type_name(pair.right.kind)) + "'",
+                    expression.span,
+                    "SAOFARA 0.1.0 does not compare values of different "
+                    "types."
+                );
+            }
+
+            valid = false;
+        }
+
+        if (valid && !types::is_numeric(pair.left.kind) &&
+            pair.left.kind != TypeKind::Bool &&
+            pair.left.kind != TypeKind::Str) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "equality is not defined for type '" +
+                    std::string(types::type_name(pair.left.kind)) + "'",
+                expression.span,
+                "Equality is defined for booleans, numbers and strings."
+            );
+            valid = false;
+        }
+
+        expression.type = valid ? types::make_type(TypeKind::Bool)
+                                : types::make_type(TypeKind::Invalid);
+
+        if (valid && binary.left->constant.has_value() &&
+            binary.right->constant.has_value()) {
+            fold_comparison(
+                expression,
+                op,
+                pair.left.kind,
+                binary.left->constant,
+                binary.right->constant,
+                true
+            );
+        }
+
+        return finish_expr(
+            expression,
+            expression.type,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (op == lexer::TokenType::AndAnd ||
+        op == lexer::TokenType::OrOr) {
+        const ast::Type left_type = check_expr(*binary.left);
+        const ast::Type right_type = check_expr(*binary.right);
+
+        bool valid = true;
+
+        if (left_type.kind != TypeKind::Invalid &&
+            left_type.kind != TypeKind::Bool) {
+            error(
+                diagnostics::type_codes::invalid_operands,
+                diagnostics::Phase::TypeChecking,
+                "operator '" + operator_text(op) +
+                    "' requires 'bool' operands, found '" +
+                    std::string(types::type_name(left_type.kind)) + "'",
+                binary.left->span,
+                "Logical operators are defined only for boolean values."
+            );
+            valid = false;
+        }
+
+        if (right_type.kind != TypeKind::Invalid &&
+            right_type.kind != TypeKind::Bool) {
+            error(
+                diagnostics::type_codes::invalid_operands,
+                diagnostics::Phase::TypeChecking,
+                "operator '" + operator_text(op) +
+                    "' requires 'bool' operands, found '" +
+                    std::string(types::type_name(right_type.kind)) + "'",
+                binary.right->span,
+                "Logical operators are defined only for boolean values."
+            );
+            valid = false;
+        }
+
+        expression.type = valid ? types::make_type(TypeKind::Bool)
+                                : types::make_type(TypeKind::Invalid);
+
+        if (valid && binary.left->constant.has_value() &&
+            binary.right->constant.has_value()) {
+            fold_logical(
+                expression,
+                op,
+                binary.left->constant,
+                binary.right->constant
+            );
+        }
+
+        return finish_expr(
+            expression,
+            expression.type,
+            expected,
+            mismatch_code
+        );
+    }
+
+    expression.type = types::make_type(TypeKind::Invalid);
+    return expression.type;
+}
+
+ast::Type SemanticAnalyzer::check_call(
+    ast::Expr& expression,
+    ast::CallExpr& call,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    const auto iterator = functions_.find(call.callee);
+
+    if (iterator == functions_.end()) {
+        error(
+            diagnostics::semantic_codes::undeclared_identifier,
+            diagnostics::Phase::Semantic,
+            "call to undeclared function '" + call.callee + "'",
+            call.callee_span,
+            "Functions must be declared at module level before the module is "
+            "executed."
+        );
+
+        for (auto& argument : call.arguments) {
+            check_expr(*argument);
+        }
+
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const ast::FunctionDecl& function = program_.functions[iterator->second];
+
+    if (call.arguments.size() != function.parameters.size()) {
+        error(
+            diagnostics::type_codes::invalid_call,
+            diagnostics::Phase::TypeChecking,
+            "function '" + call.callee + "' expects " +
+                std::to_string(function.parameters.size()) +
+                " argument(s), found " +
+                std::to_string(call.arguments.size()),
+            expression.span,
+            "A function call must supply exactly one argument per parameter."
+        );
+
+        for (std::size_t index = 0; index < call.arguments.size(); ++index) {
+            if (index < function.parameters.size()) {
+                check_expr(
+                    *call.arguments[index],
+                    &function.parameters[index].type,
+                    diagnostics::type_codes::invalid_argument
+                );
+            } else {
+                check_expr(*call.arguments[index]);
+            }
+        }
+
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    for (std::size_t index = 0; index < call.arguments.size(); ++index) {
+        check_expr(
+            *call.arguments[index],
+            &function.parameters[index].type,
+            diagnostics::type_codes::invalid_argument
+        );
+    }
+
+    return finish_expr(
+        expression,
+        function.return_type,
+        expected,
+        mismatch_code
+    );
+}
+
+void SemanticAnalyzer::resolve_negated_integer_literal(
+    ast::Expr& unary_expression,
+    ast::Expr& operand,
+    std::string_view lexeme,
+    TypeKind target
+) {
+    operand.type = types::make_type(target);
+    operand.constant = ast::LiteralValue{};
+
+    unary_expression.type = types::make_type(target);
+
+    std::uint64_t magnitude = 0;
+
+    if (!parse_magnitude(lexeme, magnitude)) {
+        error(
+            diagnostics::type_codes::literal_out_of_range,
+            diagnostics::Phase::TypeChecking,
+            "integer literal '" + std::string(lexeme) + "' is out of range",
+            operand.span,
+            "The negated literal does not fit in the target integer type."
+        );
+        return;
+    }
+
+    const types::IntegerBounds bounds = types::integer_bounds(target);
+
+    if (!bounds.is_signed) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "unary minus is invalid for unsigned type '" +
+                std::string(types::type_name(target)) + "'",
+            unary_expression.span,
+            "SAOFARA 0.1.0 defines unary minus only for signed integers and "
+            "floating-point values."
+        );
+        return;
+    }
+
+    const std::uint64_t limit =
+        static_cast<std::uint64_t>(-(bounds.min_signed + 1)) + 1;
+
+    if (magnitude > limit) {
+        error(
+            diagnostics::type_codes::literal_out_of_range,
+            diagnostics::Phase::TypeChecking,
+            "integer literal '-" + std::string(lexeme) +
+                "' is out of range for type '" +
+                std::string(types::type_name(target)) + "'",
+            unary_expression.span,
+            "The valid range of '" + std::string(types::type_name(target)) +
+                "' is " + range_text(target) + "."
+        );
+        return;
+    }
+
+    const std::int64_t value = magnitude == limit
+                                   ? bounds.min_signed
+                                   : -static_cast<std::int64_t>(magnitude);
+
+    unary_expression.constant = ast::LiteralValue{};
+    unary_expression.constant.kind = ast::LiteralValue::Kind::SignedInteger;
+    unary_expression.constant.signed_integer = value;
+}
+
+void SemanticAnalyzer::fold_unary(
+    ast::Expr& expression,
+    lexer::TokenType op,
+    TypeKind result_kind
+) {
+    auto* unary = std::get_if<ast::UnaryExpr>(&expression.node);
+
+    if (!unary || !unary->operand) {
+        return;
+    }
+
+    const ast::LiteralValue& operand = unary->operand->constant;
+
+    if (op == lexer::TokenType::Bang &&
+        operand.kind == ast::LiteralValue::Kind::Bool) {
+        expression.constant = ast::LiteralValue{};
+        expression.constant.kind = ast::LiteralValue::Kind::Bool;
+        expression.constant.boolean = !operand.boolean;
+        return;
+    }
+
+    if (op != lexer::TokenType::Minus) {
+        return;
+    }
+
+    if (types::is_signed_integer(result_kind) &&
+        operand.kind == ast::LiteralValue::Kind::SignedInteger) {
+        const types::ArithmeticResult result = types::checked_negate(
+            result_kind,
+            literal_to_integer(operand)
+        );
+
+        if (!result.ok) {
+            report_numeric_error(expression, result.error);
+            return;
+        }
+
+        set_integer_constant(expression, result_kind, result.value);
+        return;
+    }
+
+    if (types::is_float(result_kind) &&
+        operand.kind == ast::LiteralValue::Kind::Float) {
+        double value = -operand.floating;
+
+        if (result_kind == TypeKind::F32) {
+            value = static_cast<double>(static_cast<float>(value));
+        }
+
+        expression.constant = ast::LiteralValue{};
+        expression.constant.kind = ast::LiteralValue::Kind::Float;
+        expression.constant.floating = value;
+    }
+}
+
+void SemanticAnalyzer::fold_arithmetic(
+    ast::Expr& expression,
+    lexer::TokenType op,
+    TypeKind result_kind,
+    const ast::LiteralValue& left,
+    const ast::LiteralValue& right
+) {
+    if (types::is_integer(result_kind) && literal_is_integer(left) &&
+        literal_is_integer(right)) {
+        const types::IntegerValue left_value = literal_to_integer(left);
+        const types::IntegerValue right_value = literal_to_integer(right);
+
+        types::ArithmeticResult result;
+
+        switch (op) {
+            case lexer::TokenType::Plus:
+                result = types::checked_add(result_kind, left_value, right_value);
+                break;
+            case lexer::TokenType::Minus:
+                result =
+                    types::checked_subtract(result_kind, left_value, right_value);
+                break;
+            case lexer::TokenType::Star:
+                result =
+                    types::checked_multiply(result_kind, left_value, right_value);
+                break;
+            case lexer::TokenType::Slash:
+                result =
+                    types::checked_divide(result_kind, left_value, right_value);
+                break;
+            case lexer::TokenType::Percent:
+                result =
+                    types::checked_remainder(result_kind, left_value, right_value);
+                break;
+            default:
+                return;
+        }
+
+        if (!result.ok) {
+            report_numeric_error(expression, result.error);
+            return;
+        }
+
+        set_integer_constant(expression, result_kind, result.value);
+        return;
+    }
+
+    if (types::is_float(result_kind) &&
+        left.kind == ast::LiteralValue::Kind::Float &&
+        right.kind == ast::LiteralValue::Kind::Float) {
+        double value = 0.0;
+
+        switch (op) {
+            case lexer::TokenType::Plus:
+                value = left.floating + right.floating;
+                break;
+            case lexer::TokenType::Minus:
+                value = left.floating - right.floating;
+                break;
+            case lexer::TokenType::Star:
+                value = left.floating * right.floating;
+                break;
+            case lexer::TokenType::Slash:
+                value = left.floating / right.floating;
+                break;
+            default:
+                return;
+        }
+
+        if (result_kind == TypeKind::F32) {
+            value = static_cast<double>(static_cast<float>(value));
+        }
+
+        expression.constant = ast::LiteralValue{};
+        expression.constant.kind = ast::LiteralValue::Kind::Float;
+        expression.constant.floating = value;
+    }
+}
+
+void SemanticAnalyzer::fold_comparison(
+    ast::Expr& expression,
+    lexer::TokenType op,
+    TypeKind operand_kind,
+    const ast::LiteralValue& left,
+    const ast::LiteralValue& right,
+    bool equality
+) {
+    bool computed = false;
+    bool result = false;
+
+    if (types::is_signed_integer(operand_kind) &&
+        left.kind == ast::LiteralValue::Kind::SignedInteger &&
+        right.kind == ast::LiteralValue::Kind::SignedInteger) {
+        const std::int64_t a = left.signed_integer;
+        const std::int64_t b = right.signed_integer;
+
+        switch (op) {
+            case lexer::TokenType::EqualEqual: result = a == b; computed = true; break;
+            case lexer::TokenType::BangEqual: result = a != b; computed = true; break;
+            case lexer::TokenType::Less: result = a < b; computed = true; break;
+            case lexer::TokenType::LessEqual: result = a <= b; computed = true; break;
+            case lexer::TokenType::Greater: result = a > b; computed = true; break;
+            case lexer::TokenType::GreaterEqual: result = a >= b; computed = true; break;
+            default: break;
+        }
+    } else if (types::is_unsigned_integer(operand_kind) &&
+               left.kind == ast::LiteralValue::Kind::UnsignedInteger &&
+               right.kind == ast::LiteralValue::Kind::UnsignedInteger) {
+        const std::uint64_t a = left.unsigned_integer;
+        const std::uint64_t b = right.unsigned_integer;
+
+        switch (op) {
+            case lexer::TokenType::EqualEqual: result = a == b; computed = true; break;
+            case lexer::TokenType::BangEqual: result = a != b; computed = true; break;
+            case lexer::TokenType::Less: result = a < b; computed = true; break;
+            case lexer::TokenType::LessEqual: result = a <= b; computed = true; break;
+            case lexer::TokenType::Greater: result = a > b; computed = true; break;
+            case lexer::TokenType::GreaterEqual: result = a >= b; computed = true; break;
+            default: break;
+        }
+    } else if (types::is_float(operand_kind) &&
+               left.kind == ast::LiteralValue::Kind::Float &&
+               right.kind == ast::LiteralValue::Kind::Float) {
+        const double a = left.floating;
+        const double b = right.floating;
+
+        switch (op) {
+            case lexer::TokenType::EqualEqual: result = a == b; computed = true; break;
+            case lexer::TokenType::BangEqual: result = a != b; computed = true; break;
+            case lexer::TokenType::Less: result = a < b; computed = true; break;
+            case lexer::TokenType::LessEqual: result = a <= b; computed = true; break;
+            case lexer::TokenType::Greater: result = a > b; computed = true; break;
+            case lexer::TokenType::GreaterEqual: result = a >= b; computed = true; break;
+            default: break;
+        }
+    } else if (equality && operand_kind == TypeKind::Bool &&
+               left.kind == ast::LiteralValue::Kind::Bool &&
+               right.kind == ast::LiteralValue::Kind::Bool) {
+        result = op == lexer::TokenType::EqualEqual
+                     ? left.boolean == right.boolean
+                     : left.boolean != right.boolean;
+        computed = true;
+    } else if (equality && operand_kind == TypeKind::Str &&
+               left.kind == ast::LiteralValue::Kind::String &&
+               right.kind == ast::LiteralValue::Kind::String) {
+        result = op == lexer::TokenType::EqualEqual
+                     ? left.string == right.string
+                     : left.string != right.string;
+        computed = true;
+    }
+
+    if (computed) {
+        expression.constant = ast::LiteralValue{};
+        expression.constant.kind = ast::LiteralValue::Kind::Bool;
+        expression.constant.boolean = result;
+    }
+}
+
+void SemanticAnalyzer::fold_logical(
+    ast::Expr& expression,
+    lexer::TokenType op,
+    const ast::LiteralValue& left,
+    const ast::LiteralValue& right
+) {
+    if (left.kind != ast::LiteralValue::Kind::Bool ||
+        right.kind != ast::LiteralValue::Kind::Bool) {
+        return;
+    }
+
+    expression.constant = ast::LiteralValue{};
+    expression.constant.kind = ast::LiteralValue::Kind::Bool;
+
+    if (op == lexer::TokenType::AndAnd) {
+        expression.constant.boolean = left.boolean && right.boolean;
+    } else {
+        expression.constant.boolean = left.boolean || right.boolean;
+    }
+}
+
+void SemanticAnalyzer::set_integer_constant(
+    ast::Expr& expression,
+    TypeKind kind,
+    types::IntegerValue value
+) {
+    expression.constant = ast::LiteralValue{};
+
+    if (types::is_unsigned_integer(kind)) {
+        expression.constant.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        expression.constant.unsigned_integer =
+            value.is_unsigned
+                ? value.unsigned_value
+                : static_cast<std::uint64_t>(value.signed_value);
+        return;
+    }
+
+    expression.constant.kind = ast::LiteralValue::Kind::SignedInteger;
+    expression.constant.signed_integer = value.signed_value;
+}
+
+void SemanticAnalyzer::report_numeric_error(
+    ast::Expr& expression,
+    types::ArithmeticError arithmetic_error
+) {
+    const std::string type_text =
+        std::string(types::type_name(expression.type.kind));
+
+    switch (arithmetic_error) {
+        case types::ArithmeticError::Overflow:
+            error(
+                diagnostics::numeric_codes::overflow,
+                diagnostics::Phase::Numeric,
+                "integer overflow in '" + type_text + "' expression",
+                expression.span,
+                "SAOFARA 0.1.0 uses checked integer arithmetic; the result "
+                "does not fit in the declared type and must not wrap around."
+            );
+            break;
+        case types::ArithmeticError::Underflow:
+            error(
+                diagnostics::numeric_codes::underflow,
+                diagnostics::Phase::Numeric,
+                "integer underflow in '" + type_text + "' expression",
+                expression.span,
+                "The result is below the minimum value of the declared "
+                "integer type."
+            );
+            break;
+        case types::ArithmeticError::DivisionByZero:
+            error(
+                diagnostics::numeric_codes::division_by_zero,
+                diagnostics::Phase::Numeric,
+                "division by zero",
+                expression.span,
+                "Integer division by zero is invalid and must not produce a "
+                "wrapped or undefined result."
+            );
+            break;
+        case types::ArithmeticError::RemainderByZero:
+            error(
+                diagnostics::numeric_codes::remainder_by_zero,
+                diagnostics::Phase::Numeric,
+                "remainder by zero",
+                expression.span,
+                "Integer remainder by zero is invalid."
+            );
+            break;
+        case types::ArithmeticError::None:
+            break;
+    }
+}
+
+void SemanticAnalyzer::error(
+    std::string_view code,
+    diagnostics::Phase phase,
+    std::string_view message,
+    support::SourceSpan span,
+    std::string_view explanation
+) {
+    diagnostics_.push_back(diagnostics::make_diagnostic(
+        code,
+        diagnostics::Severity::Error,
+        phase,
+        message,
+        source_name_,
+        span,
+        explanation
+    ));
+}
+
+} // namespace saofara::sema
