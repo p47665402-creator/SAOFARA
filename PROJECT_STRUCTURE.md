@@ -4,7 +4,7 @@ Document: Project Structure
 Version: 0.1.0
 Status: Initial Design
 Project: SAOFARA Programming Language
-Implementation Status: Not Implemented
+Implementation Status: Partially Implemented (lexer)
 Target Language: C++20
 Planned Build System: CMake
 Planned Compiler Backend: LLVM
@@ -17,7 +17,7 @@ This document defines the proposed directory structure and organization of the S
 
 It establishes a maintainable foundation for implementing the SAOFARA compiler and its supporting tools.
 
-This document describes the intended project organization only. It does not claim that the compiler or its components have already been implemented.
+This document describes the intended project organization. The lexer, its lexical diagnostics and the token dump command are implemented; the remaining compiler components are not.
 
 2. Design Principles
 
@@ -622,21 +622,27 @@ The initial project structure will be considered established when:
 
 40. Implementation Status
 
-Current status: Initial Design.
+Current status: Partial implementation.
 
-The following elements are not yet implemented by this document:
+Implemented elements:
 
-- Complete C++20 project structure.
-- CMake build configuration.
-- Compiler source files.
-- Compiler subsystem implementations.
-- Runtime implementation.
-- Standard library implementation.
-- LLVM integration.
-- Automated build workflows.
-- Automated test infrastructure.
+- CMake build configuration for the compiler and tests.
+- Lexer headers and implementation.
+- Lexical diagnostics with stable SAO-LEX identifiers.
+- Token dump CLI command.
+- Automated build and test workflow.
+- Lexer unit tests and CLI integration tests.
 
-This specification defines the proposed repository organization only.
+Planned elements:
+
+- Parser and abstract syntax tree.
+- Semantic analysis and type checking.
+- Verification engine.
+- SAO-IR, optimizer and LLVM backend.
+- Runtime, standard library and package manager.
+- Remaining project directories and tools.
+
+This specification defines the proposed repository organization. Only the elements listed as implemented are present.
 
 41. Conclusion
 

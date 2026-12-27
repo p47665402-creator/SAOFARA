@@ -52,6 +52,16 @@ void test_empty_source() {
     require(tokens.size() == 1, "Empty source must produce EOF.");
 
     expect_token(tokens, 0, TokenType::EndOfFile, "");
+
+    require(
+        tokens[0].span.start.offset == 0 &&
+            tokens[0].span.start.line == 1 &&
+            tokens[0].span.start.column == 1 &&
+            tokens[0].span.end.offset == 0 &&
+            tokens[0].span.end.line == 1 &&
+            tokens[0].span.end.column == 1,
+        "Empty source must produce an EOF token at the origin."
+    );
 }
 
 void test_keywords() {
@@ -246,6 +256,145 @@ void test_unterminated_string() {
     expect_token(tokens, 1, TokenType::EndOfFile, "");
 }
 
+void test_token_spans_end_exclusive() {
+    Lexer lexer("let x");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 3, "Unexpected span test token count.");
+
+    require(
+        tokens[0].span.start.offset == 0 &&
+            tokens[0].span.end.offset == 3 &&
+            tokens[0].span.end.column == 4,
+        "Token end must be exclusive."
+    );
+
+    require(
+        tokens[1].span.start.offset == 4 &&
+            tokens[1].span.start.column == 5 &&
+            tokens[1].span.end.offset == 5,
+        "Second token must start after the separating space."
+    );
+
+    require(
+        tokens[2].span.start.offset == 5 &&
+            tokens[2].span.end.offset == 5,
+        "EOF must be an empty span at the end of the source."
+    );
+}
+
+void test_crlf_positions() {
+    Lexer lexer("let\r\nvalue");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 3, "Unexpected CRLF token count.");
+
+    require(
+        tokens[1].span.start.line == 2 &&
+            tokens[1].span.start.column == 1,
+        "CRLF must advance to the next line."
+    );
+
+    require(
+        lexer.diagnostics().empty(),
+        "CRLF must not produce diagnostics."
+    );
+}
+
+void test_tab_position() {
+    Lexer lexer("\tvalue");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 2, "Unexpected tab token count.");
+
+    require(
+        tokens[0].span.start.column == 2,
+        "A tab must advance the column by one."
+    );
+}
+
+void test_trailing_dot_is_separate_token() {
+    Lexer lexer("5. 1.2.3");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 6, "Unexpected dotted literal token count.");
+
+    expect_token(tokens, 0, TokenType::IntegerLiteral, "5");
+    expect_token(tokens, 1, TokenType::Dot, ".");
+    expect_token(tokens, 2, TokenType::FloatLiteral, "1.2");
+    expect_token(tokens, 3, TokenType::Dot, ".");
+    expect_token(tokens, 4, TokenType::IntegerLiteral, "3");
+    expect_token(tokens, 5, TokenType::EndOfFile, "");
+}
+
+void test_comment_at_end_of_file() {
+    Lexer lexer("let // trailing");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 2, "Comment at EOF must be ignored.");
+
+    expect_token(tokens, 0, TokenType::Let, "let");
+    expect_token(tokens, 1, TokenType::EndOfFile, "");
+
+    require(
+        tokens[1].span.start.offset == 15 &&
+            tokens[1].span.start.column == 16,
+        "EOF must follow the skipped comment."
+    );
+
+    require(
+        lexer.diagnostics().empty(),
+        "A comment at EOF must not produce diagnostics."
+    );
+}
+
+void test_non_ascii_bytes_diagnostics() {
+    Lexer lexer("\xC3\xA9", "utf8.sao");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 3, "Each non-ASCII byte must be an invalid token.");
+
+    require(
+        tokens[0].type == TokenType::Invalid &&
+            tokens[1].type == TokenType::Invalid,
+        "Non-ASCII bytes must produce invalid tokens."
+    );
+
+    const auto& diagnostics = lexer.diagnostics();
+
+    require(
+        diagnostics.size() == 2,
+        "Each non-ASCII byte must produce a diagnostic."
+    );
+
+    require(
+        diagnostics[0].message == "Unexpected byte 0xC3" &&
+            diagnostics[1].message == "Unexpected byte 0xA9",
+        "Non-ASCII diagnostics must identify the offending byte."
+    );
+
+    require(
+        diagnostics[0].range.start.column == 1 &&
+            diagnostics[0].range.end.column == 2 &&
+            diagnostics[1].range.start.column == 2 &&
+            diagnostics[1].range.end.column == 3,
+        "Non-ASCII diagnostics must carry byte-accurate locations."
+    );
+}
+
+void test_unterminated_escape_diagnostic() {
+    Lexer lexer("\"abc\\", "escape.sao");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 2, "Unterminated escape must produce an invalid token and EOF.");
+
+    require(
+        std::string_view(lexer.diagnostics().front().code) ==
+            saofara::diagnostics::lex_codes::unterminated_string,
+        "Unterminated escape must use SAO-LEX-002."
+    );
+}
+
 void test_source_positions() {
     Lexer lexer("let\nvalue");
     const auto tokens = lexer.tokenize();
@@ -405,6 +554,13 @@ int main() {
     test_comments_and_whitespace();
     test_invalid_characters();
     test_unterminated_string();
+    test_token_spans_end_exclusive();
+    test_crlf_positions();
+    test_tab_position();
+    test_trailing_dot_is_separate_token();
+    test_comment_at_end_of_file();
+    test_non_ascii_bytes_diagnostics();
+    test_unterminated_escape_diagnostic();
     test_source_positions();
     test_no_diagnostics_for_valid_source();
     test_invalid_character_diagnostic();

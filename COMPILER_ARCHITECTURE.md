@@ -388,9 +388,9 @@ C++20 is an implementation choice and does not define SAOFARA language semantics
 
 This document defines the initial compiler architecture.
 
-It does not claim that any compiler stage, SAO-IR, optimizer or LLVM backend has been implemented.
+The lexer is implemented in C++20 with lexical diagnostics, unit tests and a token dump command. The parser, semantic analysis, type checking, verification engine, SAO-IR, optimizer and LLVM backend are not implemented.
 
-All components require independent technical specifications, implementation and validation.
+All remaining components require independent technical specifications, implementation and validation.
 
 ---
 
