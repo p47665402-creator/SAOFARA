@@ -12,6 +12,7 @@
 #include "saofara/parser/parser.hpp"
 #include "saofara/runtime/interpreter.hpp"
 #include "saofara/sema/semantic_analyzer.hpp"
+#include "saofara/verify/verifier.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -63,6 +64,7 @@ void print_usage(std::ostream& output) {
         << "Usage:\n"
         << "  saofara                            Show compiler information.\n"
         << "  saofara check FILE                 Lex, parse and type-check FILE.\n"
+        << "  saofara verify FILE                Verify contracts and report proofs.\n"
         << "  saofara run FILE                   Compile and execute FILE.\n"
         << "  saofara --dump-tokens FILE         Print the token stream.\n"
         << "  saofara --dump-ast FILE            Print the syntax tree.\n"
@@ -238,6 +240,42 @@ int check_file(const std::string& path) {
     print_diagnostics(compilation);
 
     return compilation.has_errors() ? 1 : 0;
+}
+
+int verify_file(const std::string& path) {
+    std::string source;
+
+    if (!read_file(path, source)) {
+        std::cerr << "error: cannot read '" << path << "'\n";
+        return 2;
+    }
+
+    Compilation compilation = compile_source(std::move(source), path);
+    print_diagnostics(compilation);
+
+    if (compilation.has_errors() || !compilation.program) {
+        return 1;
+    }
+
+    const saofara::verify::VerificationResult result =
+        saofara::verify::verify_program(*compilation.program);
+
+    for (const auto& diagnostic : result.diagnostics) {
+        print_diagnostic(diagnostic);
+    }
+
+    for (const auto& contract : result.contracts) {
+        std::cout
+            << contract.function_name << ' '
+            << (contract.kind == saofara::ast::ContractKind::Requires
+                    ? "requires"
+                    : "ensures")
+            << ": "
+            << saofara::verify::contract_status_name(contract.status)
+            << " (line " << contract.span.start.line << ")\n";
+    }
+
+    return result.ok ? 0 : 1;
 }
 
 int dump_ast(const std::string& path) {
@@ -538,6 +576,16 @@ int main(int argc, char* argv[]) {
         }
 
         return check_file(arguments[1]);
+    }
+
+    if (command == "verify" || command == "--verify") {
+        if (arguments.size() != 2) {
+            std::cerr << "error: verify requires exactly one file\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return verify_file(arguments[1]);
     }
 
     if (command == "run" || command == "--run") {

@@ -85,6 +85,15 @@ target_link_libraries(saofara_ast_printer
     PUBLIC saofara_sema
 )
 
+# Contract verification library
+add_library(saofara_verify STATIC
+    src/verify/verifier.cpp
+)
+
+target_link_libraries(saofara_verify
+    PUBLIC saofara_sema
+)
+
 # SAO-IR library
 add_library(saofara_ir STATIC
     src/ir/lowerer.cpp
@@ -104,7 +113,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     )
 
     target_link_libraries(saofara
-        PRIVATE saofara_runtime saofara_ast_printer saofara_ir
+        PRIVATE saofara_runtime saofara_ast_printer saofara_ir saofara_verify
     )
 else()
     message(STATUS
@@ -226,6 +235,20 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_ir_tests
     )
 
+    # Verification tests
+    add_executable(saofara_verify_tests
+        tests/verify/verifier_tests.cpp
+    )
+
+    target_link_libraries(saofara_verify_tests
+        PRIVATE saofara_runtime saofara_verify
+    )
+
+    add_test(
+        NAME saofara_verify_tests
+        COMMAND saofara_verify_tests
+    )
+
     # Native backend tests
     if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)
         add_executable(saofara_backend_tests
@@ -317,6 +340,26 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
                 -DPATTERN=module saofara-ir
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ir_opt.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_verify
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/contracts.sao
+                -DEXPECTED=0
+                -DPATTERN=always ensures: proved
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/verify_output.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_verify_violated
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/contracts_violated.sao
+                -DEXPECTED=1
+                -DPATTERN=violated
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/verify_output.cmake
         )
 
         if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)

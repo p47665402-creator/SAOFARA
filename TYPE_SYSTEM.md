@@ -339,6 +339,10 @@ A static type checker implementing the 0.1.0 primitive types, explicit
 annotations, operator rules, function signatures, literal ranges, conditions
 and return checking is implemented in `include/saofara/sema` and `src/sema`.
 
+Function contracts are type-checked: each `requires` and `ensures` condition
+must have type `bool`, must be a pure expression and cannot call functions. In
+an `ensures` clause, `result` has the function return type.
+
 The JSON type-information interface and the advanced extensions listed in
 section 17 are not implemented. All rules continue to be validated through
 compiler tests and regression tests.

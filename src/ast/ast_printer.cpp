@@ -72,11 +72,25 @@ private:
 
         line(header);
 
-        if (function.body) {
-            ++indent_;
-            print_block(*function.body);
-            --indent_;
+        ++indent_;
+
+        for (const auto& contract : function.contracts) {
+            line(std::string(contract.kind == ContractKind::Requires
+                    ? "requires"
+                    : "ensures"));
+
+            if (contract.condition) {
+                ++indent_;
+                print_expression(*contract.condition);
+                --indent_;
+            }
         }
+
+        if (function.body) {
+            print_block(*function.body);
+        }
+
+        --indent_;
     }
 
     void print_block(const Block& block) {

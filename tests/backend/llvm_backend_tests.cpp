@@ -453,6 +453,45 @@ fn main() -> i32 {
 )", 0, "native f32 NaN");
 }
 
+void test_native_contracts() {
+    require_native_exit(R"(
+fn checked(x: i32) -> i32
+    requires x > 0;
+    ensures result == x;
+{
+    return x;
+}
+
+fn main() -> i32 {
+    return checked(9) - 9;
+}
+)", 0, "native satisfied contracts");
+
+    require_native_exit(R"(
+fn checked(x: i32) -> i32
+    requires x > 0;
+{
+    return x;
+}
+
+fn main() -> i32 {
+    return checked(0);
+}
+)", 1, "native precondition trap");
+
+    require_native_exit(R"(
+fn broken(x: i32) -> i32
+    ensures result == x;
+{
+    return x + 1;
+}
+
+fn main() -> i32 {
+    return broken(3);
+}
+)", 1, "native postcondition trap");
+}
+
 void test_native_object_output() {
     const std::filesystem::path output =
         std::filesystem::temp_directory_path() / "saofara-backend-test.o";
@@ -498,6 +537,7 @@ int main() {
     test_native_global_string();
     test_native_f32();
     test_native_f32_nan();
+    test_native_contracts();
     test_native_object_output();
 
     std::cout << "[PASS] LLVM backend tests\n";

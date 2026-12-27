@@ -53,6 +53,12 @@ while
 return
 true
 false
+requires
+ensures
+
+`result` is a contextual name, not a reserved keyword. It is bound by the
+semantic analyzer inside a postcondition and may be used as an ordinary
+identifier elsewhere.
 
 2.4 Primitive Types
 
@@ -179,7 +185,9 @@ declaration    = function_decl
 
 function_decl  = "fn", identifier, "(",
                  [ parameters ], ")",
-                 [ "->", type ], block ;
+                 [ "->", type ], { contract_clause }, block ;
+
+contract_clause = ("requires" | "ensures"), expression, ";" ;
 
 parameters     = parameter, { ",", parameter } ;
 

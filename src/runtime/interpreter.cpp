@@ -619,12 +619,81 @@ Value Interpreter::call_function(
         scopes_.back()[function.parameters[index].name] = arguments[index];
     }
 
+    for (const auto& contract : function.contracts) {
+        if (contract.kind != ast::ContractKind::Requires ||
+            !contract.condition) {
+            continue;
+        }
+
+        const Value condition = eval(*contract.condition);
+
+        if (condition.kind != Value::Kind::Bool) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "non-boolean precondition reached the interpreter",
+                contract.condition->span,
+                "This is an internal compiler error."
+            );
+        }
+
+        if (!condition.boolean) {
+            fail(
+                diagnostics::runtime_codes::contract_violation,
+                "precondition failed in function '" + function.name + "'",
+                contract.span,
+                "The caller must satisfy every 'requires' clause before the "
+                "function body executes."
+            );
+        }
+    }
+
     Value result = Value::unit();
 
     try {
         execute_block(*function.body, false);
     } catch (const ReturnSignal& signal) {
         result = signal.value;
+    }
+
+    bool has_ensures = false;
+
+    for (const auto& contract : function.contracts) {
+        if (contract.kind == ast::ContractKind::Ensures) {
+            has_ensures = true;
+            break;
+        }
+    }
+
+    if (has_ensures) {
+        scopes_.back()["result"] = result;
+
+        for (const auto& contract : function.contracts) {
+            if (contract.kind != ast::ContractKind::Ensures ||
+                !contract.condition) {
+                continue;
+            }
+
+            const Value condition = eval(*contract.condition);
+
+            if (condition.kind != Value::Kind::Bool) {
+                fail(
+                    diagnostics::runtime_codes::internal_error,
+                    "non-boolean postcondition reached the interpreter",
+                    contract.condition->span,
+                    "This is an internal compiler error."
+                );
+            }
+
+            if (!condition.boolean) {
+                fail(
+                    diagnostics::runtime_codes::contract_violation,
+                    "postcondition failed in function '" + function.name + "'",
+                    contract.span,
+                    "Every 'ensures' clause must hold for the value returned "
+                    "by the function."
+                );
+            }
+        }
     }
 
     scopes_.resize(base_scope);

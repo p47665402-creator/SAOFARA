@@ -85,14 +85,15 @@ A failed mandatory stage must prevent invalid output from being generated.
 Version 0.1.0 currently implements this subset:
 
 SAOFARA SOURCE -> LEXER -> TOKENS -> PARSER -> AST
--> SEMANTIC ANALYZER -> TYPE CHECKER
+-> SEMANTIC ANALYZER -> TYPE CHECKER -> CONTRACT VERIFIER
 -> SAO-IR LOWERING -> SAO-IR VALIDATOR -> SAO-IR OPTIMIZER -> VALIDATOR
 -> TEXTUAL IR / LLVM IR / NATIVE OBJECT OR EXECUTABLE
 
 The reference interpreter remains the executable specification used to
 validate the front end and the numeric, scope and control-flow rules. The
 textual LLVM backend and its native differential tests are implemented. The
-verification engine is not implemented.
+contract verifier classifies each `requires`/`ensures` clause as proved,
+runtime-checked or violated; ownership and borrow analysis are not implemented.
 
 ---
 
@@ -212,6 +213,13 @@ Numeric operations must follow "NUMERIC_SEMANTICS.md".
 
 The verification engine evaluates additional correctness and safety properties.
 
+Its implemented responsibilities include:
+
+- Type-checking of `requires` and `ensures` clauses.
+- Rejection of calls and non-boolean expressions in contracts.
+- Classification of each clause as proved, runtime-checked or violated.
+- Reporting proof status through `saofara verify FILE`.
+
 Its planned responsibilities include:
 
 - Memory safety checks.
@@ -221,7 +229,8 @@ Its planned responsibilities include:
 - Control-flow verification.
 - Detection of invalid operations.
 
-It must follow the applicable rules in "MEMORY_MODEL.md".
+It must follow the applicable rules in "MEMORY_MODEL.md" and
+"VERIFICATION_SPECIFICATION.md".
 
 The verification engine must distinguish between properties that are fully verified and properties that remain unsupported.
 
@@ -257,7 +266,8 @@ The repository now implements a typed SAO-IR core:
 - typed constants, unary and binary operations, comparisons and logical
   operations;
 - direct calls, global loads and global stores;
-- branch, conditional branch, return and unreachable terminators;
+- branch, conditional branch, contract trap, return and unreachable
+  terminators;
 - SSA values for locals and parameters, with phi nodes for `if` and `while`
   merges;
 - source-order global initialization in a synthetic initialization function;

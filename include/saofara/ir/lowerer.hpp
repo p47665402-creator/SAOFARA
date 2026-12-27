@@ -36,6 +36,7 @@ private:
 
     FunctionId current_function_ = 0;
     BlockId current_block_ = invalid_block;
+    const ast::FunctionDecl* current_declaration_ = nullptr;
     std::string global_initializer_name_;
 
     [[nodiscard]] Function& function();
@@ -49,6 +50,10 @@ private:
     [[nodiscard]] BlockId start_block(std::string name);
 
     void lower_function(const ast::FunctionDecl& declaration);
+    void lower_contract_checks(
+        const ast::FunctionDecl& declaration,
+        Env& env
+    );
     void lower_global_initializer();
     void lower_block(const ast::Block& block, Env& env, bool create_scope);
     void lower_statement(const ast::Stmt& statement, Env& env);
@@ -89,6 +94,16 @@ private:
         support::SourceSpan span
     );
     void emit_return(ValueId value, support::SourceSpan span);
+    void emit_contract_check(
+        ValueId condition,
+        std::string message,
+        support::SourceSpan span
+    );
+    void lower_checked_return(
+        ValueId value,
+        Env& env,
+        support::SourceSpan span
+    );
 
     [[nodiscard]] std::string next_block_name(std::string_view prefix);
     [[nodiscard]] std::string unique_global_initializer_name() const;

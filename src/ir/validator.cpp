@@ -162,7 +162,8 @@ private:
             const Terminator& terminator = block.terminator;
 
             if (terminator.kind == TerminatorKind::Branch ||
-                terminator.kind == TerminatorKind::ConditionalBranch) {
+                terminator.kind == TerminatorKind::ConditionalBranch ||
+                terminator.kind == TerminatorKind::ConditionalTrap) {
                 if (terminator.target >= function.blocks.size()) {
                     error(
                         "block '" + block.name + "' branches to an invalid target",
@@ -199,7 +200,8 @@ private:
             pending.pop_back();
             const Terminator& terminator = function.blocks[current].terminator;
 
-            if (terminator.kind == TerminatorKind::Branch &&
+            if ((terminator.kind == TerminatorKind::Branch ||
+                 terminator.kind == TerminatorKind::ConditionalTrap) &&
                 terminator.target < function.blocks.size() &&
                 !reachable[terminator.target]) {
                 reachable[terminator.target] = true;
@@ -974,7 +976,8 @@ private:
 
             const Terminator& terminator = block.terminator;
 
-            if (terminator.kind == TerminatorKind::ConditionalBranch) {
+            if (terminator.kind == TerminatorKind::ConditionalBranch ||
+                terminator.kind == TerminatorKind::ConditionalTrap) {
                 check_use(
                     terminator.condition,
                     block.id,
@@ -990,6 +993,15 @@ private:
                         "conditional branch condition is not bool",
                         terminator.span,
                         "Conditional branches consume a boolean value."
+                    );
+                }
+
+                if (terminator.kind == TerminatorKind::ConditionalTrap &&
+                    terminator.symbol.empty()) {
+                    error(
+                        "contract check has no diagnostic message",
+                        terminator.span,
+                        "Conditional trap terminators must carry a message."
                     );
                 }
             }

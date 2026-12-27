@@ -171,6 +171,8 @@ TokenType Lexer::identifier_type(
     if (identifier == "while") return TokenType::While;
     if (identifier == "true") return TokenType::True;
     if (identifier == "false") return TokenType::False;
+    if (identifier == "requires") return TokenType::Requires;
+    if (identifier == "ensures") return TokenType::Ensures;
 
     return TokenType::Identifier;
 }

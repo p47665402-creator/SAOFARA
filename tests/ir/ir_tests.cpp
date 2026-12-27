@@ -829,6 +829,43 @@ fn main() -> i32 {
 )", "float preservation");
 
     require_optimizer_preserves(R"(
+fn checked(value: i32) -> i32
+    requires value > 0;
+    ensures result == value;
+{
+    return value;
+}
+
+fn main() -> i32 {
+    return checked(3) - 3;
+}
+)", "contract success preservation");
+
+    require_optimizer_preserves(R"(
+fn checked(value: i32) -> i32
+    requires value > 0;
+{
+    return value;
+}
+
+fn main() -> i32 {
+    return checked(0);
+}
+)", "precondition failure preservation");
+
+    require_optimizer_preserves(R"(
+fn broken(value: i32) -> i32
+    ensures result == value;
+{
+    return value + 1;
+}
+
+fn main() -> i32 {
+    return broken(3);
+}
+)", "postcondition failure preservation");
+
+    require_optimizer_preserves(R"(
 fn add(x: i32, y: i32) -> i32 {
     let first: i32 = x + y;
     let second: i32 = x + y;
@@ -880,6 +917,53 @@ fn main() -> i32 {
 )", "division-by-zero preservation");
 }
 
+void test_contract_lowering() {
+    const LoweredProgram lowered = lower_valid(R"(
+fn checked(value: i32) -> i32
+    requires value > 0;
+    ensures result == value;
+{
+    return value;
+}
+
+fn main() -> i32 {
+    return checked(1) - 1;
+}
+)", "contract lowering");
+
+    require(lowered.text.find("contracttrap") != std::string::npos,
+            "contracts must lower to contract traps");
+    require(lowered.text.find("precondition") != std::string::npos,
+            "precondition trap label must be present");
+    require(lowered.text.find("postcondition") != std::string::npos,
+            "postcondition trap label must be present");
+
+    const OptimizedProgram optimized =
+        optimize_valid(lowered, "contract lowering");
+
+    require(optimized.text.find("contracttrap") != std::string::npos,
+            "dynamic contract traps must survive optimization");
+
+    const OptimizedProgram proved = optimize_valid(
+        lower_valid(R"(
+fn checked() -> i32
+    requires true;
+    ensures true;
+{
+    return 0;
+}
+
+fn main() -> i32 {
+    return checked();
+}
+)", "constant contract lowering"),
+        "constant contract lowering"
+    );
+
+    require(proved.text.find("contracttrap") == std::string::npos,
+            "constant-true contract traps must simplify away");
+}
+
 void test_optimizer_float_folding() {
     const OptimizedProgram program = optimize_valid(lower_valid(R"(
 fn consume(value: f64) -> i32 {
@@ -919,6 +1003,7 @@ int main() {
     test_cse_eliminates_duplicate_arithmetic();
     test_constant_cfg_and_dead_blocks();
     test_optimizer_semantic_preservation();
+    test_contract_lowering();
     test_optimizer_float_folding();
 
     std::cout << "[PASS] SAO-IR tests\n";

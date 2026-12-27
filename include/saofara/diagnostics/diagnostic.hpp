@@ -129,6 +129,7 @@ inline constexpr std::string_view invalid_condition = "SAO-TYPE-007";
 inline constexpr std::string_view invalid_operands = "SAO-TYPE-008";
 inline constexpr std::string_view invalid_call = "SAO-TYPE-009";
 inline constexpr std::string_view missing_return = "SAO-TYPE-010";
+inline constexpr std::string_view invalid_contract = "SAO-TYPE-011";
 
 } // namespace type_codes
 
@@ -150,8 +151,16 @@ inline constexpr std::string_view stack_exhaustion = "SAO-RUN-001";
 inline constexpr std::string_view execution_limit = "SAO-RUN-002";
 inline constexpr std::string_view missing_entry_point = "SAO-RUN-003";
 inline constexpr std::string_view internal_error = "SAO-RUN-004";
+inline constexpr std::string_view contract_violation = "SAO-RUN-005";
 
 } // namespace runtime_codes
+
+namespace verification_codes {
+
+inline constexpr std::string_view contract_violation = "SAO-VER-001";
+inline constexpr std::string_view contract_runtime_checked = "SAO-VER-002";
+
+} // namespace verification_codes
 
 namespace ir_codes {
 

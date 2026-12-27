@@ -278,6 +278,26 @@ private:
                         : terminator.false_target;
                     break;
                 }
+                case saofara::ir::TerminatorKind::ConditionalTrap: {
+                    const auto condition = values.find(terminator.condition);
+
+                    if (condition == values.end() ||
+                        condition->second.kind != Value::Kind::Bool) {
+                        fail("contract trap requires a boolean");
+                        return std::nullopt;
+                    }
+
+                    if (!condition->second.boolean) {
+                        fail(
+                            "contract violation: " + terminator.symbol
+                        );
+                        return std::nullopt;
+                    }
+
+                    previous = current;
+                    current = terminator.target;
+                    break;
+                }
                 case saofara::ir::TerminatorKind::Return:
                     if (terminator.value == saofara::ir::invalid_value) {
                         return Value::make_unit();

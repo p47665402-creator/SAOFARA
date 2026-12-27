@@ -20,13 +20,17 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
   dead-instruction elimination;
 - textual LLVM backend with checked integer helpers, runtime traps, global
   initialization, string constants and native object/executable emission;
-- CLI commands for checking, running, token dumping, AST dumping, IR dumping,
-  optimized IR dumping and native compilation.
+- function contracts with `requires` and `ensures`, static constant proofs,
+  runtime enforcement and proof-status reporting;
+- CLI commands for checking, verifying, running, token dumping, AST dumping,
+  IR dumping, optimized IR dumping and native compilation.
 
-Not implemented yet: verification engine, modules, standard library, package
-manager and the JSON diagnostic protocol. See [`ROADMAP.md`](ROADMAP.md) for the
-milestone plan and [`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md)
-for the backend contract.
+Not implemented yet: ownership and borrow checking, modules, standard library,
+package manager and the JSON diagnostic protocol. See [`ROADMAP.md`](ROADMAP.md) for the
+milestone plan, [`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md)
+for the backend contract and
+[`VERIFICATION_SPECIFICATION.md`](VERIFICATION_SPECIFICATION.md) for contracts
+and proof-status reporting.
 
 ## Build and test
 
@@ -51,6 +55,7 @@ ctest --test-dir build-llvm --output-on-failure
 
 ```sh
 build/saofara check program.sao
+build/saofara verify program.sao
 build/saofara run program.sao
 build/saofara --dump-tokens program.sao
 build/saofara --dump-ast program.sao
@@ -69,9 +74,12 @@ build-llvm/saofara --run-native program.sao
 ```
 
 `check` lexes, parses and type-checks a file without requiring a `main`
-function. `run` compiles and executes the program with the reference
-interpreter; the `i32` returned by `main` becomes the process exit status.
-`--run-native` performs the same execution through the LLVM backend.
+function. `verify` additionally analyzes every function contract and reports
+whether it is `proved`, `runtime-checked` or `violated`. `run` compiles and
+executes the program with the reference interpreter; the `i32` returned by
+`main` becomes the process exit status. `--run-native` performs the same
+execution through the LLVM backend. Contracts are enforced by both execution
+paths.
 
 ## Language core (0.1.0)
 
@@ -106,6 +114,8 @@ Implemented rules:
   `u64`, `f32`, `f64`, `str`.
 - Functions with typed parameters, optional `-> type`, recursion and forward
   calls.
+- Function contracts with `requires` and `ensures`; `result` names the
+  returned value inside postconditions.
 - Top-level global variables, nested blocks and lexical shadowing.
 - `if`/`else`, `while`, `return`, expression statements, assignment statements
   and block statements.
@@ -133,9 +143,10 @@ phase and an explanation. The implemented registries are:
 - `SAO-LEX-001..003`: lexical errors;
 - `SAO-PARSE-001..005`: syntax errors;
 - `SAO-SEM-001..003`: declarations, scopes and entry point;
-- `SAO-TYPE-001..010`: type checking and return checking;
+- `SAO-TYPE-001..011`: type checking, return checking and contract validity;
 - `SAO-NUM-001..007`: numeric validation;
-- `SAO-RUN-001..004`: runtime failures;
+- `SAO-RUN-001..005`: runtime failures, including contract violations;
+- `SAO-VER-001..002`: contract verification status and violations;
 - `SAO-IR-001..003`: IR lowering and validation failures.
 
 ## Repository layout
@@ -148,6 +159,7 @@ include/saofara/types       primitive types and checked arithmetic
 include/saofara/sema        scopes, declarations and type checking
 include/saofara/runtime     values and reference interpreter
 include/saofara/ir          typed SAO-IR, lowering, validator and printer
+include/saofara/verify      contract verification engine
 include/saofara/backend     textual LLVM backend interface
 include/saofara/diagnostics diagnostic model and code registry
 src/                        implementation files
@@ -156,6 +168,7 @@ tests/parser                parser unit tests
 tests/sema                  semantic and type-checking tests
 tests/runtime               interpreter tests
 tests/ir                    SAO-IR lowering and validation tests
+tests/verify                contract verification tests
 tests/backend               native LLVM backend and differential tests
 tests/cli                   CLI integration fixtures and CMake checks
 ```
@@ -167,7 +180,8 @@ tests/cli                   CLI integration fixtures and CMake checks
    dead blocks and dead-instruction elimination implemented and checked against
    the interpreter.
 3. Textual LLVM backend behind `SAOFARA_ENABLE_LLVM`: implemented.
-4. Verification engine, memory model and contracts.
+4. Contracts and verification engine: contract slice implemented; ownership,
+   borrowing and lifetime analysis remain.
 5. Modules, standard library, package manager and AI agent protocol.
 
 The detailed milestone plan, exit criteria and non-goals are in

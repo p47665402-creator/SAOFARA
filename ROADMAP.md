@@ -120,6 +120,9 @@ Exit criteria:
 
 ### M4. Verification and memory safety
 
+Status: in progress. Function contracts, proof-status reporting and runtime
+enforcement are implemented. Ownership, borrowing and lifetime analysis remain.
+
 Goal: implement the safety properties promised by the specification.
 
 Scope:
@@ -190,11 +193,13 @@ M2 is implemented for the current 0.1.0 IR: constant folding, copy propagation,
 CSE, CFG simplification, dead blocks, dead instructions, fixed-point pass
 manager, `--dump-ir-opt` and differential interpreter checks. M3 is implemented
 through textual LLVM IR, `--emit-llvm`, `--emit-object`, `--emit-exe` and
-`--run-native`. M4, verification and memory safety, is the next milestone.
+`--run-native`. M4 is in progress: `requires`/`ensures` contracts, `verify`,
+proof-status reporting and interpreter/native runtime enforcement are
+implemented; ownership, borrowing and lifetime analysis are next.
 
 ## 5. Non-goals for the current milestone
 
-- memory ownership analysis;
+- ownership, borrowing and lifetime analysis;
 - standard library APIs;
 - module imports;
 - binary IR serialization.

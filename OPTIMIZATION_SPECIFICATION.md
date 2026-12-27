@@ -232,6 +232,11 @@ Potential transformations include:
 
 Control-flow transformations must preserve valid dominance relationships and SSA properties.
 
+Contract traps are observable checks. A `contracttrap` whose condition is
+constant true may be simplified to an unconditional branch. A `contracttrap`
+whose condition is not known must be preserved; it must never be removed as
+dead code.
+
 13. SSA-Based Optimization
 
 SAOFARA's SSA representation should support advanced optimization.

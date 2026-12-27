@@ -41,6 +41,7 @@ enum class TerminatorKind {
     None,
     Branch,
     ConditionalBranch,
+    ConditionalTrap,
     Return,
     Unreachable
 };
@@ -73,6 +74,7 @@ struct Terminator {
     BlockId false_target = invalid_block;
     ValueId value = invalid_value;
     support::SourceSpan span{};
+    std::string symbol;
 };
 
 struct BasicBlock {

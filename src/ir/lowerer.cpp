@@ -137,6 +137,7 @@ void Lowerer::lower_function(const ast::FunctionDecl& declaration) {
 
     current_function_ = static_cast<FunctionId>(module_.functions.size() - 1);
     current_block_ = invalid_block;
+    current_declaration_ = &declaration;
 
     Env env;
 
@@ -149,6 +150,7 @@ void Lowerer::lower_function(const ast::FunctionDecl& declaration) {
     }
 
     (void)start_block("entry");
+    lower_contract_checks(declaration, env);
 
     if (!declaration.body) {
         error(
@@ -164,7 +166,7 @@ void Lowerer::lower_function(const ast::FunctionDecl& declaration) {
 
     if (current_block_ != invalid_block) {
         if (declaration.return_type.kind == TypeKind::Unit) {
-            emit_return(invalid_value, declaration.span);
+            lower_checked_return(invalid_value, env, declaration.span);
         } else {
             terminate(Terminator{
                 TerminatorKind::Unreachable,
@@ -172,9 +174,28 @@ void Lowerer::lower_function(const ast::FunctionDecl& declaration) {
                 invalid_block,
                 invalid_block,
                 invalid_value,
-                declaration.span
+                declaration.span,
+                {}
             });
         }
+    }
+
+    current_declaration_ = nullptr;
+}
+
+void Lowerer::lower_contract_checks(
+    const ast::FunctionDecl& declaration,
+    Env& env
+) {
+    for (const auto& contract : declaration.contracts) {
+        if (contract.kind != ast::ContractKind::Requires ||
+            !contract.condition ||
+            current_block_ == invalid_block) {
+            continue;
+        }
+
+        const ValueId condition = lower_expression(*contract.condition, env);
+        emit_contract_check(condition, "precondition", contract.span);
     }
 }
 
@@ -337,7 +358,7 @@ void Lowerer::lower_statement(const ast::Stmt& statement, Env& env) {
             value = lower_expression(*return_statement->value, env);
         }
 
-        emit_return(value, return_statement->keyword_span);
+        lower_checked_return(value, env, return_statement->keyword_span);
         return;
     }
 
@@ -841,6 +862,62 @@ void Lowerer::emit_return(ValueId value, support::SourceSpan span) {
     terminator.value = value;
     terminator.span = span;
     terminate(std::move(terminator));
+}
+
+void Lowerer::emit_contract_check(
+    ValueId condition,
+    std::string message,
+    support::SourceSpan span
+) {
+    if (condition == invalid_value) {
+        return;
+    }
+
+    const BlockId ok_block = function().add_block(
+        next_block_name("contract.ok")
+    );
+
+    Terminator terminator;
+    terminator.kind = TerminatorKind::ConditionalTrap;
+    terminator.condition = condition;
+    terminator.target = ok_block;
+    terminator.symbol = std::move(message);
+    terminator.span = span;
+    terminate(std::move(terminator));
+    current_block_ = ok_block;
+}
+
+void Lowerer::lower_checked_return(
+    ValueId value,
+    Env& env,
+    support::SourceSpan span
+) {
+    if (current_declaration_ == nullptr) {
+        emit_return(value, span);
+        return;
+    }
+
+    Env result_env = env;
+
+    if (value != invalid_value) {
+        result_env["result"] = value;
+    }
+
+    for (const auto& contract : current_declaration_->contracts) {
+        if (contract.kind != ast::ContractKind::Ensures ||
+            !contract.condition ||
+            current_block_ == invalid_block) {
+            continue;
+        }
+
+        const ValueId condition = lower_expression(
+            *contract.condition,
+            result_env
+        );
+        emit_contract_check(condition, "postcondition", contract.span);
+    }
+
+    emit_return(value, span);
 }
 
 std::string Lowerer::next_block_name(std::string_view prefix) {

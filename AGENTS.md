@@ -18,19 +18,24 @@ with SSA locals and phi nodes, and a reference tree-walking runtime for the
 - semantic analyzer and type checker: `include/saofara/sema`, `src/sema`
 - primitive types and checked integer arithmetic: `include/saofara/types`
 - reference interpreter: `include/saofara/runtime`, `src/runtime`
-- typed SAO-IR, lowering, validator, printer and optimizer;
-- textual LLVM backend with checked integer helpers, traps and native output:
+- typed SAO-IR, lowering, validator, printer and optimizer:
   `include/saofara/ir`, `src/ir`
+- contract verification: `include/saofara/verify`, `src/verify`
+- textual LLVM backend with checked integer helpers, traps and native output:
+  `include/saofara/backend`, `src/backend`
 - AST printer: `include/saofara/ast/ast_printer.hpp`, `src/ast`
 - CLI: `src/main.cpp`
 
 The optimizer performs constant folding, copy propagation, common-subexpression
 elimination, CFG simplification, dead-block elimination and dead-instruction
 elimination. The textual LLVM backend emits checked native code through a host
-`clang` when `SAOFARA_ENABLE_LLVM=ON`. The verification engine, modules, standard
-library, package manager and JSON diagnostic protocol are not implemented. The
+`clang` when `SAOFARA_ENABLE_LLVM=ON`. Function contracts (`requires`,
+`ensures`) are parsed, type-checked, classified by the verifier and enforced by
+both execution paths. Ownership, borrowing, modules, the standard library, the
+package manager and the JSON diagnostic protocol are not implemented. The
 milestone plan is in `ROADMAP.md`; the backend contract is in
-`NATIVE_BACKEND_SPECIFICATION.md`.
+`NATIVE_BACKEND_SPECIFICATION.md` and the contract model is in
+`VERIFICATION_SPECIFICATION.md`.
 
 ## Build and test
 
@@ -46,6 +51,7 @@ The build uses `-Wall -Wextra -Wpedantic`. Keep the build warning-free.
 
 ```sh
 build/saofara check FILE
+build/saofara verify FILE
 build/saofara run FILE
 build/saofara --dump-tokens FILE
 build/saofara --dump-ast FILE
@@ -54,7 +60,8 @@ build/saofara --dump-ir-opt FILE
 ```
 
 `run` returns the `i32` value returned by `main` as the process exit status.
-`check` does not require a `main` function.
+`check` does not require a `main` function. `verify` reports each contract as
+`proved`, `runtime-checked` or `violated`.
 
 ## Language semantics implemented
 
@@ -62,6 +69,8 @@ build/saofara --dump-ir-opt FILE
 - `let` and `let mut`; parameters and globals are immutable unless declared `mut`.
 - Primitive types: `bool`, `i8`-`i64`, `u8`-`u64`, `f32`, `f64`, `str`.
 - Functions, recursion, top-level global variables, nested blocks and shadowing.
+- Function contracts: `requires` and `ensures` clauses with a contextual
+  `result` name in postconditions. Contract expressions are pure and boolean.
 - `if`/`else`, `while`, `return`, expression statements and assignment statements.
 - Integer literals default to `i32`; floating-point literals default to `f64`.
 - Checked integer arithmetic at compile time and runtime. Traps use `SAO-NUM-*`.
@@ -81,9 +90,10 @@ Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
 - `SAO-LEX-001..003`
 - `SAO-PARSE-001..005`
 - `SAO-SEM-001..003`
-- `SAO-TYPE-001..010`
+- `SAO-TYPE-001..011`
 - `SAO-NUM-001..007`
-- `SAO-RUN-001..004`
+- `SAO-RUN-001..005`
+- `SAO-VER-001..002`
 - `SAO-IR-001..003`
 
 Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
@@ -95,6 +105,7 @@ Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 - `tests/sema/sema_tests.cpp`
 - `tests/runtime/interpreter_tests.cpp`
 - `tests/ir/ir_tests.cpp`
+- `tests/verify/verifier_tests.cpp`
 - `tests/ir/ir_eval.hpp` evaluates IR for differential optimizer tests
 - `tests/backend/llvm_backend_tests.cpp` emits and runs native code
 - `tests/cli/*.sao` plus CMake driver scripts

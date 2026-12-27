@@ -151,6 +151,16 @@ void print_terminator(std::ostringstream& output, const Terminator& terminator) 
                    << block_name(terminator.target) << ", "
                    << block_name(terminator.false_target) << '\n';
             break;
+        case TerminatorKind::ConditionalTrap:
+            output << "  contracttrap " << value_name(terminator.condition)
+                   << ", " << block_name(terminator.target);
+
+            if (!terminator.symbol.empty()) {
+                output << " ; " << terminator.symbol;
+            }
+
+            output << '\n';
+            break;
         case TerminatorKind::Return:
             output << "  ret";
 

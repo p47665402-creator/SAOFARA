@@ -216,6 +216,12 @@ If a return type is omitted, the function has the unit type.
 
 Functions with a non-unit return type must return a valid value on every possible execution path.
 
+A function may declare `requires` preconditions and `ensures` postconditions.
+Contract conditions must have type `bool` and must be pure expressions. Calls
+and assignments are invalid inside contracts. In an `ensures` clause, `result`
+is bound to the returned value and shadows a parameter or local with the same
+name; `result` is an ordinary identifier elsewhere.
+
 ---
 
 13. Return Statements

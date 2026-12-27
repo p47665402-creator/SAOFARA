@@ -103,17 +103,19 @@ Trap functions write a message to standard error and call `exit(1)`:
 | `sao_trap_remainder_by_zero` | remainder by zero |
 | `sao_trap_uninitialized_global` | uninitialized global load |
 | `sao_trap_unreachable` | unreachable code executed |
+| `sao_trap_contract_violation` | contract violation |
 
 The trap exit status is `1`, which matches the reference interpreter's failure
 status.
 
 ## 7. Control flow and SSA
 
-Branches, conditional branches, returns and phi nodes map directly to LLVM
-instructions. Block identifiers become `bb<id>` labels. Phi incoming blocks use
-the same identifiers. No extra basic blocks are inserted into user functions,
-so SSA predecessor relationships remain stable.
+Branches, conditional branches, contract traps, returns and phi nodes map to
+LLVM instructions. Block identifiers become `bb<id>` labels. Phi incoming
+blocks use the same identifiers.
 
+`contracttrap` terminators emit a conditional branch to the success target and
+a `contract.fail.<block>` label that calls `sao_trap_contract_violation`.
 `unreachable` terminators call the unreachable trap instead of emitting an
 undefined native trap.
 
@@ -158,6 +160,7 @@ The native backend test suite covers:
 - floating-point arithmetic, `f32`, NaN and infinity;
 - string literals and global strings;
 - overflow, division-by-zero and remainder-by-zero traps;
+- preconditions and postconditions, including native contract traps;
 - object emission;
 - differential execution against the reference interpreter.
 

@@ -207,7 +207,20 @@ ret
 A non-unit function must return a value of its declared return type. A unit
 function must not return a value.
 
-### 7.4 `unreachable`
+### 7.4 `contracttrap`
+
+```text
+contracttrap %v0, bb1 ; precondition
+```
+
+The condition must be `bool`. When it is true, control transfers to the target
+block. When it is false, execution traps with a contract violation.
+
+Contract traps are emitted for every `requires` clause at function entry and
+for every `ensures` clause before each return. The comment after the semicolon
+is the diagnostic message (`precondition` or `postcondition`).
+
+### 7.5 `unreachable`
 
 Marks a block that must not be executed. Lowering emits it only as a defensive
 fallback when a non-unit function reaches the end of a body without a return;
@@ -268,6 +281,8 @@ A module is valid only if all of the following hold.
 - the entry block exists;
 - block identifiers match their vector positions;
 - every block has a terminator;
+- every contract trap has a boolean condition, a valid target and a non-empty
+  message;
 - every branch target exists;
 - every block is reachable from the entry block;
 - parameter values are valid and uniquely defined;
@@ -312,6 +327,7 @@ Validation diagnostics use `SAO-IR-002`.
 - identifiers become local SSA values or `load` instructions for globals;
 - unary and binary operations become instructions;
 - calls become `call` instructions;
+- `requires` and `ensures` clauses become `contracttrap` terminators;
 - `&&` and `||` become conditional control flow with a `phi` result, preserving
   short-circuit evaluation;
 - negative literal minima are emitted as a single typed constant rather than as
@@ -360,7 +376,8 @@ observable and are retained even when their results are unused.
 Copy propagation replaces a phi whose incoming values are uniform or whose block
 has a single predecessor. CSE removes a duplicate unary or binary instruction
 when an equivalent instruction already exists earlier in the same block. CFG
-simplification folds constant conditional branches, removes branches whose two
+simplification folds constant conditional branches, preserves contract traps,
+removes branches whose two
 targets are identical and bypasses empty branch blocks. Dead-block elimination
 removes blocks unreachable from the entry, remaps block identifiers and drops
 phi edges from removed predecessors.

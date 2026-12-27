@@ -196,7 +196,9 @@ The initial terminators are:
 
 - "br"
 - "condbr"
+- "contracttrap"
 - "ret"
+- "unreachable"
 
 9.1 Unconditional Branch
 
@@ -216,13 +218,30 @@ It requires:
 
 Both destinations must belong to the same function.
 
-9.3 Return
+9.3 Contract Trap
+
+"contracttrap" checks a contract condition.
+
+It requires:
+
+- One "bool" condition.
+- One success destination.
+- A non-empty diagnostic message.
+
+If the condition is true, control transfers to the success destination.
+Otherwise, execution traps with a contract violation.
+
+9.4 Return
 
 "ret" terminates the current function execution.
 
 A unit function returns without a value.
 
 A non-unit function returns one value matching its declared return type.
+
+9.5 Unreachable
+
+"unreachable" marks a block that must not execute. It has no successors.
 
 ---
 

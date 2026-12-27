@@ -170,6 +170,17 @@ struct Parameter {
     Type type{TypeKind::Invalid};
 };
 
+enum class ContractKind {
+    Requires,
+    Ensures
+};
+
+struct ContractClause {
+    ContractKind kind = ContractKind::Requires;
+    SourceSpan span{};
+    ExprPtr condition;
+};
+
 struct FunctionDecl {
     std::string name;
     SourceSpan name_span;
@@ -177,6 +188,7 @@ struct FunctionDecl {
     std::vector<Parameter> parameters;
     Type return_type{TypeKind::Unit};
     bool has_explicit_return_type = false;
+    std::vector<ContractClause> contracts;
     std::unique_ptr<Block> body;
 };
 

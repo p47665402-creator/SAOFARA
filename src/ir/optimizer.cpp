@@ -488,7 +488,8 @@ bool eliminate_dead_instructions(Function& function) {
     };
 
     for (const auto& block : function.blocks) {
-        if (block.terminator.kind == TerminatorKind::ConditionalBranch) {
+        if (block.terminator.kind == TerminatorKind::ConditionalBranch ||
+            block.terminator.kind == TerminatorKind::ConditionalTrap) {
             mark(block.terminator.condition);
         }
 
@@ -686,6 +687,19 @@ bool simplify_cfg(Function& function) {
     for (auto& block : function.blocks) {
         Terminator& terminator = block.terminator;
 
+        if (terminator.kind == TerminatorKind::ConditionalTrap) {
+            const auto constant = boolean_constants.find(terminator.condition);
+
+            if (constant != boolean_constants.end() && constant->second) {
+                terminator.kind = TerminatorKind::Branch;
+                terminator.condition = invalid_value;
+                terminator.symbol.clear();
+                changed = true;
+            }
+
+            continue;
+        }
+
         if (terminator.kind != TerminatorKind::ConditionalBranch) {
             continue;
         }
@@ -725,7 +739,8 @@ bool bypass_empty_blocks(Function& function) {
         for (const auto& block : function.blocks) {
             const Terminator& terminator = block.terminator;
 
-            if (terminator.kind == TerminatorKind::Branch &&
+            if ((terminator.kind == TerminatorKind::Branch ||
+                 terminator.kind == TerminatorKind::ConditionalTrap) &&
                 terminator.target < predecessors.size()) {
                 predecessors[terminator.target].push_back(block.id);
             } else if (terminator.kind == TerminatorKind::ConditionalBranch) {
@@ -833,7 +848,8 @@ bool remove_unreachable_blocks(Function& function) {
 
         const Terminator& terminator = function.blocks[block].terminator;
 
-        if (terminator.kind == TerminatorKind::Branch) {
+        if (terminator.kind == TerminatorKind::Branch ||
+            terminator.kind == TerminatorKind::ConditionalTrap) {
             add(terminator.target);
         } else if (terminator.kind == TerminatorKind::ConditionalBranch) {
             add(terminator.target);

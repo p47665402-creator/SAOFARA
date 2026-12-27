@@ -71,7 +71,7 @@ Examples:
 - "SAO-TYPE-001"
 - "SAO-NUM-001"
 - "SAO-MEM-001"
-- "SAO-VERIFY-001"
+- "SAO-VER-001"
 
 Identifiers must never be reused for unrelated diagnostic meanings.
 
@@ -87,7 +87,7 @@ TYPE| Type checking
 NUM| Numeric operations
 IR| Intermediate representation lowering and validation
 MEM| Memory safety
-VERIFY| Program verification
+VER| Program verification and contracts
 AGENT| AI agent interface
 BUILD| Compilation and build process
 INTERNAL| Internal compiler errors
@@ -302,6 +302,7 @@ SAO-TYPE-007| Invalid condition type
 SAO-TYPE-008| Invalid operand combination
 SAO-TYPE-009| Invalid function call
 SAO-TYPE-010| Missing return value
+SAO-TYPE-011| Invalid contract expression
 
 15.2 Numeric Diagnostics
 
@@ -346,6 +347,7 @@ SAO-RUN-001| Call depth limit exceeded
 SAO-RUN-002| Execution step limit exceeded
 SAO-RUN-003| Missing entry point
 SAO-RUN-004| Internal runtime state error
+SAO-RUN-005| Contract violation
 
 15.7 SAO-IR Diagnostics
 
@@ -354,13 +356,22 @@ SAO-IR-001| IR lowering failure
 SAO-IR-002| Invalid SAO-IR module
 SAO-IR-003| Unsupported construct during IR lowering
 
+15.8 Verification Diagnostics
+
+Code| Description
+SAO-VER-001| Contract is false for every execution
+SAO-VER-002| Contract requires runtime checking
+
 Additional categories require dedicated diagnostic definitions before implementation.
 
-15.8 Current Implementation Note
+15.9 Current Implementation Note
 
 The reference compiler emits SAO-TYPE-006 for numeric literal range errors and
 keeps SAO-NUM-005 reserved. Runtime integer traps reuse SAO-NUM-001 through
-SAO-NUM-004 with the runtime phase.
+SAO-NUM-004 with the runtime phase. Contract type errors use SAO-TYPE-011;
+contract runtime failures use SAO-RUN-005. The verifier reports violated
+contracts with SAO-VER-001 and reserves SAO-VER-002 for runtime-checked
+contracts.
 
 16. Testing Requirements
 

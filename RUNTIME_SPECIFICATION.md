@@ -316,8 +316,8 @@ This document defines the initial runtime architecture.
 
 A portable reference interpreter is implemented in `include/saofara/runtime`
 and `src/runtime`. It provides values, lexical environments, global
-initialization, function calls, checked integer traps, a call-depth limit and
-an execution-step limit. It does not define a native ABI, allocator, garbage
+initialization, function calls, checked integer traps, contract preconditions
+and postconditions, a call-depth limit and an execution-step limit. It does not define a native ABI, allocator, garbage
 collector or production execution service.
 
 Implementation of the remaining runtime components requires separate source

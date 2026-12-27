@@ -2,6 +2,7 @@
 
 #include "saofara/support/string_literal.hpp"
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -75,6 +76,23 @@ using types::TypeKind;
     }
 
     return types::IntegerValue{false, value.signed_integer, 0};
+}
+
+[[nodiscard]] bool contains_call(const ast::Expr& expression) {
+    if (std::holds_alternative<ast::CallExpr>(expression.node)) {
+        return true;
+    }
+
+    if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
+        return unary->operand && contains_call(*unary->operand);
+    }
+
+    if (const auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
+        return (binary->left && contains_call(*binary->left)) ||
+               (binary->right && contains_call(*binary->right));
+    }
+
+    return false;
 }
 
 [[nodiscard]] bool is_literal_like(const ast::Expr& expression) {
@@ -214,6 +232,40 @@ void SemanticAnalyzer::check_function(ast::FunctionDecl& function) {
     checking_global_ = false;
     visible_globals_ = program_.globals.size();
 
+    for (auto& contract : function.contracts) {
+        if (contract.kind == ast::ContractKind::Requires) {
+            check_contract(contract);
+        }
+    }
+
+    const bool has_ensures = std::any_of(
+        function.contracts.begin(),
+        function.contracts.end(),
+        [](const ast::ContractClause& contract) {
+            return contract.kind == ast::ContractKind::Ensures;
+        }
+    );
+
+    if (has_ensures) {
+        push_scope();
+        declare_local(
+            "result",
+            function.return_type,
+            false,
+            function.name_span
+        );
+    }
+
+    for (auto& contract : function.contracts) {
+        if (contract.kind == ast::ContractKind::Ensures) {
+            check_contract(contract);
+        }
+    }
+
+    if (has_ensures) {
+        pop_scope();
+    }
+
     if (function.body) {
         check_block(*function.body, false);
 
@@ -236,6 +288,31 @@ void SemanticAnalyzer::check_function(ast::FunctionDecl& function) {
     current_function_ = nullptr;
     current_return_type_ = types::make_type(TypeKind::Unit);
     pop_scope();
+}
+
+void SemanticAnalyzer::check_contract(ast::ContractClause& contract) {
+    if (!contract.condition) {
+        return;
+    }
+
+    if (contains_call(*contract.condition)) {
+        error(
+            diagnostics::type_codes::invalid_contract,
+            diagnostics::Phase::Verification,
+            "contract expressions cannot call functions",
+            contract.condition->span,
+            "SAOFARA contracts are pure boolean expressions over parameters, "
+            "globals and, for postconditions, 'result'."
+        );
+        return;
+    }
+
+    const ast::Type bool_type = types::make_type(TypeKind::Bool);
+    (void)check_expr(
+        *contract.condition,
+        &bool_type,
+        diagnostics::type_codes::invalid_contract
+    );
 }
 
 void SemanticAnalyzer::validate_main() {

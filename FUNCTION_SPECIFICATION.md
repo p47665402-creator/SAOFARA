@@ -128,6 +128,19 @@ A function returning "unit" MUST NOT return a value.
 
 A non-unit function MUST return a valid value on every reachable completed execution path.
 
+7.1 Contracts
+
+A function declaration may include `requires` and `ensures` clauses before its
+body. Each clause is a pure boolean expression.
+
+- `requires` clauses are evaluated after parameter binding and before the body.
+- `ensures` clauses are evaluated after the body produces a value.
+- `result` names the returned value inside an `ensures` clause.
+- Contract expressions cannot call functions or perform assignments.
+
+A failed contract is a runtime error. The verifier may prove a constant
+condition instead. See "VERIFICATION_SPECIFICATION.md".
+
 8. Return Statement
 
 The "return" keyword terminates the current function execution.

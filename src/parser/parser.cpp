@@ -243,6 +243,7 @@ ast::FunctionDecl Parser::parse_function() {
         has_explicit_return_type = true;
     }
 
+    std::vector<ast::ContractClause> contracts = parse_contracts();
     ast::Block body = parse_block();
     const support::SourceSpan body_span = body.span;
 
@@ -256,9 +257,39 @@ ast::FunctionDecl Parser::parse_function() {
     function.parameters = std::move(parameters);
     function.return_type = return_type;
     function.has_explicit_return_type = has_explicit_return_type;
+    function.contracts = std::move(contracts);
     function.body = std::make_unique<ast::Block>(std::move(body));
 
     return function;
+}
+
+std::vector<ast::ContractClause> Parser::parse_contracts() {
+    std::vector<ast::ContractClause> contracts;
+
+    while (check(lexer::TokenType::Requires) ||
+           check(lexer::TokenType::Ensures)) {
+        const lexer::Token keyword = advance();
+
+        ast::ContractClause clause;
+        clause.kind = keyword.type == lexer::TokenType::Requires
+            ? ast::ContractKind::Requires
+            : ast::ContractKind::Ensures;
+        clause.condition = parse_expression();
+
+        const lexer::Token& semicolon = consume(
+            lexer::TokenType::Semicolon,
+            "expected ';' after contract clause",
+            "Function contracts end with a semicolon."
+        );
+        clause.span = support::SourceSpan{
+            keyword.span.start,
+            semicolon.span.end
+        };
+
+        contracts.push_back(std::move(clause));
+    }
+
+    return contracts;
 }
 
 ast::Block Parser::parse_block() {

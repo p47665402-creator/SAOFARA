@@ -201,6 +201,10 @@ Tests should cover:
 - Data-flow properties.
 - Verification failures.
 - Verification diagnostics.
+- Contract parsing and type-checking.
+- Proof-status classification: proved, runtime-checked and violated.
+- Interpreter and native contract enforcement.
+- `saofara verify` CLI output.
 
 Critical safety properties should have independent test cases.
 
@@ -251,6 +255,7 @@ The LLVM backend must be tested for:
 - Memory operations.
 - Calling conventions.
 - Runtime integration.
+- Contract traps and contract-violation exit status.
 - Target configuration.
 - Invalid backend input.
 - LLVM verification failures.
@@ -807,27 +812,31 @@ The SAOFARA testing system must follow these principles:
 
 43. Implementation Status
 
-Current status: Initial Design.
+Current status: Partial implementation.
 
-This document defines the proposed testing architecture and quality requirements for SAOFARA.
+This document defines the proposed testing architecture and quality requirements
+for SAOFARA.
 
-The following components are not yet implemented:
+Implemented components:
 
-- Automated testing framework.
-- Compiler unit test suite.
-- Integration test suite.
-- Conformance test suite.
-- Regression test infrastructure.
+- CTest-based automated testing.
+- Lexer, parser, semantic, runtime and IR unit tests.
+- Contract verification tests.
+- Native backend differential tests.
+- CLI integration tests.
+- GitHub Actions continuous integration.
+- ASan/UBSan and `-Werror` build checks.
+
+Not yet implemented:
+
 - Property-based testing framework.
 - Fuzzing infrastructure.
-- Differential testing framework.
 - Security test suite.
 - Performance benchmark suite.
 - AI-generated code evaluation framework.
-- Continuous integration pipeline.
 - Automated test reporting.
 
-No implementation or production-readiness claim is made by this document.
+No production-readiness claim is made by this document.
 
 44. Conclusion
 

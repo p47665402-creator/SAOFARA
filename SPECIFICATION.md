@@ -110,19 +110,17 @@ The interface will initially use a versioned JSON/JSONL protocol.
 
 7. Verification Engine
 
-The verification engine is planned to analyze:
+The verification engine analyzes function contracts in the 0.1.0 slice:
 
-- Type correctness.
-- Ownership rules.
-- Memory safety.
-- Function contracts.
-- Preconditions.
-- Postconditions.
-- Invariants.
-- Effect constraints.
-- Static analysis results.
+- `requires` preconditions and `ensures` postconditions;
+- contract purity and boolean conditions;
+- constant proof status: proved, runtime-checked or violated;
+- runtime enforcement in the interpreter and native backend.
 
-The system must distinguish between proven properties, runtime checks and unverified assumptions.
+The verifier is planned to analyze ownership, memory safety, invariants, effect
+constraints and broader static analysis results. The system must distinguish
+between proven properties, runtime checks and unverified assumptions. See
+`VERIFICATION_SPECIFICATION.md`.
 
 8. Patch Validation Engine
 
@@ -240,14 +238,16 @@ SAOFARA will prioritize:
 
 SAOFARA is currently in the early implementation phase.
 
-The 0.1.0 lexer, parser, AST, semantic analyzer, type checker, typed SAO-IR
-lowering, IR validator, IR printer, optimizer, textual LLVM backend and
-reference tree-walking interpreter are implemented and tested. The architecture
-and remaining features described in this document are design objectives.
+The 0.1.0 lexer, parser, AST, semantic analyzer, type checker, contract
+verifier, typed SAO-IR lowering, IR validator, IR printer, optimizer, textual
+LLVM backend and reference tree-walking interpreter are implemented and tested.
+The architecture and remaining features described in this document are design
+objectives.
 
 The native backend is implemented through textual LLVM IR and a host `clang`.
-A production runtime, standard library and formal verification system are not
-currently claimed to exist.
+Function contracts are proved when constant and enforced at runtime otherwise.
+Ownership and borrow analysis, a production runtime, the standard library and a
+complete formal verification system are not currently claimed to exist.
 
 17. Core Mission
 

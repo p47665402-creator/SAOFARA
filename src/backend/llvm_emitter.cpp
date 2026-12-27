@@ -377,7 +377,8 @@ private:
             {"sao_msg_division_by_zero", "SAOFARA runtime error: division by zero\n"},
             {"sao_msg_remainder_by_zero", "SAOFARA runtime error: remainder by zero\n"},
             {"sao_msg_uninitialized_global", "SAOFARA runtime error: load of an uninitialized global\n"},
-            {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"}
+            {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"},
+            {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"}
         };
 
         for (const auto& [symbol, message] : traps) {
@@ -414,6 +415,11 @@ private:
             "sao_trap_unreachable",
             "sao_msg_unreachable",
             traps[5].second
+        );
+        emit_trap_definition(
+            "sao_trap_contract_violation",
+            "sao_msg_contract_violation",
+            traps[6].second
         );
     }
 
@@ -1115,6 +1121,14 @@ private:
                      << ", label %" << block_label(terminator.target)
                      << ", label %" << block_label(terminator.false_target)
                      << '\n';
+                break;
+            case TerminatorKind::ConditionalTrap:
+                out_ << "  br i1 " << operand(terminator.condition)
+                     << ", label %" << block_label(terminator.target)
+                     << ", label %contract.fail." << block.id << '\n';
+                out_ << "contract.fail." << block.id << ":\n";
+                out_ << "  call void @sao_trap_contract_violation()\n";
+                out_ << "  unreachable\n";
                 break;
             case TerminatorKind::Return:
                 if (function.return_type.kind == TypeKind::Unit) {

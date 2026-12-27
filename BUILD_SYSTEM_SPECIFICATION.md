@@ -299,6 +299,7 @@ The build system MUST eventually support:
 - Regression tests.
 - Compiler tests.
 - Runtime tests.
+- Contract verification tests.
 - Backend tests.
 
 Test failures MUST return a non-zero exit status.

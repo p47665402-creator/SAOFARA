@@ -47,6 +47,7 @@ private:
     void collect_functions();
     void check_global(ast::GlobalDecl& declaration, std::size_t index);
     void check_function(ast::FunctionDecl& function);
+    void check_contract(ast::ContractClause& contract);
     void validate_main();
 
     void check_block(ast::Block& block, bool create_scope);

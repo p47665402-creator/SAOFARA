@@ -1,0 +1,17 @@
+fn checked(value: i32) -> i32
+    requires value > 0;
+    ensures result == value;
+{
+    return value;
+}
+
+fn always() -> i32
+    requires true;
+    ensures true;
+{
+    return 0;
+}
+
+fn main() -> i32 {
+    return checked(1) - 1;
+}

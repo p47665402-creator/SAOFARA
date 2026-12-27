@@ -551,6 +551,51 @@ fn main() -> i32 { return down(2000); }
     );
 }
 
+void test_contracts() {
+    expect_exit(R"(
+fn checked(x: i32) -> i32
+    requires x > 0;
+    ensures result == x;
+{
+    return x;
+}
+
+fn main() -> i32 {
+    return checked(7) - 7;
+}
+)", 0, "satisfied contracts");
+
+    expect_runtime_error(R"(
+fn checked(x: i32) -> i32
+    requires x > 0;
+{
+    return x;
+}
+
+fn main() -> i32 {
+    return checked(0);
+}
+)",
+        "SAO-RUN-005",
+        "precondition failure"
+    );
+
+    expect_runtime_error(R"(
+fn broken(x: i32) -> i32
+    ensures result == x;
+{
+    return x + 1;
+}
+
+fn main() -> i32 {
+    return broken(3);
+}
+)",
+        "SAO-RUN-005",
+        "postcondition failure"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -562,6 +607,7 @@ int main() {
     test_globals_and_strings();
     test_short_circuit();
     test_runtime_traps();
+    test_contracts();
 
     std::cout << "[PASS] interpreter tests\n";
     return EXIT_SUCCESS;

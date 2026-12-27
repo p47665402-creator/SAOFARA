@@ -35,6 +35,8 @@ enum class TokenType {
     While,
     True,
     False,
+    Requires,
+    Ensures,
 
     // Arithmetic operators
     Plus,
@@ -101,6 +103,8 @@ token_type_name(TokenType type) noexcept {
         case TokenType::While: return "While";
         case TokenType::True: return "True";
         case TokenType::False: return "False";
+        case TokenType::Requires: return "Requires";
+        case TokenType::Ensures: return "Ensures";
         case TokenType::Plus: return "Plus";
         case TokenType::Minus: return "Minus";
         case TokenType::Star: return "Star";
