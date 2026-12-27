@@ -13,7 +13,9 @@ The following components are implemented and covered by CTest:
 - checked integer arithmetic and constant folding;
 - IEEE 754 floating-point semantics in the reference interpreter;
 - globals, scopes, shadowing, recursion and runtime traps;
-- `check`, `run`, `--dump-tokens` and `--dump-ast` CLI commands;
+- typed SAO-IR lowering, validation, printing and initial optimization;
+- `check`, `run`, `--dump-tokens`, `--dump-ast`, `--dump-ir` and
+  `--dump-ir-opt` CLI commands;
 - normal, `-Werror` and ASan/UBSan builds.
 
 The reference interpreter is the executable specification of the front end. It
@@ -45,7 +47,11 @@ Scope:
 - source-order global initialization in a synthetic initialization function;
 - CFG validation, type validation and dominance checks;
 - textual IR printer and `saofara --dump-ir FILE`;
-- IR lowering and validator tests.
+- IR lowering, validator, malformed-module and CLI tests;
+- standalone `SAO_IR_SPECIFICATION.md`.
+
+Status: implemented. Remaining polish: golden fixtures for every grammar
+construct and additional dominance/phi edge cases.
 
 Exit criteria:
 
@@ -69,6 +75,12 @@ Scope:
 - copy propagation and simple common-subexpression elimination;
 - optimizer pass manager with deterministic pass ordering;
 - golden IR tests before/after each pass.
+
+Status: in progress. Implemented: constant folding for safe integer and
+floating-point operations, dead-instruction elimination that preserves calls,
+stores, loads and checked integer traps, fixed-point pass manager, and
+`--dump-ir-opt`. Remaining: dead-block elimination, CFG simplification, copy
+propagation, CSE and optimizer golden tests.
 
 Exit criteria:
 
@@ -157,17 +169,17 @@ Scope:
 
 ## 4. Immediate work
 
-M1 is in progress. The first increment is implemented:
+M1 is complete enough to serve as the optimization boundary:
 
-- typed SAO-IR module, function, block, value, instruction and terminator model;
-- AST-to-IR lowering with SSA locals, phi nodes and global initialization;
-- CFG, type, phi-consistency and dominance validator;
-- deterministic textual printer and `saofara --dump-ir FILE`;
-- IR unit tests and CLI integration test.
+- typed SAO-IR model, lowering, SSA locals, phi nodes and global initialization;
+- CFG, type, phi-consistency and dominance validation;
+- deterministic printer, `--dump-ir` and standalone IR specification;
+- malformed-module, lowering and CLI tests.
 
-Remaining M1 work: broaden malformed-IR coverage, document the instruction set
-as a standalone specification, and add golden fixtures for every grammar
-construct.
+M2 is in progress. The first increment adds constant folding, dead-instruction
+elimination that preserves observable traps and side effects, a fixed-point pass
+manager and `--dump-ir-opt`. Remaining M2 work: dead-block elimination, CFG
+simplification, copy propagation, CSE and optimizer golden tests.
 
 ## 5. Non-goals for the current milestone
 
@@ -176,7 +188,7 @@ construct.
 - memory ownership analysis;
 - standard library APIs;
 - module imports;
-- optimizer passes;
+- dead-block elimination, CFG simplification, copy propagation and CSE;
 - binary IR serialization.
 
 ## 6. Definition of done

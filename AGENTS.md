@@ -18,13 +18,16 @@ with SSA locals and phi nodes, and a reference tree-walking runtime for the
 - semantic analyzer and type checker: `include/saofara/sema`, `src/sema`
 - primitive types and checked integer arithmetic: `include/saofara/types`
 - reference interpreter: `include/saofara/runtime`, `src/runtime`
-- typed SAO-IR, lowering, validator and printer: `include/saofara/ir`, `src/ir`
+- typed SAO-IR, lowering, validator, printer and optimizer:
+  `include/saofara/ir`, `src/ir`
 - AST printer: `include/saofara/ast/ast_printer.hpp`, `src/ast`
 - CLI: `src/main.cpp`
 
-Not implemented: optimizer, LLVM backend, verification engine, modules,
-standard library, package manager and JSON diagnostic protocol. The milestone
-plan is in `ROADMAP.md`.
+The initial optimizer performs constant folding and dead-instruction
+elimination. Dead-block elimination, CFG simplification, copy propagation, CSE,
+the LLVM backend, verification engine, modules, standard library, package
+manager and JSON diagnostic protocol are not implemented. The milestone plan is
+in `ROADMAP.md`.
 
 ## Build and test
 
@@ -44,6 +47,7 @@ build/saofara run FILE
 build/saofara --dump-tokens FILE
 build/saofara --dump-ast FILE
 build/saofara --dump-ir FILE
+build/saofara --dump-ir-opt FILE
 ```
 
 `run` returns the `i32` value returned by `main` as the process exit status.

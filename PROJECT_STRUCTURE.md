@@ -4,7 +4,7 @@ Document: Project Structure
 Version: 0.1.0
 Status: Initial Design
 Project: SAOFARA Programming Language
-Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, SAO-IR, reference interpreter)
+Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, SAO-IR, initial optimizer, reference interpreter)
 Target Language: C++20
 Planned Build System: CMake
 Planned Compiler Backend: LLVM
@@ -17,7 +17,7 @@ This document defines the proposed directory structure and organization of the S
 
 It establishes a maintainable foundation for implementing the SAOFARA compiler and its supporting tools.
 
-This document describes the intended project organization. The lexer, parser, AST, semantic analyzer, type checker, typed SAO-IR, IR validator, IR printer, reference interpreter and the check/run/dump CLI commands are implemented. Verification, optimization, the LLVM backend, modules and the standard library are not implemented.
+This document describes the intended project organization. The lexer, parser, AST, semantic analyzer, type checker, typed SAO-IR, IR validator, IR printer, initial constant-folding and dead-instruction optimizer, reference interpreter and the check/run/dump CLI commands are implemented. Verification, advanced optimization, the LLVM backend, modules and the standard library are not implemented.
 
 2. Design Principles
 
@@ -254,6 +254,8 @@ It currently supports:
 - Source-order global initialization.
 - CFG, type, phi-consistency and dominance validation.
 - Deterministic textual IR printing.
+- Constant folding and dead-instruction elimination with a fixed-point pass
+  manager.
 
 The implementation follows the architecture in "COMPILER_ARCHITECTURE.md".
 A standalone instruction-set and serialization specification remains future
@@ -639,15 +641,16 @@ Implemented elements:
 - Diagnostics with stable SAO-LEX, SAO-PARSE, SAO-SEM, SAO-TYPE, SAO-NUM,
   SAO-RUN and SAO-IR identifiers.
 - Typed SAO-IR lowering with SSA locals, phi nodes, global initialization,
-  CFG/type/dominance validation and textual printing.
-- CLI commands: check, run, --dump-tokens, --dump-ast and --dump-ir.
+  CFG/type/dominance validation, textual printing and an initial optimizer.
+- CLI commands: check, run, --dump-tokens, --dump-ast, --dump-ir and
+  --dump-ir-opt.
 - Automated build and test workflow.
 - Lexer, parser, semantic, interpreter, IR and CLI integration tests.
 
 Planned elements:
 
 - Verification engine.
-- Optimizer and LLVM backend.
+- Advanced optimizer passes and LLVM backend.
 - Modules, standard library and package manager.
 - JSON diagnostic protocol.
 - Remaining project directories and tools.

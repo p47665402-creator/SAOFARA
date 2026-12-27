@@ -374,8 +374,6 @@ void Lowerer::lower_statement(const ast::Stmt& statement, Env& env) {
 }
 
 void Lowerer::lower_if(const ast::IfStmt& statement, Env& env) {
-    const BlockId preheader = current_block_;
-
     if (!statement.condition) {
         error(
             diagnostics::ir_codes::lowering_failure,
@@ -387,6 +385,7 @@ void Lowerer::lower_if(const ast::IfStmt& statement, Env& env) {
     }
 
     const ValueId condition = lower_expression(*statement.condition, env);
+    const BlockId preheader = current_block_;
 
     const BlockId then_block = start_block(next_block_name("if.then"));
     const BlockId else_block = start_block(next_block_name("if.else"));
@@ -626,6 +625,14 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             return invalid_value;
         }
 
+        if (binary->op == lexer::TokenType::AndAnd) {
+            return lower_logical(*binary, env, true);
+        }
+
+        if (binary->op == lexer::TokenType::OrOr) {
+            return lower_logical(*binary, env, false);
+        }
+
         const ValueId left = lower_expression(*binary->left, env);
         const ValueId right = lower_expression(*binary->right, env);
 
@@ -690,6 +697,64 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         "The expression kind is not part of the implemented SAO-IR lowering."
     );
     return invalid_value;
+}
+
+ValueId Lowerer::lower_logical(
+    const ast::BinaryExpr& binary,
+    Env& env,
+    bool is_and
+) {
+    const ValueId left = lower_expression(*binary.left, env);
+
+    if (left == invalid_value) {
+        return invalid_value;
+    }
+
+    const BlockId preheader = current_block_;
+    const BlockId rhs_block = start_block(next_block_name("logic.rhs"));
+    const BlockId short_block = start_block(next_block_name("logic.short"));
+    const BlockId merge = start_block(next_block_name("logic.end"));
+
+    current_block_ = preheader;
+
+    if (is_and) {
+        emit_conditional_branch(left, rhs_block, short_block, binary.left->span);
+    } else {
+        emit_conditional_branch(left, short_block, rhs_block, binary.left->span);
+    }
+
+    current_block_ = short_block;
+    const ValueId short_value = emit_bool_constant(!is_and, binary.left->span);
+    emit_branch(merge, binary.left->span);
+
+    current_block_ = rhs_block;
+    const ValueId right = lower_expression(*binary.right, env);
+    const BlockId rhs_end = current_block_;
+    emit_branch(merge, binary.right->span);
+
+    current_block_ = merge;
+    return emit_phi(
+        types::make_type(TypeKind::Bool),
+        {
+            PhiIncoming{right, rhs_end},
+            PhiIncoming{short_value, short_block}
+        },
+        binary.left->span
+    );
+}
+
+ValueId Lowerer::emit_bool_constant(bool value, support::SourceSpan span) {
+    const ValueId result = create_value(types::make_type(TypeKind::Bool));
+
+    Instruction instruction;
+    instruction.kind = InstructionKind::Constant;
+    instruction.type = types::make_type(TypeKind::Bool);
+    instruction.result = result;
+    instruction.literal.kind = ast::LiteralValue::Kind::Bool;
+    instruction.literal.boolean = value;
+    instruction.span = span;
+    emit(std::move(instruction));
+    return result;
 }
 
 ValueId Lowerer::emit_constant(

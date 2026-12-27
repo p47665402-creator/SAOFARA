@@ -55,10 +55,19 @@ private:
     void lower_if(const ast::IfStmt& statement, Env& env);
     void lower_while(const ast::WhileStmt& statement, Env& env);
     [[nodiscard]] ValueId lower_expression(const ast::Expr& expression, Env& env);
+    [[nodiscard]] ValueId lower_logical(
+        const ast::BinaryExpr& binary,
+        Env& env,
+        bool is_and
+    );
 
     [[nodiscard]] ValueId emit_constant(
         const ast::Expr& expression,
         const ast::LiteralValue& literal
+    );
+    [[nodiscard]] ValueId emit_bool_constant(
+        bool value,
+        support::SourceSpan span
     );
     [[nodiscard]] ValueId emit_binary(
         lexer::TokenType op,

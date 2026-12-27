@@ -1,404 +1,370 @@
-SAOFARA
+# SAO-IR Specification
 
-Official SAO-IR Specification
+Status: implemented core, version 0.1.0
+Scope: typed intermediate representation used between the SAOFARA type checker
+and future optimization and native-code stages.
 
-Version: 0.1.0
-Status: Initial Design
-Specification: SAOFARA Language Specification 0.1.0
+## 1. Purpose
 
----
+SAO-IR is a typed, control-flow-oriented intermediate representation. It makes
+program dependencies explicit, separates source-language semantics from machine
+details and provides a validated boundary for optimization and code generation.
 
-1. Purpose
+SAO-IR is independent of LLVM and of any particular target architecture.
 
-SAO-IR is the intermediate representation of the SAOFARA programming language.
+## 2. Types
 
-It provides a structured and typed representation between source-level semantic analysis and machine-specific code generation.
+SAO-IR uses the primitive SAOFARA types:
 
-SAO-IR is designed to support:
+- `bool`
+- `i8`, `i16`, `i32`, `i64`
+- `u8`, `u16`, `u32`, `u64`
+- `f32`, `f64`
+- `str`
+- `unit`, only as a function return type or call type
 
-- Deterministic compilation.
-- Explicit program semantics.
-- Static verification.
-- Safe optimization.
-- AI-assisted code analysis.
-- Multiple backend targets.
+`invalid` is not a valid IR type. Implicit conversions are not represented.
 
-SAO-IR must remain independent of LLVM-specific implementation details.
+## 3. Values and SSA
 
----
+Each function owns a value table. A value identifier is a non-negative integer
+index into that table.
 
-2. Design Principles
+Values are produced by:
 
-SAO-IR follows these principles:
+- function parameters;
+- instruction results;
+- constants.
 
-1. Explicit operations.
-2. Strongly typed values.
-3. Deterministic control flow.
-4. Verifiable instructions.
-5. Explicit data dependencies.
-6. Well-defined arithmetic behavior.
-7. Separation of semantics and code generation.
-8. Stable internal representation.
-9. Safe optimization.
-10. Machine-readable structure.
+Local variables and parameters use SSA values. Mutable locals are updated by
+rewriting the current environment binding to a new SSA value. Control-flow
+merges create `phi` instructions.
 
----
+Global variables are memory locations. They are accessed with `load` and
+`store` instructions rather than SSA values.
 
-3. IR Architecture
+Every value has exactly one definition. Parameters are defined in the entry
+block. Instruction results are defined in the block containing the instruction.
 
-The initial SAO-IR architecture consists of:
+## 4. Module
 
-1. Module.
-2. Function.
-3. Basic Block.
-4. Instruction.
-5. Value.
-6. Type.
-7. Terminator.
+A module contains:
 
-Each component must have a clearly defined role.
+- an optional source name;
+- global declarations;
+- functions.
 
-The representation must be sufficiently structured for independent validation.
+Global and function names are unique within a module.
 
----
+A global declaration contains a name, a primitive type and a mutability flag.
 
-4. Module
+## 5. Functions and basic blocks
 
-A module is the top-level container of SAO-IR.
+A function contains:
 
-It contains:
+- a name;
+- typed parameters;
+- a return type;
+- an ordered list of basic blocks;
+- an entry block identifier;
+- a value table.
 
-- Module metadata.
-- Language version.
-- IR version.
-- Function definitions.
-- Global constants when supported.
-- Target-independent configuration.
+Block identifiers are contiguous and match their position in the block list.
 
-Every module must identify its SAO-IR version.
+Every basic block ends with exactly one terminator. Instructions precede the
+terminator.
 
-A module must not depend on a specific machine architecture.
+## 6. Instructions
 
----
+### 6.1 `constant`
 
-5. Function
+Produces a typed literal.
 
-A function represents a callable unit of execution.
+```text
+%v0 = const.i32 42
+%v1 = const.str "hello"
+```
 
-It contains:
+The literal kind must agree with the instruction type.
 
-- Function identifier.
-- Function name.
-- Parameter definitions.
-- Parameter types.
-- Return type.
-- Basic blocks.
-- Entry block.
+### 6.2 `unary`
 
-Function signatures must remain consistent with the SAOFARA type system.
+Consumes one operand.
 
-Each function must have a valid entry block.
+```text
+%v1 = unary.neg %v0
+%v2 = unary.not %v1
+```
 
----
+- `neg` is defined for signed integers and floating-point values and preserves
+  the operand type;
+- `not` is defined for `bool` and produces `bool`.
 
-6. Basic Blocks
+### 6.3 `binary`
 
-A basic block is a sequence of instructions with one entry point and one terminator.
+Consumes two operands of the same type.
 
-A basic block must:
+```text
+%v2 = binary.add %v0, %v1
+%v3 = binary.lt %v2, %v0
+```
 
-- Belong to exactly one function.
-- Contain valid instructions.
-- End with exactly one terminator.
-- Have valid control-flow successors.
+Arithmetic:
 
-A block cannot contain instructions after its terminator.
+- `add`, `sub`, `mul`, `div`, `rem`;
+- operands must be numeric and have the same type;
+- `rem` is integer-only;
+- the result type is the operand type.
 
----
+Comparisons:
 
-7. Values
+- `lt`, `le`, `gt`, `ge`: numeric operands, `bool` result;
+- `eq`, `ne`: numeric, `bool` or `str` operands, `bool` result.
 
-Values represent data consumed or produced by instructions.
+Logical operations:
 
-The initial value categories include:
+- `and`, `or`: `bool` operands and `bool` result;
+- source-level `&&` and `||` are lowered to control flow, not to these binary
+  instructions, so short-circuit evaluation is preserved.
 
-- Integer constants.
-- Floating-point constants.
-- Boolean constants.
-- Function parameters.
-- Instruction results.
+### 6.4 `call`
 
-Every value must have a defined type.
+Direct call to a module function.
 
-Instruction results must have unique identifiers within their function.
+```text
+%v1 = call @add(%v0, %v2)
+call @log_message(%v0)
+```
 
-Use of undefined values is invalid.
+Argument count and types must match the callee signature. A call to a unit
+function has no result. A call to a non-unit function must produce a value.
 
----
+Calls are treated as observable operations.
 
-8. Type System
+### 6.5 `load`
 
-SAO-IR must represent the primitive types defined by SAOFARA 0.1.0:
+Loads a global.
 
-- "bool"
-- "i8"
-- "i16"
-- "i32"
-- "i64"
-- "u8"
-- "u16"
-- "u32"
-- "u64"
-- "f32"
-- "f64"
-- "str"
+```text
+%v0 = load @counter
+```
 
-The IR must preserve signedness and numeric width.
+The result type must match the global type. A load of an uninitialized global is
+a runtime trap in the reference runtime model.
 
-The unit return type must also be represented.
+### 6.6 `store`
 
-No implicit type conversion may be introduced during lowering.
+Stores to a global.
 
----
+```text
+store @counter, %v0
+```
 
-9. Instruction Categories
+A store has no result. The value type must match the global type. Stores are
+treated as observable operations.
 
-The initial instruction categories are:
+### 6.7 `phi`
 
-9.1 Arithmetic
+Merges one value per predecessor edge.
 
-- Integer addition.
-- Integer subtraction.
-- Integer multiplication.
-- Integer division.
-- Integer remainder.
-- Floating-point arithmetic.
+```text
+%v3 = phi [ %v1, bb1 ] [ %v2, bb2 ]
+```
 
-9.2 Comparison
+Rules:
 
-- Equal.
-- Not equal.
-- Less than.
-- Less than or equal.
-- Greater than.
-- Greater than or equal.
+- a phi cannot appear in the entry block;
+- every incoming block must be a predecessor of the containing block;
+- each predecessor contributes exactly one incoming value;
+- all incoming values and the phi result have the same type;
+- each incoming value must dominate its incoming edge.
 
-9.3 Logical
+## 7. Terminators
 
-- Logical AND.
-- Logical OR.
-- Logical NOT.
+### 7.1 `br`
 
-9.4 Memory
+```text
+br bb2
+```
 
-Memory-related instructions are reserved for future specification.
+Transfers control to one successor.
 
-9.5 Function
+### 7.2 `condbr`
 
-- Function call.
-- Parameter access.
-- Return.
+```text
+condbr %v0, bb1, bb2
+```
 
-Every instruction must have a defined type contract and validation rule.
+The condition must be `bool`.
 
----
+### 7.3 `ret`
 
-10. Arithmetic Semantics
+```text
+ret %v0
+ret
+```
 
-SAO-IR arithmetic must preserve the numeric semantics defined in "NUMERIC_SEMANTICS.md".
+A non-unit function must return a value of its declared return type. A unit
+function must not return a value.
 
-Integer operations must preserve the specified checked-overflow behavior.
+### 7.4 `unreachable`
 
-Integer division by zero and invalid signed division must be handled according to the numeric specification.
+Marks a block that must not be executed. Lowering emits it only as a defensive
+fallback when a non-unit function reaches the end of a body without a return;
+the source type checker normally rejects that program first.
 
-Floating-point operations must preserve the specified IEEE 754 behavior.
+## 8. Global initialization
 
-The optimizer must not introduce arithmetic behavior that differs from the source program.
+Source globals are initialized in source order by a synthetic function named
+`__saofara_init_globals`. The name is made unique if a source function already
+uses it.
 
----
+The initializer function:
 
-11. Control Flow
+- takes no parameters;
+- returns `unit`;
+- evaluates each global initializer in order;
+- emits one `store` per global;
+- ends with `ret`.
 
-SAO-IR must explicitly represent program control flow.
+A function called during global initialization can observe only globals that
+have already been initialized. The reference runtime reports a trap when a
+later global is read.
 
-The initial terminator categories include:
+## 9. Textual form
 
-- Unconditional branch.
-- Conditional branch.
-- Function return.
+The textual form is intended for tests, debugging and agent inspection. It is
+not yet a stable serialization format.
 
-Conditional branches must consume a boolean value.
+```text
+module saofara-ir 0.1.0
+source "program.sao"
 
-All branch targets must refer to valid basic blocks in the same function.
+global @counter : i32 mut
 
-Control-flow structure must be verifiable before code generation.
+fn @add(%v0: i32, %v1: i32) -> i32 {
+bb0: ; entry
+  %v2 = binary.add %v0, %v1
+  ret %v2
+}
+```
 
----
+Block labels are `bbN`. Values are `%vN`. The printer is deterministic for a
+given module.
 
-12. Function Calls
+## 10. Validation
 
-Function calls must identify a valid function declaration.
+A module is valid only if all of the following hold.
 
-The number and types of arguments must match the function signature.
+### 10.1 Module rules
 
-The result type must match the declared return type.
+- global names are unique;
+- function names are unique;
+- global and return types are valid.
 
-Invalid function calls must be rejected during validation.
+### 10.2 Function rules
 
----
+- the function has at least one block;
+- the entry block exists;
+- block identifiers match their vector positions;
+- every block has a terminator;
+- every branch target exists;
+- every block is reachable from the entry block;
+- parameter values are valid and uniquely defined;
+- every instruction result is valid and uniquely defined;
+- instruction result types match the value table.
 
-13. Return Instructions
+### 10.3 Use rules
 
-Return instructions must respect the function return type.
+- every operand refers to a defined value;
+- a value defined in the same block appears before its use;
+- a value defined in another block dominates the use block;
+- phi incoming values dominate their incoming edges.
 
-A unit function must return without a value.
+### 10.4 Instruction rules
 
-A non-unit function must return a value of the declared type.
+- constant literal kinds match their types;
+- unary and binary operators satisfy their type rules;
+- call arguments match the callee signature;
+- global loads and stores match the global type;
+- phi edges match the CFG predecessors.
 
-Every valid execution path must terminate according to the function's control-flow requirements.
+Validation diagnostics use `SAO-IR-002`.
 
----
+## 11. Lowering rules
 
-14. Source Mapping
+### 11.1 Statements
 
-SAO-IR should preserve source locations for instructions originating from SAOFARA source code.
+- `let`: lower the initializer and bind the name to its SSA value;
+- assignment to a local: rebind the name to the new SSA value;
+- assignment to a global: emit `store`;
+- `return`: lower the value and emit `ret`;
+- expression statement: lower the expression and discard an unused result;
+- nested block: lower with lexical scoping and restore shadowed bindings;
+- `if`: create then, else and merge blocks; create phi nodes for values that
+  differ between branches;
+- `while`: create a header with phi nodes for loop-carried values, a body and
+  an exit block.
 
-Source mapping must support:
+### 11.2 Expressions
 
-- Diagnostic reporting.
-- Debugging.
-- AI agent explanations.
-- Error localization.
-- Optimization traceability.
+- literals become typed constants;
+- identifiers become local SSA values or `load` instructions for globals;
+- unary and binary operations become instructions;
+- calls become `call` instructions;
+- `&&` and `||` become conditional control flow with a `phi` result, preserving
+  short-circuit evaluation;
+- negative literal minima are emitted as a single typed constant rather than as
+  a positive constant followed by negation.
 
-Generated instructions may reference an originating source range when available.
+## 12. Optimizer boundary
 
----
+An optimizer may transform a module only after successful validation. Every
+pass must preserve:
 
-15. Validation Rules
+- checked integer trap behavior;
+- floating-point IEEE 754 behavior;
+- call and store side effects;
+- global initialization order;
+- the meaning of `load` of an uninitialized global.
 
-An SAO-IR module is valid only when:
+The optimized module must be validated again before it is consumed by a
+backend.
 
-1. All referenced functions exist.
-2. All referenced basic blocks exist.
-3. Every block has exactly one terminator.
-4. Every value is defined before use or is a valid parameter or constant.
-5. Instruction operands have compatible types.
-6. Function signatures are valid.
-7. Branch targets are valid.
-8. Return instructions match function signatures.
-9. Arithmetic instructions respect numeric constraints.
-10. No instruction violates the IR specification.
+### 12.1 Implemented passes
 
-Invalid modules must not reach backend code generation.
+`saofara::ir::optimize_module` runs a deterministic fixed-point pass manager.
 
----
+Constant folding evaluates:
 
-16. Optimization Compatibility
+- integer unary and binary operations with checked arithmetic;
+- floating-point unary, binary and comparison operations with `f32` rounding;
+- integer, floating-point, boolean and string equality and ordering where the
+  operator is defined.
 
-SAO-IR is designed to support safe optimization.
+A fold is applied only when it cannot change trap behavior. Integer overflow,
+division by zero, remainder by zero and negating the minimum signed value are
+left as instructions so the runtime trap remains observable.
 
-Planned transformations include:
+Dead-instruction elimination removes only instructions that are both unused and
+safe to remove:
 
-- Constant folding.
-- Dead code elimination.
-- Common subexpression elimination.
-- Control-flow simplification.
-- Redundant instruction elimination.
+- constants and phi nodes;
+- boolean negation;
+- floating-point arithmetic;
+- comparisons and logical operations.
 
-Every transformation must preserve observable behavior.
+Calls, global loads, global stores and integer arithmetic are treated as
+observable and are retained even when their results are unused.
 
-Optimization passes must preserve source mappings where practical.
+The command `saofara --dump-ir-opt FILE` validates, optimizes, validates again
+and prints the result.
 
-The optimizer must respect checked integer arithmetic and IEEE 754 semantics.
+## 13. Future work
 
----
-
-17. LLVM Compatibility
-
-The initial backend will translate SAO-IR into LLVM IR.
-
-The translation must preserve:
-
-- Type information.
-- Function signatures.
-- Control flow.
-- Arithmetic behavior.
-- Memory safety guarantees.
-- Observable program behavior.
-
-LLVM-specific constructs must remain outside the core SAO-IR definition.
-
----
-
-18. Serialization
-
-A future serialization format may allow SAO-IR to be stored, inspected and exchanged between compiler tools.
-
-Any serialization format must define:
-
-- Version identification.
-- Module structure.
-- Type representation.
-- Function representation.
-- Instruction representation.
-- Value references.
-- Validation requirements.
-
-No official binary or textual serialization format is defined in version 0.1.0.
-
----
-
-19. AI Agent Integration
-
-SAO-IR should be understandable by automated analysis tools and AI agents.
-
-Future tooling may expose:
-
-- IR inspection.
-- Instruction explanations.
-- Data dependency analysis.
-- Control-flow analysis.
-- Validation results.
-- Optimization explanations.
-
-AI agents must not modify verified IR without revalidation.
-
-Machine-readable output should remain deterministic.
-
----
-
-20. Implementation Status
-
-This document defines the initial SAO-IR design.
-
-It does not claim that SAO-IR, its validator, optimizer or LLVM translation layer has been implemented.
-
-All components require separate technical specifications, implementation and testing.
-
----
-
-21. Future Design Work
-
-Future specifications must define:
-
-1. Formal instruction schemas.
-2. Instruction identifiers.
-3. Value numbering.
-4. Dominance rules.
-5. SSA representation.
-6. Memory instruction semantics.
-7. Formal control-flow validation.
-8. Textual serialization.
-9. Binary serialization.
-10. LLVM lowering contracts.
-11. Optimization pass contracts.
-12. IR compatibility rules.
-
----
-
-Project: SAOFARA
-Document: Official SAO-IR Specification
-Version: 0.1.0
-Status: Initial Design
-Repository: p47665402-creator/SAOFARA
+- standalone binary serialization;
+- structured instruction metadata;
+- verifier coverage for dominance edge cases and unreachable regions;
+- dead-block elimination, CFG simplification, copy propagation and CSE;
+- LLVM lowering;
+- source maps for native diagnostics.

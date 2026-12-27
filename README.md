@@ -15,12 +15,14 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
 - tree-walking reference interpreter with runtime traps;
 - typed SAO-IR with SSA locals, phi nodes, global initialization, validator and
   textual printer;
-- CLI commands for checking, running, token dumping, AST dumping and IR
-  dumping.
+- initial IR optimizer with constant folding and dead-instruction elimination;
+- CLI commands for checking, running, token dumping, AST dumping, IR dumping
+  and optimized IR dumping.
 
-Not implemented yet: IR optimizer, LLVM backend, verification engine, modules,
-standard library, package manager and the JSON diagnostic protocol. See
-[`ROADMAP.md`](ROADMAP.md) for the milestone plan.
+Not implemented yet: dead-block elimination, CFG simplification, copy
+propagation, common-subexpression elimination, LLVM backend, verification
+engine, modules, standard library, package manager and the JSON diagnostic
+protocol. See [`ROADMAP.md`](ROADMAP.md) for the milestone plan.
 
 ## Build and test
 
@@ -40,6 +42,7 @@ build/saofara run program.sao
 build/saofara --dump-tokens program.sao
 build/saofara --dump-ast program.sao
 build/saofara --dump-ir program.sao
+build/saofara --dump-ir-opt program.sao
 build/saofara --help
 ```
 
@@ -135,7 +138,8 @@ tests/cli                   CLI integration fixtures and CMake checks
 ## Roadmap
 
 1. SAO-IR core, SSA lowering, validator and golden tests: implemented.
-2. Optimizer passes that preserve checked arithmetic semantics.
+2. Optimizer: constant folding and dead-instruction elimination implemented;
+   CFG simplification, dead blocks, copy propagation and CSE remain.
 3. Optional LLVM backend behind `SAOFARA_ENABLE_LLVM`.
 4. Verification engine, memory model and contracts.
 5. Modules, standard library, package manager and AI agent protocol.

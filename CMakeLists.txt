@@ -90,6 +90,7 @@ add_library(saofara_ir STATIC
     src/ir/lowerer.cpp
     src/ir/validator.cpp
     src/ir/printer.cpp
+    src/ir/optimizer.cpp
 )
 
 target_link_libraries(saofara_ir
@@ -260,6 +261,15 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
                 -DPATTERN=module saofara-ir
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ir.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_dump_ir_opt
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                -DPATTERN=module saofara-ir
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ir_opt.cmake
         )
     endif()
 

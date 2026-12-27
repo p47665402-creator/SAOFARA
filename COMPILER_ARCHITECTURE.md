@@ -261,10 +261,12 @@ The repository now implements a typed SAO-IR core:
   merges;
 - source-order global initialization in a synthetic initialization function;
 - CFG, type, phi-consistency and dominance validation;
-- deterministic textual IR output through `saofara --dump-ir FILE`.
+- deterministic textual IR output through `saofara --dump-ir FILE`;
+- an initial optimizer with constant folding, dead-instruction elimination and
+  a fixed-point pass manager, exposed through `saofara --dump-ir-opt FILE`.
 
-The IR is independent of LLVM. Serialization, optimizer passes, the native
-backend and a formal published instruction-set specification remain future
+The IR is independent of LLVM. Dead-block elimination, CFG simplification, copy
+propagation, CSE, binary serialization and the native backend remain future
 work.
 
 ---
@@ -422,11 +424,12 @@ This document defines the initial compiler architecture.
 
 The lexer, recursive-descent parser, AST, semantic analyzer, type checker,
 constant folder, typed SAO-IR, SSA lowering for locals, IR validator, textual
-IR printer and reference tree-walking interpreter are implemented in C++20.
-They have unit tests, CLI integration tests and stable diagnostics.
+IR printer, initial IR optimizer and reference tree-walking interpreter are
+implemented in C++20. They have unit tests, CLI integration tests and stable
+diagnostics.
 
-The verification engine, optimizer, LLVM backend, modules, standard library and
-package manager are not implemented.
+The verification engine, advanced optimizer passes, LLVM backend, modules,
+standard library and package manager are not implemented.
 
 All remaining components require independent technical specifications,
 implementation and validation.

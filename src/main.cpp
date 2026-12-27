@@ -1,6 +1,7 @@
 #include "saofara/ast/ast_printer.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/ir/lowerer.hpp"
+#include "saofara/ir/optimizer.hpp"
 #include "saofara/ir/printer.hpp"
 #include "saofara/ir/validator.hpp"
 #include "saofara/lexer/lexer.hpp"
@@ -62,6 +63,7 @@ void print_usage(std::ostream& output) {
         << "  saofara --dump-tokens FILE         Print the token stream.\n"
         << "  saofara --dump-ast FILE            Print the syntax tree.\n"
         << "  saofara --dump-ir FILE             Lower to SAO-IR and print it.\n"
+        << "  saofara --dump-ir-opt FILE         Optimize SAO-IR and print it.\n"
         << "  saofara --help                     Show this help.\n";
 }
 
@@ -246,7 +248,7 @@ int dump_ast(const std::string& path) {
     return compilation.has_errors() ? 1 : 0;
 }
 
-int dump_ir(const std::string& path) {
+int dump_ir(const std::string& path, bool optimize) {
     std::string source;
 
     if (!read_file(path, source)) {
@@ -283,7 +285,27 @@ int dump_ir(const std::string& path) {
         return 1;
     }
 
-    std::cout << saofara::ir::dump_module(lowered.module);
+    saofara::ir::Module module = std::move(lowered.module);
+
+    if (optimize) {
+        saofara::ir::OptimizationResult optimized =
+            saofara::ir::optimize_module(std::move(module));
+
+        const saofara::ir::ValidationResult optimized_validation =
+            saofara::ir::validate_module(optimized.module);
+
+        for (const auto& diagnostic : optimized_validation.diagnostics) {
+            print_diagnostic(diagnostic);
+        }
+
+        if (!optimized_validation.ok) {
+            return 1;
+        }
+
+        module = std::move(optimized.module);
+    }
+
+    std::cout << saofara::ir::dump_module(module);
     return 0;
 }
 
@@ -357,7 +379,17 @@ int main(int argc, char* argv[]) {
             return 2;
         }
 
-        return dump_ir(arguments[1]);
+        return dump_ir(arguments[1], false);
+    }
+
+    if (command == "--dump-ir-opt") {
+        if (arguments.size() != 2) {
+            std::cerr << "error: --dump-ir-opt requires exactly one file\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return dump_ir(arguments[1], true);
     }
 
     if (command == "check" || command == "--check") {

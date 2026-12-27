@@ -1,6 +1,7 @@
 #include "../support/test_support.hpp"
 
 #include "saofara/ir/lowerer.hpp"
+#include "saofara/ir/optimizer.hpp"
 #include "saofara/ir/printer.hpp"
 #include "saofara/ir/validator.hpp"
 
@@ -75,6 +76,37 @@ LoweredProgram lower_valid(std::string_view source, const std::string& label) {
     LoweredProgram result;
     result.text = saofara::ir::dump_module(lowered.module);
     result.module = std::move(lowered.module);
+    return result;
+}
+
+struct OptimizedProgram {
+    saofara::ir::Module module;
+    std::string text;
+    bool changed = false;
+};
+
+OptimizedProgram optimize_valid(LoweredProgram program, const std::string& label) {
+    saofara::ir::OptimizationResult optimized =
+        saofara::ir::optimize_module(std::move(program.module));
+
+    const saofara::ir::ValidationResult validation =
+        saofara::ir::validate_module(optimized.module);
+
+    if (!validation.ok) {
+        std::cerr << "Optimized IR diagnostics for " << label << ":\n";
+
+        for (const auto& diagnostic : validation.diagnostics) {
+            std::cerr << "  " << diagnostic.code << ": "
+                      << diagnostic.message << '\n';
+        }
+
+        fail("Optimized IR must stay valid: " + label);
+    }
+
+    OptimizedProgram result;
+    result.text = saofara::ir::dump_module(optimized.module);
+    result.module = std::move(optimized.module);
+    result.changed = optimized.changed;
     return result;
 }
 
@@ -169,6 +201,30 @@ fn main() -> i32 {
             "IR must contain loop phi nodes");
     require(program.text.find("binary.lt") != std::string::npos,
             "IR must contain a loop comparison");
+}
+
+void test_short_circuit_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+fn main() -> i32 {
+    let value: i32 = 0;
+    if false && (1 / value > 0) {
+        return 1;
+    }
+    if true || (1 / value > 0) {
+        return 0;
+    }
+    return 2;
+}
+)", "short-circuit lowering");
+
+    require(program.text.find("logic.short") != std::string::npos,
+            "IR must contain a short-circuit block");
+    require(program.text.find("logic.rhs") != std::string::npos,
+            "IR must contain a right-hand-side block");
+    require(program.text.find("binary.and") == std::string::npos,
+            "logical and must not be lowered as a binary instruction");
+    require(program.text.find("binary.or") == std::string::npos,
+            "logical or must not be lowered as a binary instruction");
 }
 
 void test_globals() {
@@ -403,6 +459,225 @@ void test_invalid_modules() {
 
         expect_invalid(std::move(module), "literal type mismatch");
     }
+
+    {
+        saofara::ir::Module module;
+        module.source_name = "invalid-branch.sao";
+
+        saofara::ir::Function function;
+        function.name = "main";
+        function.return_type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        const saofara::ir::BlockId entry = function.add_block("entry");
+        function.blocks[entry].terminator.kind =
+            saofara::ir::TerminatorKind::Branch;
+        function.blocks[entry].terminator.target = 99;
+        module.functions.push_back(std::move(function));
+
+        expect_invalid(std::move(module), "invalid branch target");
+    }
+
+    {
+        saofara::ir::Module module;
+        module.source_name = "missing-return-value.sao";
+
+        saofara::ir::Function function;
+        function.name = "main";
+        function.return_type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        const saofara::ir::BlockId entry = function.add_block("entry");
+        function.blocks[entry].terminator.kind =
+            saofara::ir::TerminatorKind::Return;
+        module.functions.push_back(std::move(function));
+
+        expect_invalid(std::move(module), "missing return value");
+    }
+
+    {
+        saofara::ir::Module module;
+        module.source_name = "duplicate-value.sao";
+
+        saofara::ir::Function function;
+        function.name = "main";
+        function.return_type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        const saofara::ir::BlockId entry = function.add_block("entry");
+        const saofara::ir::ValueId value = function.add_value(
+            saofara::types::make_type(saofara::types::TypeKind::I32)
+        );
+
+        for (int index = 0; index < 2; ++index) {
+            saofara::ir::Instruction constant;
+            constant.kind = saofara::ir::InstructionKind::Constant;
+            constant.type = saofara::types::make_type(
+                saofara::types::TypeKind::I32
+            );
+            constant.result = value;
+            constant.literal.kind =
+                saofara::ast::LiteralValue::Kind::SignedInteger;
+            constant.literal.signed_integer = index;
+            function.blocks[entry].instructions.push_back(
+                std::move(constant)
+            );
+        }
+
+        function.blocks[entry].terminator.kind =
+            saofara::ir::TerminatorKind::Return;
+        function.blocks[entry].terminator.value = value;
+        module.functions.push_back(std::move(function));
+
+        expect_invalid(std::move(module), "duplicate value definition");
+    }
+
+    {
+        saofara::ir::Module module;
+        module.source_name = "unreachable-block.sao";
+
+        saofara::ir::Function function;
+        function.name = "main";
+        function.return_type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        const saofara::ir::BlockId entry = function.add_block("entry");
+        const saofara::ir::BlockId orphan = function.add_block("orphan");
+        const saofara::ir::ValueId value = function.add_value(
+            saofara::types::make_type(saofara::types::TypeKind::I32)
+        );
+
+        saofara::ir::Instruction constant;
+        constant.kind = saofara::ir::InstructionKind::Constant;
+        constant.type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        constant.result = value;
+        constant.literal.kind =
+            saofara::ast::LiteralValue::Kind::SignedInteger;
+        constant.literal.signed_integer = 0;
+        function.blocks[entry].instructions.push_back(std::move(constant));
+        function.blocks[entry].terminator.kind =
+            saofara::ir::TerminatorKind::Return;
+        function.blocks[entry].terminator.value = value;
+        function.blocks[orphan].terminator.kind =
+            saofara::ir::TerminatorKind::Unreachable;
+
+        module.functions.push_back(std::move(function));
+        expect_invalid(std::move(module), "unreachable block");
+    }
+}
+
+void test_constant_folding_and_dce() {
+    OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn main() -> i32 {
+    let a: i32 = 2;
+    let b: i32 = 3;
+    let c: i32 = a * b;
+    return c;
+}
+)", "constant folding"), "constant folding");
+
+    require(program.changed, "constant folding must report a change");
+    require(program.text.find("const.i32 6") != std::string::npos,
+            "constant folding must produce 6");
+    require(program.text.find("binary.mul") == std::string::npos,
+            "constant multiplication must be folded away");
+    require(program.text.find("const.i32 2") == std::string::npos,
+            "unused constants must be eliminated");
+    require(program.text.find("const.i32 3") == std::string::npos,
+            "unused constants must be eliminated");
+}
+
+void test_dce_removes_unused_pure_instruction() {
+    const OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn main() -> i32 {
+    let unused: i32 = 42;
+    return 0;
+}
+)", "unused pure value"), "unused pure value");
+
+    require(program.text.find("const.i32 42") == std::string::npos,
+            "unused pure constants must be removed");
+}
+
+void test_dce_preserves_side_effects() {
+    const OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn side() -> i32 {
+    return 1;
+}
+
+fn main() -> i32 {
+    side();
+    return 0;
+}
+)", "call side effects"), "call side effects");
+
+    require(program.text.find("call @side") != std::string::npos,
+            "unused calls must not be removed");
+}
+
+void test_optimizer_preserves_integer_traps() {
+    const OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn main() -> i32 {
+    let maximum: i32 = 2147483647;
+    let one: i32 = 1;
+    let overflow: i32 = maximum + one;
+    return 0;
+}
+)", "overflow preservation"), "overflow preservation");
+
+    require(program.text.find("binary.add") != std::string::npos,
+            "a potentially trapping addition must not be removed");
+}
+
+void test_optimizer_preserves_division_by_zero() {
+    const OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn main() -> i32 {
+    let zero: i32 = 0;
+    let value: i32 = 1 / zero;
+    return 0;
+}
+)", "division by zero preservation"), "division by zero preservation");
+
+    require(program.text.find("binary.div") != std::string::npos,
+            "a division by zero must remain in the IR");
+}
+
+void test_optimizer_folds_comparisons() {
+    const OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn main() -> i32 {
+    let left: i32 = 1;
+    let right: i32 = 2;
+    if left < right {
+        return 0;
+    }
+    return 1;
+}
+)", "comparison folding"), "comparison folding");
+
+    require(program.text.find("const.bool true") != std::string::npos,
+            "integer comparisons must be folded");
+    require(program.text.find("binary.lt") == std::string::npos,
+            "folded comparisons must disappear");
+}
+
+void test_optimizer_float_folding() {
+    const OptimizedProgram program = optimize_valid(lower_valid(R"(
+fn consume(value: f64) -> i32 {
+    return 0;
+}
+
+fn main() -> i32 {
+    let a: f64 = 1.5;
+    let b: f64 = 2.0;
+    let c: f64 = a + b;
+    return consume(c);
+}
+)", "float folding"), "float folding");
+
+    require(program.text.find("const.f64 3.5") != std::string::npos,
+            "floating-point constants must be folded");
 }
 
 } // namespace
@@ -411,11 +686,19 @@ int main() {
     test_straight_line_and_calls();
     test_if_phi();
     test_while_phi();
+    test_short_circuit_lowering();
     test_globals();
     test_negative_literals();
     test_strings_and_floats();
     test_deterministic_dump();
     test_invalid_modules();
+    test_constant_folding_and_dce();
+    test_dce_removes_unused_pure_instruction();
+    test_dce_preserves_side_effects();
+    test_optimizer_preserves_integer_traps();
+    test_optimizer_preserves_division_by_zero();
+    test_optimizer_folds_comparisons();
+    test_optimizer_float_folding();
 
     std::cout << "[PASS] SAO-IR tests\n";
     return EXIT_SUCCESS;
