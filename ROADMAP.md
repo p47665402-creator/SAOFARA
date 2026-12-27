@@ -1,0 +1,182 @@
+# SAOFARA Roadmap
+
+Status: active
+Baseline: SAOFARA 0.1.0 front end and reference interpreter
+Last updated: 2026-12-27
+
+## 1. Current baseline
+
+The following components are implemented and covered by CTest:
+
+- lexer, parser and AST for the complete 0.1.0 grammar;
+- semantic analyzer and static type checker;
+- checked integer arithmetic and constant folding;
+- IEEE 754 floating-point semantics in the reference interpreter;
+- globals, scopes, shadowing, recursion and runtime traps;
+- `check`, `run`, `--dump-tokens` and `--dump-ast` CLI commands;
+- normal, `-Werror` and ASan/UBSan builds.
+
+The reference interpreter is the executable specification of the front end. It
+is not a native code generator.
+
+## 2. Guiding principles
+
+1. Keep every milestone independently testable.
+2. Preserve the 0.1.0 source semantics exactly.
+3. Reject invalid intermediate states instead of relying on the backend.
+4. Keep SAO-IR independent of LLVM.
+5. Add a feature only when its diagnostics and tests are defined.
+6. Keep the reference interpreter working while the native pipeline grows.
+
+## 3. Milestones
+
+### M1. SAO-IR core, lowering and validation
+
+Goal: turn every semantically valid 0.1.0 program into a typed, validated
+control-flow IR.
+
+Scope:
+
+- module, function, basic block, value, instruction and terminator model;
+- typed constants, unary/binary operations, comparisons, logical operations;
+- direct calls, global loads and global stores;
+- branch, conditional branch, return and unreachable terminators;
+- SSA values for locals, with phi nodes for `if` and `while` merges;
+- source-order global initialization in a synthetic initialization function;
+- CFG validation, type validation and dominance checks;
+- textual IR printer and `saofara --dump-ir FILE`;
+- IR lowering and validator tests.
+
+Exit criteria:
+
+- every valid program in the front-end test suite lowers without an internal
+  error;
+- every malformed IR fixture is rejected with a stable `SAO-IR-*` diagnostic;
+- `--dump-ir` output is deterministic;
+- the interpreter remains the reference for observable behavior.
+
+### M2. IR verification and optimization
+
+Goal: make the IR safe to transform.
+
+Scope:
+
+- complete predecessor/successor validation and phi consistency;
+- dominance and definition-before-use verification for all uses;
+- constant folding on IR values;
+- dead instruction and dead block elimination;
+- control-flow simplification;
+- copy propagation and simple common-subexpression elimination;
+- optimizer pass manager with deterministic pass ordering;
+- golden IR tests before/after each pass.
+
+Exit criteria:
+
+- every optimization has a semantic preservation test against the interpreter;
+- invalid IR is rejected before and after every pass.
+
+### M3. Native backend
+
+Goal: compile validated IR to native code.
+
+Scope:
+
+- SAO-IR to LLVM lowering behind `SAOFARA_ENABLE_LLVM`;
+- runtime initialization call before `main`;
+- checked integer arithmetic and trap lowering;
+- IEEE 754 operations;
+- globals and string constants;
+- exit-status handling;
+- object/executable output and link step;
+- native execution tests compared with the interpreter.
+
+Exit criteria:
+
+- the complete 0.1.0 test suite produces the same observable results natively
+  and in the interpreter;
+- runtime traps report the same diagnostic categories.
+
+### M4. Verification and memory safety
+
+Goal: implement the safety properties promised by the specification.
+
+Scope:
+
+- ownership, borrowing and lifetime rules;
+- memory safety analysis;
+- contract declarations and verification conditions;
+- verification diagnostics and proof-status reporting;
+- explicit distinction between verified and unverified properties.
+
+Exit criteria:
+
+- the verification engine accepts all valid core programs;
+- unsafe programs are rejected with stable diagnostics;
+- no successful compilation implies an unproven guarantee.
+
+### M5. Language extensions and modules
+
+Goal: grow beyond the 0.1.0 core without weakening existing guarantees.
+
+Scope, each behind its own specification update:
+
+- modules and imports;
+- structures, enumerations and pattern matching;
+- generics and traits;
+- error-handling expressions;
+- effects, contracts and async programming.
+
+Exit criteria:
+
+- each feature has a grammar change, type rules, semantics, diagnostics and
+  conformance tests;
+- backward compatibility of 0.1.0 programs is preserved.
+
+### M6. Standard library and packaging
+
+Goal: make SAOFARA usable for real programs.
+
+Scope:
+
+- core, string, math, collections, io, filesystem, system and time modules;
+- package manager and dependency integrity;
+- reproducible builds and release packaging;
+- security review of system-facing APIs.
+
+### M7. AI-native tooling
+
+Goal: expose compiler knowledge to agents and humans.
+
+Scope:
+
+- JSON/JSONL diagnostics;
+- machine-readable type and IR inspection;
+- stable source maps;
+- patch validation and correction suggestions;
+- benchmarks and regression corpora.
+
+## 4. Immediate work
+
+M1 is in progress. The first increment adds the SAO-IR model, the AST-to-IR
+lowerer, the IR validator, the textual printer, the `--dump-ir` command and IR
+tests. SSA dominance checking is part of the same increment.
+
+## 5. Non-goals for the current milestone
+
+- LLVM integration;
+- native object emission;
+- memory ownership analysis;
+- standard library APIs;
+- module imports;
+- optimizer passes;
+- binary IR serialization.
+
+## 6. Definition of done
+
+A milestone is done only when:
+
+1. the feature is documented in the relevant specification;
+2. diagnostics have stable identifiers and explanations;
+3. unit tests cover valid and invalid cases;
+4. the full CTest suite passes in normal, `-Werror` and ASan/UBSan builds;
+5. the reference interpreter remains a working semantic oracle.
