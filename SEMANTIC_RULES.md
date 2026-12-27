@@ -1,0 +1,311 @@
+SAOFARA
+
+Official Semantic Rules
+
+Version: 0.1.0
+Status: Initial Design
+Specification: SAOFARA Language Specification 0.1.0
+
+---
+
+1. Purpose
+
+This document defines the semantic rules of the SAOFARA programming language.
+
+It specifies how valid SAOFARA programs must behave independently of their source formatting.
+
+These rules define the meaning of declarations, scopes, variables, functions, expressions and control-flow statements.
+
+---
+
+2. Core Principles
+
+SAOFARA semantic analysis follows these principles:
+
+1. Explicit behavior.
+2. Deterministic evaluation.
+3. Static type safety.
+4. Predictable variable lifetime.
+5. Strict mutability rules.
+6. Consistent scope resolution.
+7. Clear function contracts.
+8. Reliable compiler diagnostics.
+
+A program must not depend on unspecified semantic behavior.
+
+---
+
+3. Identifier Rules
+
+Identifiers are case-sensitive.
+
+The following identifiers are different:
+
+- "counter"
+- "Counter"
+- "COUNTER"
+
+An identifier must follow the lexical rules defined in "GRAMMAR.md".
+
+Reserved keywords cannot be used as identifiers.
+
+---
+
+4. Variable Declarations
+
+Every variable declaration must include:
+
+- An identifier.
+- An explicit type.
+- An initial value.
+
+Example:
+
+let age: i32 = 20;
+
+Type inference is not supported in version 0.1.0.
+
+A declaration without an initial value is invalid.
+
+---
+
+5. Mutability Rules
+
+Variables declared with "let" are immutable.
+
+Example:
+
+let age: i32 = 20;
+
+Reassignment is invalid.
+
+Variables declared with "let mut" are mutable.
+
+Example:
+
+let mut counter: i32 = 0;
+counter = counter + 1;
+
+Only mutable variables may be reassigned.
+
+Mutability does not change the declared type of a variable.
+
+---
+
+6. Scope Rules
+
+SAOFARA uses lexical scoping.
+
+A variable is accessible only within its declared scope and its nested scopes.
+
+The following scopes are defined:
+
+1. Function scope.
+2. Block scope.
+3. Conditional branch scope.
+4. Loop body scope.
+
+A variable declared inside a block is not accessible outside that block.
+
+A variable declared in an outer scope remains accessible inside nested scopes unless shadowed.
+
+---
+
+7. Name Resolution
+
+The compiler resolves identifiers using lexical scope.
+
+When an identifier is referenced:
+
+1. Search the current scope.
+2. Search the enclosing scope.
+3. Continue toward the outermost accessible scope.
+4. Report an error if no declaration is found.
+
+Two variables with the same name cannot be declared in the same scope.
+
+Shadowing an identifier from an outer scope is permitted.
+
+A shadowed variable does not modify the original variable.
+
+---
+
+8. Expression Semantics
+
+Every expression must have a well-defined type.
+
+Expressions must satisfy the type compatibility rules defined in "TYPE_SYSTEM.md".
+
+The compiler must reject invalid operand combinations.
+
+Expression evaluation must follow a deterministic order.
+
+Unless explicitly specified otherwise, operands are evaluated from left to right.
+
+Numeric operations must follow "NUMERIC_SEMANTICS.md".
+
+---
+
+9. Boolean Expressions
+
+Conditions used by "if" and "while" must evaluate to "bool".
+
+Integer values, floating-point values and strings cannot be used directly as conditions.
+
+Example:
+
+let active: bool = true;
+
+if active {
+    let status: i32 = 1;
+}
+
+The following is invalid:
+
+if 10 {
+    let status: i32 = 1;
+}
+
+Logical operations must produce boolean results.
+
+---
+
+10. Conditional Statements
+
+An "if" statement evaluates its condition.
+
+If the condition is true, its associated block executes.
+
+Otherwise, the "else" block executes when present.
+
+Only the selected branch is executed.
+
+Variables declared inside a branch remain local to that branch.
+
+---
+
+11. Loop Semantics
+
+The "while" statement evaluates its condition before each iteration.
+
+If the condition is true, the loop body executes.
+
+If the condition is false, the loop terminates.
+
+A loop body may execute zero or more times.
+
+Variables declared inside the loop body are local to that body.
+
+The behavior of integer operations inside loops remains governed by "NUMERIC_SEMANTICS.md".
+
+---
+
+12. Function Semantics
+
+Functions are declared using the syntax defined in "GRAMMAR.md".
+
+Every function parameter must have an explicit type.
+
+Function arguments must match the declared parameter types.
+
+A function call must provide the required number of arguments.
+
+Function return types are explicit when specified.
+
+If a return type is omitted, the function has the unit type.
+
+Functions with a non-unit return type must return a valid value on every possible execution path.
+
+---
+
+13. Return Statements
+
+A "return" statement terminates execution of the current function.
+
+A function with a non-unit return type must return a value compatible with its declared return type.
+
+A function with unit return type may use:
+
+return;
+
+Returning a value from a unit function is invalid.
+
+A return statement outside a function is invalid.
+
+---
+
+14. Function Overloading
+
+Function overloading is not supported in version 0.1.0.
+
+Two functions cannot have the same name in the same declaration scope.
+
+Function resolution must identify exactly one valid function declaration.
+
+---
+
+15. Evaluation and Side Effects
+
+SAOFARA must define deterministic expression evaluation.
+
+The language must not allow compiler optimizations to change observable program behavior.
+
+An optimization is valid only when it preserves the program's defined semantics.
+
+Side effects must be considered when determining whether an expression can be reordered or eliminated.
+
+---
+
+16. Invalid Semantic Operations
+
+The compiler must reject:
+
+- Use of an undeclared variable.
+- Assignment to an immutable variable.
+- Duplicate declarations in the same scope.
+- Invalid function calls.
+- Invalid return statements.
+- Incompatible expression types.
+- Non-boolean conditions.
+- Invalid operations under the numeric rules.
+
+Each detected problem must produce an appropriate diagnostic.
+
+Diagnostic structure is defined in "DIAGNOSTICS.md".
+
+---
+
+17. Semantic Analysis Requirements
+
+The semantic analysis phase must verify:
+
+1. Identifier declaration and resolution.
+2. Scope accessibility.
+3. Variable mutability.
+4. Type compatibility.
+5. Function declarations.
+6. Function argument compatibility.
+7. Return type correctness.
+8. Condition types.
+9. Control-flow validity.
+10. Required return paths.
+
+The compiler must perform these checks before code generation.
+
+---
+
+18. Implementation Status
+
+This document defines the initial semantic design of SAOFARA.
+
+It does not claim that semantic analysis has been implemented.
+
+All rules must be validated through compiler tests, semantic analysis tests and regression tests.
+
+---
+
+Project: SAOFARA
+Document: Official Semantic Rules
+Version: 0.1.0
+Status: Initial Design
+Repository: p47665402-creator/SAOFARA
