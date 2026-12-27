@@ -153,6 +153,14 @@ inline constexpr std::string_view internal_error = "SAO-RUN-004";
 
 } // namespace runtime_codes
 
+namespace ir_codes {
+
+inline constexpr std::string_view lowering_failure = "SAO-IR-001";
+inline constexpr std::string_view invalid_module = "SAO-IR-002";
+inline constexpr std::string_view unsupported_construct = "SAO-IR-003";
+
+} // namespace ir_codes
+
 } // namespace saofara::diagnostics
 
 #endif // SAOFARA_DIAGNOSTICS_DIAGNOSTIC_HPP

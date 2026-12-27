@@ -85,6 +85,17 @@ target_link_libraries(saofara_ast_printer
     PUBLIC saofara_sema
 )
 
+# SAO-IR library
+add_library(saofara_ir STATIC
+    src/ir/lowerer.cpp
+    src/ir/validator.cpp
+    src/ir/printer.cpp
+)
+
+target_link_libraries(saofara_ir
+    PUBLIC saofara_sema
+)
+
 # Compiler executable
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     add_executable(saofara
@@ -92,7 +103,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     )
 
     target_link_libraries(saofara
-        PRIVATE saofara_runtime saofara_ast_printer
+        PRIVATE saofara_runtime saofara_ast_printer saofara_ir
     )
 else()
     message(STATUS
@@ -169,6 +180,20 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_interpreter_tests
     )
 
+    # SAO-IR unit tests
+    add_executable(saofara_ir_tests
+        tests/ir/ir_tests.cpp
+    )
+
+    target_link_libraries(saofara_ir_tests
+        PRIVATE saofara_runtime saofara_ir
+    )
+
+    add_test(
+        NAME saofara_ir_tests
+        COMMAND saofara_ir_tests
+    )
+
     # CLI integration test
     if(TARGET saofara)
         add_test(
@@ -226,6 +251,15 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
                 -DPATTERN=fn main
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ast.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_dump_ir
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                -DPATTERN=module saofara-ir
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ir.cmake
         )
     endif()
 

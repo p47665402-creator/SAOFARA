@@ -13,11 +13,14 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
 - semantic analyzer and static type checker;
 - compile-time constant folding with checked integer arithmetic;
 - tree-walking reference interpreter with runtime traps;
-- CLI commands for checking, running, token dumping and AST dumping.
+- typed SAO-IR with SSA locals, phi nodes, global initialization, validator and
+  textual printer;
+- CLI commands for checking, running, token dumping, AST dumping and IR
+  dumping.
 
-Not implemented yet: SAO-IR lowering, SSA construction, optimizer, LLVM
-backend, verification engine, modules, standard library, package manager and
-the JSON diagnostic protocol.
+Not implemented yet: IR optimizer, LLVM backend, verification engine, modules,
+standard library, package manager and the JSON diagnostic protocol. See
+[`ROADMAP.md`](ROADMAP.md) for the milestone plan.
 
 ## Build and test
 
@@ -36,6 +39,7 @@ build/saofara check program.sao
 build/saofara run program.sao
 build/saofara --dump-tokens program.sao
 build/saofara --dump-ast program.sao
+build/saofara --dump-ir program.sao
 build/saofara --help
 ```
 
@@ -105,7 +109,8 @@ phase and an explanation. The implemented registries are:
 - `SAO-SEM-001..003`: declarations, scopes and entry point;
 - `SAO-TYPE-001..010`: type checking and return checking;
 - `SAO-NUM-001..007`: numeric validation;
-- `SAO-RUN-001..004`: runtime failures.
+- `SAO-RUN-001..004`: runtime failures;
+- `SAO-IR-001..003`: IR lowering and validation failures.
 
 ## Repository layout
 
@@ -116,19 +121,24 @@ include/saofara/ast         AST and AST printer
 include/saofara/types       primitive types and checked arithmetic
 include/saofara/sema        scopes, declarations and type checking
 include/saofara/runtime     values and reference interpreter
+include/saofara/ir          typed SAO-IR, lowering, validator and printer
 include/saofara/diagnostics diagnostic model and code registry
 src/                        implementation files
 tests/lexer                 lexer unit tests
 tests/parser                parser unit tests
 tests/sema                  semantic and type-checking tests
 tests/runtime               interpreter tests
+tests/ir                    SAO-IR lowering and validation tests
 tests/cli                   CLI integration fixtures and CMake checks
 ```
 
 ## Roadmap
 
-1. SAO-IR and SSA lowering with verifier and golden tests.
+1. SAO-IR core, SSA lowering, validator and golden tests: implemented.
 2. Optimizer passes that preserve checked arithmetic semantics.
 3. Optional LLVM backend behind `SAOFARA_ENABLE_LLVM`.
 4. Verification engine, memory model and contracts.
 5. Modules, standard library, package manager and AI agent protocol.
+
+The detailed milestone plan, exit criteria and non-goals are in
+[`ROADMAP.md`](ROADMAP.md).

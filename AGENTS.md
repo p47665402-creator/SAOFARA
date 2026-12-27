@@ -7,8 +7,9 @@ SAOFARA is an AI-native systems programming language. The specification version 
 
 ## Implemented compiler stages
 
-The repository currently contains a complete front end and a reference
-tree-walking runtime for the 0.1.0 core grammar:
+The repository currently contains a complete front end, a typed SAO-IR lowering
+with SSA locals and phi nodes, and a reference tree-walking runtime for the
+0.1.0 core grammar:
 
 - lexer: `include/saofara/lexer`, `src/lexer`
 - token and source model: `include/saofara/support`, `include/saofara/lexer/token.hpp`
@@ -17,12 +18,13 @@ tree-walking runtime for the 0.1.0 core grammar:
 - semantic analyzer and type checker: `include/saofara/sema`, `src/sema`
 - primitive types and checked integer arithmetic: `include/saofara/types`
 - reference interpreter: `include/saofara/runtime`, `src/runtime`
+- typed SAO-IR, lowering, validator and printer: `include/saofara/ir`, `src/ir`
 - AST printer: `include/saofara/ast/ast_printer.hpp`, `src/ast`
 - CLI: `src/main.cpp`
 
-Not implemented: SAO-IR lowering, SSA construction, optimizer, LLVM backend,
-verification engine, modules, standard library, package manager and JSON
-diagnostic protocol.
+Not implemented: optimizer, LLVM backend, verification engine, modules,
+standard library, package manager and JSON diagnostic protocol. The milestone
+plan is in `ROADMAP.md`.
 
 ## Build and test
 
@@ -41,6 +43,7 @@ build/saofara check FILE
 build/saofara run FILE
 build/saofara --dump-tokens FILE
 build/saofara --dump-ast FILE
+build/saofara --dump-ir FILE
 ```
 
 `run` returns the `i32` value returned by `main` as the process exit status.
@@ -74,6 +77,7 @@ Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
 - `SAO-TYPE-001..010`
 - `SAO-NUM-001..007`
 - `SAO-RUN-001..004`
+- `SAO-IR-001..003`
 
 Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 
@@ -83,6 +87,7 @@ Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 - `tests/parser/parser_tests.cpp`
 - `tests/sema/sema_tests.cpp`
 - `tests/runtime/interpreter_tests.cpp`
+- `tests/ir/ir_tests.cpp`
 - `tests/cli/*.sao` plus CMake driver scripts
 - `tests/support/test_support.hpp` compiles a source string through lexer, parser
   and semantic analyzer for unit tests.

@@ -1,0 +1,1043 @@
+#include "saofara/ir/validator.hpp"
+
+#include <algorithm>
+#include <iterator>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace saofara::ir {
+
+namespace {
+
+class Validator {
+public:
+    explicit Validator(const Module& module)
+        : module_(module) {
+        for (const auto& global : module_.globals) {
+            globals_.emplace(global.name, &global);
+        }
+
+        for (const auto& function : module_.functions) {
+            functions_.emplace(function.name, &function);
+        }
+    }
+
+    [[nodiscard]] ValidationResult run() {
+        validate_module_header();
+
+        for (const auto& function : module_.functions) {
+            validate_function(function);
+        }
+
+        ValidationResult result;
+        result.ok = diagnostics_.empty();
+        result.diagnostics = std::move(diagnostics_);
+        return result;
+    }
+
+private:
+    struct Definition {
+        BlockId block = invalid_block;
+        int index = -1;
+    };
+
+    const Module& module_;
+    std::vector<diagnostics::Diagnostic> diagnostics_;
+    std::map<std::string, const Global*> globals_;
+    std::map<std::string, const Function*> functions_;
+
+    void error(
+        std::string_view message,
+        support::SourceSpan span,
+        std::string_view explanation
+    ) {
+        diagnostics_.push_back(diagnostics::make_diagnostic(
+            diagnostics::ir_codes::invalid_module,
+            diagnostics::Severity::Error,
+            diagnostics::Phase::Verification,
+            message,
+            module_.source_name,
+            span,
+            explanation
+        ));
+    }
+
+    [[nodiscard]] bool valid_type(Type type) const {
+        return types::is_primitive(type.kind);
+    }
+
+    void validate_module_header() {
+        std::set<std::string> global_names;
+        std::set<std::string> function_names;
+
+        for (const auto& global : module_.globals) {
+            if (!global_names.insert(global.name).second) {
+                error(
+                    "duplicate global '" + global.name + "'",
+                    global.span,
+                    "IR global names must be unique within a module."
+                );
+            }
+
+            if (!valid_type(global.type)) {
+                error(
+                    "global '" + global.name + "' has an invalid type",
+                    global.span,
+                    "IR globals must use a primitive SAOFARA type."
+                );
+            }
+        }
+
+        for (const auto& function : module_.functions) {
+            const support::SourceSpan span =
+                function.blocks.empty() ? support::SourceSpan{}
+                                        : function.blocks.front().span;
+
+            if (!function_names.insert(function.name).second) {
+                error(
+                    "duplicate function '" + function.name + "'",
+                    span,
+                    "IR function names must be unique within a module."
+                );
+            }
+
+            if (function.return_type.kind != TypeKind::Unit &&
+                !valid_type(function.return_type)) {
+                error(
+                    "function '" + function.name + "' has an invalid return type",
+                    span,
+                    "IR function return types must be primitive or unit."
+                );
+            }
+        }
+    }
+
+    void validate_function(const Function& function) {
+        if (function.blocks.empty()) {
+            error(
+                "function '" + function.name + "' has no basic blocks",
+                support::SourceSpan{},
+                "Every IR function must contain an entry block."
+            );
+            return;
+        }
+
+        if (function.entry >= function.blocks.size()) {
+            error(
+                "function '" + function.name + "' has an invalid entry block",
+                function.blocks.front().span,
+                "The entry block must exist in the function."
+            );
+            return;
+        }
+
+        std::vector<std::vector<BlockId>> predecessors(function.blocks.size());
+
+        for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+            const BasicBlock& block = function.blocks[index];
+
+            if (block.id != index) {
+                error(
+                    "block identifier does not match its position in function '" +
+                        function.name + "'",
+                    block.span,
+                    "Block identifiers must be contiguous and match their vector "
+                    "position."
+                );
+            }
+
+            if (block.terminator.kind == TerminatorKind::None) {
+                error(
+                    "block '" + block.name + "' has no terminator",
+                    block.span,
+                    "Every basic block must end with exactly one terminator."
+                );
+            }
+
+            const Terminator& terminator = block.terminator;
+
+            if (terminator.kind == TerminatorKind::Branch ||
+                terminator.kind == TerminatorKind::ConditionalBranch) {
+                if (terminator.target >= function.blocks.size()) {
+                    error(
+                        "block '" + block.name + "' branches to an invalid target",
+                        terminator.span,
+                        "Every branch target must refer to a block in the same "
+                        "function."
+                    );
+                } else {
+                    predecessors[terminator.target].push_back(block.id);
+                }
+
+                if (terminator.kind == TerminatorKind::ConditionalBranch) {
+                    if (terminator.false_target >= function.blocks.size()) {
+                        error(
+                            "block '" + block.name +
+                                "' has an invalid false branch target",
+                            terminator.span,
+                            "Every conditional branch target must refer to a block "
+                            "in the same function."
+                        );
+                    } else {
+                        predecessors[terminator.false_target].push_back(block.id);
+                    }
+                }
+            }
+        }
+
+        std::vector<bool> reachable(function.blocks.size(), false);
+        std::vector<BlockId> pending{function.entry};
+        reachable[function.entry] = true;
+
+        while (!pending.empty()) {
+            const BlockId current = pending.back();
+            pending.pop_back();
+            const Terminator& terminator = function.blocks[current].terminator;
+
+            if (terminator.kind == TerminatorKind::Branch &&
+                terminator.target < function.blocks.size() &&
+                !reachable[terminator.target]) {
+                reachable[terminator.target] = true;
+                pending.push_back(terminator.target);
+            }
+
+            if (terminator.kind == TerminatorKind::ConditionalBranch) {
+                if (terminator.target < function.blocks.size() &&
+                    !reachable[terminator.target]) {
+                    reachable[terminator.target] = true;
+                    pending.push_back(terminator.target);
+                }
+
+                if (terminator.false_target < function.blocks.size() &&
+                    !reachable[terminator.false_target]) {
+                    reachable[terminator.false_target] = true;
+                    pending.push_back(terminator.false_target);
+                }
+            }
+        }
+
+        for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+            if (!reachable[index]) {
+                error(
+                    "block '" + function.blocks[index].name +
+                        "' is unreachable from the entry block",
+                    function.blocks[index].span,
+                    "Unreachable blocks must be removed or explicitly modeled."
+                );
+            }
+        }
+
+        std::vector<std::set<BlockId>> dominators(function.blocks.size());
+        std::set<BlockId> all_blocks;
+
+        for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+            all_blocks.insert(static_cast<BlockId>(index));
+        }
+
+        dominators[function.entry] = {function.entry};
+
+        for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+            if (index != function.entry) {
+                dominators[index] = all_blocks;
+            }
+        }
+
+        bool changed = true;
+
+        while (changed) {
+            changed = false;
+
+            for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+                if (index == function.entry) {
+                    continue;
+                }
+
+                std::set<BlockId> next;
+
+                if (!predecessors[index].empty()) {
+                    next = dominators[predecessors[index].front()];
+
+                    for (std::size_t p = 1; p < predecessors[index].size(); ++p) {
+                        std::set<BlockId> intersection;
+                        const auto& other = dominators[predecessors[index][p]];
+
+                        std::set_intersection(
+                            next.begin(),
+                            next.end(),
+                            other.begin(),
+                            other.end(),
+                            std::inserter(intersection, intersection.begin())
+                        );
+                        next = std::move(intersection);
+                    }
+                }
+
+                next.insert(static_cast<BlockId>(index));
+
+                if (next != dominators[index]) {
+                    dominators[index] = std::move(next);
+                    changed = true;
+                }
+            }
+        }
+
+        std::vector<std::optional<Definition>> definitions(
+            function.value_types.size()
+        );
+
+        for (const auto& parameter : function.parameters) {
+            if (parameter.value >= function.value_types.size()) {
+                error(
+                    "function '" + function.name +
+                        "' has a parameter with an invalid value identifier",
+                    parameter.type.span,
+                    "Parameter values must be registered in the function value "
+                    "table."
+                );
+                continue;
+            }
+
+            if (!valid_type(parameter.type)) {
+                error(
+                    "parameter '" + parameter.name + "' has an invalid type",
+                    parameter.type.span,
+                    "IR parameters must use a primitive SAOFARA type."
+                );
+            }
+
+            if (definitions[parameter.value].has_value()) {
+                error(
+                    "function '" + function.name +
+                        "' has a duplicate parameter value",
+                    parameter.type.span,
+                    "Every value must have exactly one definition."
+                );
+            }
+
+            definitions[parameter.value] = Definition{function.entry, -1};
+
+            if (function.value_types[parameter.value] != parameter.type) {
+                error(
+                    "parameter '" + parameter.name + "' type does not match its value",
+                    parameter.type.span,
+                    "The parameter declaration and value table must agree."
+                );
+            }
+        }
+
+        for (std::size_t index = 0; index < function.value_types.size(); ++index) {
+            if (!valid_type(function.value_types[index])) {
+                error(
+                    "function '" + function.name +
+                        "' contains a value with an invalid type",
+                    function.blocks.front().span,
+                    "IR values must use a primitive SAOFARA type."
+                );
+            }
+        }
+
+        for (std::size_t block_index = 0;
+             block_index < function.blocks.size();
+             ++block_index) {
+            const BasicBlock& block = function.blocks[block_index];
+
+            for (std::size_t instruction_index = 0;
+                 instruction_index < block.instructions.size();
+                 ++instruction_index) {
+                const Instruction& instruction = block.instructions[instruction_index];
+
+                if (!instruction.has_result()) {
+                    continue;
+                }
+
+                if (instruction.result >= function.value_types.size()) {
+                    error(
+                        "instruction in block '" + block.name +
+                            "' has an invalid result value",
+                        instruction.span,
+                        "Instruction results must be registered in the function "
+                        "value table."
+                    );
+                    continue;
+                }
+
+                if (definitions[instruction.result].has_value()) {
+                    error(
+                        "value defined more than once in function '" +
+                            function.name + "'",
+                        instruction.span,
+                        "Every IR value must have exactly one definition."
+                    );
+                }
+
+                definitions[instruction.result] = Definition{
+                    block.id,
+                    static_cast<int>(instruction_index)
+                };
+
+                if (function.value_types[instruction.result] != instruction.type) {
+                    error(
+                        "instruction result type does not match the value table",
+                        instruction.span,
+                        "Instruction and value types must agree."
+                    );
+                }
+            }
+        }
+
+        auto check_use = [&](ValueId value, BlockId use_block, int use_index,
+                             support::SourceSpan span, std::string_view context) {
+            if (value >= definitions.size() ||
+                !definitions[value].has_value()) {
+                error(
+                    "undefined value used in " + std::string(context),
+                    span,
+                    "Every operand must refer to a parameter or instruction "
+                    "result defined in the same function."
+                );
+                return;
+            }
+
+            const Definition& definition = *definitions[value];
+
+            if (definition.block == use_block) {
+                if (definition.index >= use_index) {
+                    error(
+                        "value used before its definition in " +
+                            std::string(context),
+                        span,
+                        "SSA values must be defined before they are used in a "
+                        "basic block."
+                    );
+                }
+                return;
+            }
+
+            if (use_block >= dominators.size() ||
+                dominators[use_block].find(definition.block) ==
+                    dominators[use_block].end()) {
+                error(
+                    "value does not dominate its use in " +
+                        std::string(context),
+                    span,
+                    "A definition must dominate every block where its value is "
+                    "used."
+                );
+            }
+        };
+
+        for (std::size_t block_index = 0;
+             block_index < function.blocks.size();
+             ++block_index) {
+            const BasicBlock& block = function.blocks[block_index];
+
+            for (std::size_t instruction_index = 0;
+                 instruction_index < block.instructions.size();
+                 ++instruction_index) {
+                const Instruction& instruction = block.instructions[instruction_index];
+
+                for (const ValueId operand : instruction.operands) {
+                    check_use(
+                        operand,
+                        block.id,
+                        static_cast<int>(instruction_index),
+                        instruction.span,
+                        "instruction operand"
+                    );
+                }
+
+                switch (instruction.kind) {
+                    case InstructionKind::Constant: {
+                        if (!instruction.has_result()) {
+                            error(
+                                "constant instruction has no result",
+                                instruction.span,
+                                "Constant instructions must define a value."
+                            );
+                            break;
+                        }
+
+                        if (!valid_type(instruction.type)) {
+                            error(
+                                "constant instruction has an invalid type",
+                                instruction.span,
+                                "Constants must use a primitive SAOFARA type."
+                            );
+                            break;
+                        }
+
+                        switch (instruction.literal.kind) {
+                            case ast::LiteralValue::Kind::Bool:
+                                if (instruction.type.kind != TypeKind::Bool) {
+                                    error(
+                                        "boolean constant has a non-boolean type",
+                                        instruction.span,
+                                        "Literal kind and instruction type must agree."
+                                    );
+                                }
+                                break;
+                            case ast::LiteralValue::Kind::SignedInteger:
+                                if (!types::is_signed_integer(instruction.type.kind)) {
+                                    error(
+                                        "signed integer constant has a non-signed type",
+                                        instruction.span,
+                                        "Literal kind and instruction type must agree."
+                                    );
+                                }
+                                break;
+                            case ast::LiteralValue::Kind::UnsignedInteger:
+                                if (!types::is_unsigned_integer(instruction.type.kind)) {
+                                    error(
+                                        "unsigned integer constant has a non-unsigned type",
+                                        instruction.span,
+                                        "Literal kind and instruction type must agree."
+                                    );
+                                }
+                                break;
+                            case ast::LiteralValue::Kind::Float:
+                                if (!types::is_float(instruction.type.kind)) {
+                                    error(
+                                        "floating-point constant has a non-floating type",
+                                        instruction.span,
+                                        "Literal kind and instruction type must agree."
+                                    );
+                                }
+                                break;
+                            case ast::LiteralValue::Kind::String:
+                                if (instruction.type.kind != TypeKind::Str) {
+                                    error(
+                                        "string constant has a non-string type",
+                                        instruction.span,
+                                        "Literal kind and instruction type must agree."
+                                    );
+                                }
+                                break;
+                            case ast::LiteralValue::Kind::None:
+                                error(
+                                    "constant instruction has no literal value",
+                                    instruction.span,
+                                    "Constant instructions must carry a typed literal."
+                                );
+                                break;
+                        }
+                        break;
+                    }
+                    case InstructionKind::Unary: {
+                        if (!instruction.has_result()) {
+                            error(
+                                "unary instruction has no result",
+                                instruction.span,
+                                "Unary instructions must define a value."
+                            );
+                            break;
+                        }
+
+                        if (instruction.operands.size() != 1) {
+                            error(
+                                "unary instruction has the wrong operand count",
+                                instruction.span,
+                                "Unary instructions consume exactly one operand."
+                            );
+                            break;
+                        }
+
+                        const Type operand =
+                            function.value_type(instruction.operands[0]);
+
+                        if (instruction.op == lexer::TokenType::Bang) {
+                            if (operand.kind != TypeKind::Bool ||
+                                instruction.type.kind != TypeKind::Bool) {
+                                error(
+                                    "logical not requires bool operands and result",
+                                    instruction.span,
+                                    "The ! operator is defined only for booleans."
+                                );
+                            }
+                        } else if (instruction.op == lexer::TokenType::Minus) {
+                            if (!types::is_signed_integer(operand.kind) &&
+                                !types::is_float(operand.kind)) {
+                                error(
+                                    "unary minus requires a signed numeric operand",
+                                    instruction.span,
+                                    "Unsigned integers, booleans and strings cannot "
+                                    "be negated."
+                                );
+                            }
+
+                            if (instruction.type != operand) {
+                                error(
+                                    "unary minus result type does not match its operand",
+                                    instruction.span,
+                                    "Unary minus preserves the numeric type."
+                                );
+                            }
+                        } else {
+                            error(
+                                "unsupported unary operator in IR",
+                                instruction.span,
+                                "The IR unary instruction received an unknown "
+                                "operator."
+                            );
+                        }
+                        break;
+                    }
+                    case InstructionKind::Binary: {
+                        if (!instruction.has_result()) {
+                            error(
+                                "binary instruction has no result",
+                                instruction.span,
+                                "Binary instructions must define a value."
+                            );
+                            break;
+                        }
+
+                        if (instruction.operands.size() != 2) {
+                            error(
+                                "binary instruction has the wrong operand count",
+                                instruction.span,
+                                "Binary instructions consume exactly two operands."
+                            );
+                            break;
+                        }
+
+                        const Type left =
+                            function.value_type(instruction.operands[0]);
+                        const Type right =
+                            function.value_type(instruction.operands[1]);
+
+                        if (left != right) {
+                            error(
+                                "binary instruction operands have different types",
+                                instruction.span,
+                                "SAOFARA 0.1.0 does not permit implicit conversions."
+                            );
+                            break;
+                        }
+
+                        const auto op = instruction.op;
+                        const bool arithmetic =
+                            op == lexer::TokenType::Plus ||
+                            op == lexer::TokenType::Minus ||
+                            op == lexer::TokenType::Star ||
+                            op == lexer::TokenType::Slash ||
+                            op == lexer::TokenType::Percent;
+
+                        if (arithmetic) {
+                            if (!types::is_numeric(left.kind)) {
+                                error(
+                                    "arithmetic instruction has non-numeric operands",
+                                    instruction.span,
+                                    "Arithmetic is defined only for numeric types."
+                                );
+                            }
+
+                            if (op == lexer::TokenType::Percent &&
+                                !types::is_integer(left.kind)) {
+                                error(
+                                    "remainder instruction has non-integer operands",
+                                    instruction.span,
+                                    "The remainder operator is restricted to integers."
+                                );
+                            }
+
+                            if (instruction.type != left) {
+                                error(
+                                    "arithmetic result type does not match its operands",
+                                    instruction.span,
+                                    "Arithmetic preserves the operand type."
+                                );
+                            }
+                            break;
+                        }
+
+                        const bool relational =
+                            op == lexer::TokenType::Less ||
+                            op == lexer::TokenType::LessEqual ||
+                            op == lexer::TokenType::Greater ||
+                            op == lexer::TokenType::GreaterEqual;
+
+                        if (relational) {
+                            if (!types::is_numeric(left.kind)) {
+                                error(
+                                    "relational instruction has non-numeric operands",
+                                    instruction.span,
+                                    "Relational operators require numeric operands."
+                                );
+                            }
+
+                            if (instruction.type.kind != TypeKind::Bool) {
+                                error(
+                                    "relational instruction does not produce bool",
+                                    instruction.span,
+                                    "Every comparison produces a boolean."
+                                );
+                            }
+                            break;
+                        }
+
+                        const bool equality =
+                            op == lexer::TokenType::EqualEqual ||
+                            op == lexer::TokenType::BangEqual;
+
+                        if (equality) {
+                            if (!types::is_numeric(left.kind) &&
+                                left.kind != TypeKind::Bool &&
+                                left.kind != TypeKind::Str) {
+                                error(
+                                    "equality instruction has unsupported operand types",
+                                    instruction.span,
+                                    "Equality is defined for numeric, boolean and "
+                                    "string values."
+                                );
+                            }
+
+                            if (instruction.type.kind != TypeKind::Bool) {
+                                error(
+                                    "equality instruction does not produce bool",
+                                    instruction.span,
+                                    "Every comparison produces a boolean."
+                                );
+                            }
+                            break;
+                        }
+
+                        const bool logical =
+                            op == lexer::TokenType::AndAnd ||
+                            op == lexer::TokenType::OrOr;
+
+                        if (logical) {
+                            if (left.kind != TypeKind::Bool ||
+                                instruction.type.kind != TypeKind::Bool) {
+                                error(
+                                    "logical instruction requires bool operands and result",
+                                    instruction.span,
+                                    "Logical operators are defined only for booleans."
+                                );
+                            }
+                            break;
+                        }
+
+                        error(
+                            "unsupported binary operator in IR",
+                            instruction.span,
+                            "The IR binary instruction received an unknown operator."
+                        );
+                        break;
+                    }
+                    case InstructionKind::Call: {
+                        const auto callee = functions_.find(instruction.symbol);
+
+                        if (callee == functions_.end()) {
+                            error(
+                                "call refers to unknown function '" +
+                                    instruction.symbol + "'",
+                                instruction.span,
+                                "Every call target must exist in the module."
+                            );
+                            break;
+                        }
+
+                        if (instruction.operands.size() !=
+                            callee->second->parameters.size()) {
+                            error(
+                                "call to '" + instruction.symbol +
+                                    "' has the wrong argument count",
+                                instruction.span,
+                                "Argument count must match the callee signature."
+                            );
+                            break;
+                        }
+
+                        for (std::size_t index = 0;
+                             index < instruction.operands.size();
+                             ++index) {
+                            if (function.value_type(instruction.operands[index]) !=
+                                callee->second->parameters[index].type) {
+                                error(
+                                    "call argument type does not match parameter type",
+                                    instruction.span,
+                                    "Arguments must match the callee signature exactly."
+                                );
+                            }
+                        }
+
+                        if (callee->second->return_type.kind == TypeKind::Unit) {
+                            if (instruction.has_result()) {
+                                error(
+                                    "unit call defines a result value",
+                                    instruction.span,
+                                    "Calls to unit functions must not produce a value."
+                                );
+                            }
+
+                            if (instruction.type.kind != TypeKind::Unit) {
+                                error(
+                                    "unit call has a non-unit instruction type",
+                                    instruction.span,
+                                    "Unit calls must be typed as unit."
+                                );
+                            }
+                        } else {
+                            if (!instruction.has_result()) {
+                                error(
+                                    "non-unit call has no result",
+                                    instruction.span,
+                                    "Calls to non-unit functions must define a value."
+                                );
+                            } else if (instruction.type !=
+                                       callee->second->return_type) {
+                                error(
+                                    "call result type does not match the callee "
+                                    "return type",
+                                    instruction.span,
+                                    "Call result and function signature must agree."
+                                );
+                            }
+                        }
+                        break;
+                    }
+                    case InstructionKind::LoadGlobal: {
+                        const auto global = globals_.find(instruction.symbol);
+
+                        if (global == globals_.end()) {
+                            error(
+                                "load refers to unknown global '" +
+                                    instruction.symbol + "'",
+                                instruction.span,
+                                "Every global load must refer to a declared global."
+                            );
+                            break;
+                        }
+
+                        if (!instruction.has_result()) {
+                            error(
+                                "global load has no result",
+                                instruction.span,
+                                "Global loads must define a value."
+                            );
+                            break;
+                        }
+
+                        if (instruction.type != global->second->type) {
+                            error(
+                                "global load type does not match the global type",
+                                instruction.span,
+                                "The loaded value must preserve the global type."
+                            );
+                        }
+                        break;
+                    }
+                    case InstructionKind::StoreGlobal: {
+                        const auto global = globals_.find(instruction.symbol);
+
+                        if (global == globals_.end()) {
+                            error(
+                                "store refers to unknown global '" +
+                                    instruction.symbol + "'",
+                                instruction.span,
+                                "Every global store must refer to a declared global."
+                            );
+                            break;
+                        }
+
+                        if (instruction.has_result()) {
+                            error(
+                                "global store defines a result",
+                                instruction.span,
+                                "Stores do not produce a value."
+                            );
+                        }
+
+                        if (instruction.operands.size() != 1) {
+                            error(
+                                "global store has the wrong operand count",
+                                instruction.span,
+                                "A global store consumes exactly one value."
+                            );
+                            break;
+                        }
+
+                        if (function.value_type(instruction.operands[0]) !=
+                            global->second->type) {
+                            error(
+                                "global store value type does not match the global "
+                                "type",
+                                instruction.span,
+                                "Stores must preserve the declared global type."
+                            );
+                        }
+                        break;
+                    }
+                    case InstructionKind::Phi: {
+                        if (!instruction.has_result()) {
+                            error(
+                                "phi instruction has no result",
+                                instruction.span,
+                                "Phi instructions must define a value."
+                            );
+                            break;
+                        }
+
+                        if (block.id == function.entry) {
+                            error(
+                                "phi instruction appears in the entry block",
+                                instruction.span,
+                                "The entry block has no predecessor edge for a phi."
+                            );
+                        }
+
+                        if (instruction.incoming.empty()) {
+                            error(
+                                "phi instruction has no incoming values",
+                                instruction.span,
+                                "A phi must merge at least one predecessor edge."
+                            );
+                            break;
+                        }
+
+                        std::set<BlockId> seen;
+
+                        for (const auto& incoming : instruction.incoming) {
+                            if (incoming.block >= function.blocks.size()) {
+                                error(
+                                    "phi incoming edge refers to an invalid block",
+                                    instruction.span,
+                                    "Every phi edge must refer to a predecessor "
+                                    "block."
+                                );
+                                continue;
+                            }
+
+                            const auto& preds = predecessors[block.id];
+
+                            if (std::find(preds.begin(), preds.end(),
+                                          incoming.block) == preds.end()) {
+                                error(
+                                    "phi incoming edge is not a predecessor of its "
+                                    "block",
+                                    instruction.span,
+                                    "Phi edges must correspond to control-flow "
+                                    "predecessors."
+                                );
+                            }
+
+                            if (!seen.insert(incoming.block).second) {
+                                error(
+                                    "phi has duplicate incoming edges for one block",
+                                    instruction.span,
+                                    "Each predecessor block must contribute exactly "
+                                    "one value."
+                                );
+                            }
+
+                            check_use(
+                                incoming.value,
+                                incoming.block,
+                                static_cast<int>(
+                                    function.blocks[incoming.block]
+                                        .instructions.size()
+                                ),
+                                instruction.span,
+                                "phi incoming value"
+                            );
+
+                            if (incoming.value < function.value_types.size() &&
+                                function.value_types[incoming.value] !=
+                                    instruction.type) {
+                                error(
+                                    "phi incoming value type does not match the phi "
+                                    "result",
+                                    instruction.span,
+                                    "All phi inputs and its result must share one "
+                                    "type."
+                                );
+                            }
+                        }
+
+                        if (seen.size() != predecessors[block.id].size()) {
+                            error(
+                                "phi does not cover every predecessor edge",
+                                instruction.span,
+                                "A phi must provide one incoming value per "
+                                "predecessor block."
+                            );
+                        }
+                        break;
+                    }
+                }
+            }
+
+            const Terminator& terminator = block.terminator;
+
+            if (terminator.kind == TerminatorKind::ConditionalBranch) {
+                check_use(
+                    terminator.condition,
+                    block.id,
+                    static_cast<int>(block.instructions.size()),
+                    terminator.span,
+                    "conditional branch condition"
+                );
+
+                if (terminator.condition < function.value_types.size() &&
+                    function.value_types[terminator.condition].kind !=
+                        TypeKind::Bool) {
+                    error(
+                        "conditional branch condition is not bool",
+                        terminator.span,
+                        "Conditional branches consume a boolean value."
+                    );
+                }
+            }
+
+            if (terminator.kind == TerminatorKind::Return) {
+                if (function.return_type.kind == TypeKind::Unit) {
+                    if (terminator.value != invalid_value) {
+                        error(
+                            "unit function returns a value",
+                            terminator.span,
+                            "Unit functions must return without a value."
+                        );
+                    }
+                } else if (terminator.value == invalid_value) {
+                    error(
+                        "non-unit function returns without a value",
+                        terminator.span,
+                        "Every return in a non-unit function must provide a value."
+                    );
+                } else {
+                    check_use(
+                        terminator.value,
+                        block.id,
+                        static_cast<int>(block.instructions.size()),
+                        terminator.span,
+                        "return value"
+                    );
+
+                    if (terminator.value < function.value_types.size() &&
+                        function.value_types[terminator.value] !=
+                            function.return_type) {
+                        error(
+                            "return value type does not match the function return "
+                            "type",
+                            terminator.span,
+                            "Return values must have the declared return type."
+                        );
+                    }
+                }
+            }
+        }
+    }
+};
+
+} // namespace
+
+ValidationResult validate_module(const Module& module) {
+    return Validator(module).run();
+}
+
+} // namespace saofara::ir

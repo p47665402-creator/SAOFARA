@@ -85,12 +85,13 @@ A failed mandatory stage must prevent invalid output from being generated.
 Version 0.1.0 currently implements this subset:
 
 SAOFARA SOURCE -> LEXER -> TOKENS -> PARSER -> AST
--> SEMANTIC ANALYZER -> TYPE CHECKER -> REFERENCE INTERPRETER
+-> SEMANTIC ANALYZER -> TYPE CHECKER
+-> SAO-IR LOWERING -> SAO-IR VALIDATOR -> REFERENCE INTERPRETER
 
-SAO-IR, SSA construction, verification, optimization and the LLVM backend are
-not implemented. The reference interpreter is an executable specification used
-to validate the front end and the numeric, scope and control-flow rules. It is
-not a native code generator.
+The reference interpreter remains the executable specification used to
+validate the front end and the numeric, scope and control-flow rules. It is not
+a native code generator. The verification engine, optimizer and LLVM backend
+are not implemented.
 
 ---
 
@@ -247,6 +248,25 @@ SAO-IR must not depend directly on LLVM internal structures.
 
 Its instruction set, type system and serialization format require a separate specification.
 
+### 10.1 Implemented SAO-IR core
+
+The repository now implements a typed SAO-IR core:
+
+- modules, functions, basic blocks, values, instructions and terminators;
+- typed constants, unary and binary operations, comparisons and logical
+  operations;
+- direct calls, global loads and global stores;
+- branch, conditional branch, return and unreachable terminators;
+- SSA values for locals and parameters, with phi nodes for `if` and `while`
+  merges;
+- source-order global initialization in a synthetic initialization function;
+- CFG, type, phi-consistency and dominance validation;
+- deterministic textual IR output through `saofara --dump-ir FILE`.
+
+The IR is independent of LLVM. Serialization, optimizer passes, the native
+backend and a formal published instruction-set specification remain future
+work.
+
 ---
 
 11. Optimizer
@@ -401,11 +421,12 @@ C++20 is an implementation choice and does not define SAOFARA language semantics
 This document defines the initial compiler architecture.
 
 The lexer, recursive-descent parser, AST, semantic analyzer, type checker,
-constant folder and reference tree-walking interpreter are implemented in
-C++20. They have unit tests, CLI integration tests and stable diagnostics.
+constant folder, typed SAO-IR, SSA lowering for locals, IR validator, textual
+IR printer and reference tree-walking interpreter are implemented in C++20.
+They have unit tests, CLI integration tests and stable diagnostics.
 
-The verification engine, SAO-IR lowering, SSA construction, optimizer, LLVM
-backend, modules, standard library and package manager are not implemented.
+The verification engine, optimizer, LLVM backend, modules, standard library and
+package manager are not implemented.
 
 All remaining components require independent technical specifications,
 implementation and validation.

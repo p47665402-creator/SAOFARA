@@ -1,0 +1,816 @@
+#include "saofara/ir/lowerer.hpp"
+
+#include <optional>
+#include <utility>
+#include <variant>
+
+namespace saofara::ir {
+
+namespace {
+
+bool is_literal_expression(const ast::Expr& expression) {
+    return std::holds_alternative<ast::IntegerLiteralExpr>(expression.node) ||
+           std::holds_alternative<ast::FloatLiteralExpr>(expression.node) ||
+           std::holds_alternative<ast::StringLiteralExpr>(expression.node) ||
+           std::holds_alternative<ast::BoolLiteralExpr>(expression.node);
+}
+
+ast::LiteralValue zero_literal(TypeKind kind) {
+    ast::LiteralValue literal;
+
+    if (kind == TypeKind::Bool) {
+        literal.kind = ast::LiteralValue::Kind::Bool;
+    } else if (types::is_unsigned_integer(kind)) {
+        literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+    } else if (types::is_signed_integer(kind)) {
+        literal.kind = ast::LiteralValue::Kind::SignedInteger;
+    } else if (types::is_float(kind)) {
+        literal.kind = ast::LiteralValue::Kind::Float;
+    } else if (kind == TypeKind::Str) {
+        literal.kind = ast::LiteralValue::Kind::String;
+    }
+
+    return literal;
+}
+
+} // namespace
+
+Lowerer::Lowerer(const ast::Program& program)
+    : program_(program) {
+    module_.source_name = program_.source_name;
+
+    for (const auto& global : program_.globals) {
+        Global entry;
+        entry.name = global.name;
+        entry.type = global.type;
+        entry.mutable_ = global.mutable_;
+        entry.span = global.span;
+        module_.globals.push_back(std::move(entry));
+        globals_.emplace(global.name, &global);
+    }
+
+    for (const auto& function_declaration : program_.functions) {
+        functions_.emplace(function_declaration.name, &function_declaration);
+    }
+}
+
+LoweringResult Lowerer::lower() {
+    global_initializer_name_ = unique_global_initializer_name();
+
+    for (const auto& declaration : program_.functions) {
+        lower_function(declaration);
+    }
+
+    lower_global_initializer();
+
+    LoweringResult result;
+    result.ok = diagnostics_.empty();
+    result.module = std::move(module_);
+    result.diagnostics = std::move(diagnostics_);
+    return result;
+}
+
+Function& Lowerer::function() {
+    return module_.functions[current_function_];
+}
+
+const Function& Lowerer::function() const {
+    return module_.functions[current_function_];
+}
+
+BasicBlock* Lowerer::block() {
+    return function().find_block(current_block_);
+}
+
+const BasicBlock* Lowerer::block() const {
+    return function().find_block(current_block_);
+}
+
+ValueId Lowerer::create_value(Type type) {
+    return function().add_value(type);
+}
+
+void Lowerer::emit(Instruction instruction) {
+    BasicBlock* target = block();
+
+    if (target == nullptr) {
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "cannot emit an instruction outside a basic block",
+            instruction.span,
+            "IR lowering reached an internal state without a current block."
+        );
+        return;
+    }
+
+    target->instructions.push_back(std::move(instruction));
+}
+
+void Lowerer::terminate(Terminator terminator) {
+    BasicBlock* target = block();
+
+    if (target == nullptr) {
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "cannot terminate a missing basic block",
+            terminator.span,
+            "IR lowering reached an internal state without a current block."
+        );
+        return;
+    }
+
+    target->terminator = std::move(terminator);
+    current_block_ = invalid_block;
+}
+
+BlockId Lowerer::start_block(std::string name) {
+    current_block_ = function().add_block(std::move(name));
+    return current_block_;
+}
+
+void Lowerer::lower_function(const ast::FunctionDecl& declaration) {
+    Function lowered;
+    lowered.id = static_cast<FunctionId>(module_.functions.size());
+    lowered.name = declaration.name;
+    lowered.return_type = declaration.return_type;
+    module_.functions.push_back(std::move(lowered));
+
+    current_function_ = static_cast<FunctionId>(module_.functions.size() - 1);
+    current_block_ = invalid_block;
+
+    Env env;
+
+    for (const auto& parameter : declaration.parameters) {
+        const ValueId value = create_value(parameter.type);
+        function().parameters.push_back(
+            Parameter{value, parameter.name, parameter.type}
+        );
+        env[parameter.name] = value;
+    }
+
+    (void)start_block("entry");
+
+    if (!declaration.body) {
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "function '" + declaration.name + "' has no body",
+            declaration.span,
+            "The parser must provide a body before IR lowering."
+        );
+        return;
+    }
+
+    lower_block(*declaration.body, env, false);
+
+    if (current_block_ != invalid_block) {
+        if (declaration.return_type.kind == TypeKind::Unit) {
+            emit_return(invalid_value, declaration.span);
+        } else {
+            terminate(Terminator{
+                TerminatorKind::Unreachable,
+                invalid_value,
+                invalid_block,
+                invalid_block,
+                invalid_value,
+                declaration.span
+            });
+        }
+    }
+}
+
+void Lowerer::lower_global_initializer() {
+    if (program_.globals.empty()) {
+        return;
+    }
+
+    Function lowered;
+    lowered.id = static_cast<FunctionId>(module_.functions.size());
+    lowered.name = global_initializer_name_;
+    lowered.return_type = types::make_type(TypeKind::Unit);
+    module_.functions.push_back(std::move(lowered));
+
+    current_function_ = static_cast<FunctionId>(module_.functions.size() - 1);
+    current_block_ = invalid_block;
+    (void)start_block("entry");
+
+    Env env;
+
+    for (const auto& global : program_.globals) {
+        if (!global.initializer) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "global '" + global.name + "' has no initializer",
+                global.span,
+                "Global variables require an initializer in SAOFARA 0.1.0."
+            );
+            continue;
+        }
+
+        const ValueId value = lower_expression(*global.initializer, env);
+
+        if (value == invalid_value) {
+            continue;
+        }
+
+        Instruction store;
+        store.kind = InstructionKind::StoreGlobal;
+        store.type = global.type;
+        store.operands.push_back(value);
+        store.symbol = global.name;
+        store.span = global.initializer->span;
+        emit(std::move(store));
+    }
+
+    emit_return(invalid_value, support::SourceSpan{});
+}
+
+void Lowerer::lower_block(
+    const ast::Block& source_block,
+    Env& env,
+    bool create_scope
+) {
+    struct SavedBinding {
+        std::string name;
+        std::optional<ValueId> previous;
+    };
+
+    std::vector<SavedBinding> saved;
+
+    if (create_scope) {
+        for (const auto& statement : source_block.statements) {
+            const auto* declaration = std::get_if<ast::LetStmt>(&statement->node);
+
+            if (declaration == nullptr) {
+                continue;
+            }
+
+            const auto iterator = env.find(declaration->name);
+            saved.push_back(SavedBinding{
+                declaration->name,
+                iterator == env.end()
+                    ? std::nullopt
+                    : std::optional<ValueId>(iterator->second)
+            });
+        }
+    }
+
+    for (const auto& statement : source_block.statements) {
+        if (current_block_ == invalid_block) {
+            break;
+        }
+
+        lower_statement(*statement, env);
+    }
+
+    if (create_scope) {
+        for (auto iterator = saved.rbegin(); iterator != saved.rend(); ++iterator) {
+            if (iterator->previous.has_value()) {
+                env[iterator->name] = *iterator->previous;
+            } else {
+                env.erase(iterator->name);
+            }
+        }
+    }
+}
+
+void Lowerer::lower_statement(const ast::Stmt& statement, Env& env) {
+    if (const auto* declaration = std::get_if<ast::LetStmt>(&statement.node)) {
+        if (!declaration->initializer) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "let binding has no initializer",
+                statement.span,
+                "IR lowering expects a semantically valid initializer."
+            );
+            return;
+        }
+
+        const ValueId value = lower_expression(*declaration->initializer, env);
+
+        if (value != invalid_value) {
+            env[declaration->name] = value;
+        }
+
+        return;
+    }
+
+    if (const auto* assignment = std::get_if<ast::AssignStmt>(&statement.node)) {
+        const ValueId value = lower_expression(*assignment->value, env);
+
+        if (value == invalid_value) {
+            return;
+        }
+
+        const auto local = env.find(assignment->name);
+
+        if (local != env.end()) {
+            local->second = value;
+            return;
+        }
+
+        const auto global = globals_.find(assignment->name);
+
+        if (global != globals_.end()) {
+            Instruction store;
+            store.kind = InstructionKind::StoreGlobal;
+            store.type = global->second->type;
+            store.operands.push_back(value);
+            store.symbol = assignment->name;
+            store.span = statement.span;
+            emit(std::move(store));
+            return;
+        }
+
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "assignment target '" + assignment->name + "' was not resolved",
+            statement.span,
+            "IR lowering expects semantic analysis to resolve every assignment."
+        );
+        return;
+    }
+
+    if (const auto* return_statement = std::get_if<ast::ReturnStmt>(&statement.node)) {
+        ValueId value = invalid_value;
+
+        if (return_statement->value) {
+            value = lower_expression(*return_statement->value, env);
+        }
+
+        emit_return(value, return_statement->keyword_span);
+        return;
+    }
+
+    if (const auto* if_statement = std::get_if<ast::IfStmt>(&statement.node)) {
+        lower_if(*if_statement, env);
+        return;
+    }
+
+    if (const auto* while_statement = std::get_if<ast::WhileStmt>(&statement.node)) {
+        lower_while(*while_statement, env);
+        return;
+    }
+
+    if (const auto* expression_statement = std::get_if<ast::ExprStmt>(&statement.node)) {
+        if (expression_statement->expression) {
+            (void)lower_expression(*expression_statement->expression, env);
+        }
+        return;
+    }
+
+    if (const auto* block_statement = std::get_if<ast::BlockStmt>(&statement.node)) {
+        if (block_statement->block) {
+            lower_block(*block_statement->block, env, true);
+        }
+        return;
+    }
+
+    error(
+        diagnostics::ir_codes::unsupported_construct,
+        "unsupported statement during IR lowering",
+        statement.span,
+        "The statement kind is not part of the implemented SAO-IR lowering."
+    );
+}
+
+void Lowerer::lower_if(const ast::IfStmt& statement, Env& env) {
+    const BlockId preheader = current_block_;
+
+    if (!statement.condition) {
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "if statement has no condition",
+            statement.then_block ? statement.then_block->span : support::SourceSpan{},
+            "IR lowering expects a semantically valid condition."
+        );
+        return;
+    }
+
+    const ValueId condition = lower_expression(*statement.condition, env);
+
+    const BlockId then_block = start_block(next_block_name("if.then"));
+    const BlockId else_block = start_block(next_block_name("if.else"));
+
+    current_block_ = preheader;
+    emit_conditional_branch(
+        condition,
+        then_block,
+        else_block,
+        statement.condition->span
+    );
+
+    current_block_ = then_block;
+    Env then_env = env;
+
+    if (statement.then_block) {
+        lower_block(*statement.then_block, then_env, true);
+    }
+
+    const BlockId then_end = current_block_;
+
+    current_block_ = else_block;
+    Env else_env = env;
+
+    if (statement.else_block) {
+        lower_block(*statement.else_block, else_env, true);
+    }
+
+    const BlockId else_end = current_block_;
+
+    if (then_end == invalid_block && else_end == invalid_block) {
+        current_block_ = invalid_block;
+        return;
+    }
+
+    const BlockId merge = start_block(next_block_name("if.end"));
+
+    if (then_end != invalid_block) {
+        current_block_ = then_end;
+        emit_branch(merge, statement.condition->span);
+    }
+
+    if (else_end != invalid_block) {
+        current_block_ = else_end;
+        emit_branch(merge, statement.condition->span);
+    }
+
+    current_block_ = merge;
+
+    if (then_end != invalid_block && else_end != invalid_block) {
+        Env merged;
+
+        for (const auto& [name, then_value] : then_env) {
+            const auto other = else_env.find(name);
+
+            if (other == else_env.end()) {
+                continue;
+            }
+
+            if (then_value == other->second) {
+                merged[name] = then_value;
+                continue;
+            }
+
+            const Type value_type = function().value_type(then_value);
+            const ValueId phi = emit_phi(
+                value_type,
+                {
+                    PhiIncoming{then_value, then_end},
+                    PhiIncoming{other->second, else_end}
+                },
+                statement.condition->span
+            );
+            merged[name] = phi;
+        }
+
+        env = std::move(merged);
+    } else if (then_end != invalid_block) {
+        env = std::move(then_env);
+    } else {
+        env = std::move(else_env);
+    }
+}
+
+void Lowerer::lower_while(const ast::WhileStmt& statement, Env& env) {
+    const BlockId preheader = current_block_;
+
+    if (!statement.condition) {
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "while statement has no condition",
+            statement.body ? statement.body->span : support::SourceSpan{},
+            "IR lowering expects a semantically valid condition."
+        );
+        return;
+    }
+
+    const BlockId header = start_block(next_block_name("while.header"));
+    const BlockId body = start_block(next_block_name("while.body"));
+    const BlockId exit = start_block(next_block_name("while.exit"));
+
+    current_block_ = preheader;
+    emit_branch(header, statement.condition->span);
+    current_block_ = header;
+
+    Env header_env = env;
+    std::map<std::string, ValueId> phis;
+
+    for (const auto& [name, value] : env) {
+        const ValueId phi = emit_phi(
+            function().value_type(value),
+            {PhiIncoming{value, preheader}},
+            statement.condition->span
+        );
+        header_env[name] = phi;
+        phis[name] = phi;
+    }
+
+    const ValueId condition = lower_expression(*statement.condition, header_env);
+    emit_conditional_branch(
+        condition,
+        body,
+        exit,
+        statement.condition->span
+    );
+
+    current_block_ = body;
+    Env body_env = header_env;
+
+    if (statement.body) {
+        lower_block(*statement.body, body_env, true);
+    }
+
+    const BlockId body_end = current_block_;
+
+    if (body_end != invalid_block) {
+        for (const auto& [name, phi] : phis) {
+            const auto iterator = body_env.find(name);
+            const ValueId incoming = iterator == body_env.end()
+                ? phi
+                : iterator->second;
+
+            for (auto& instruction : function().blocks[header].instructions) {
+                if (instruction.result == phi) {
+                    instruction.incoming.push_back(
+                        PhiIncoming{incoming, body_end}
+                    );
+                    break;
+                }
+            }
+        }
+
+        current_block_ = body_end;
+        emit_branch(header, statement.condition->span);
+    }
+
+    current_block_ = exit;
+    env = std::move(header_env);
+}
+
+ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
+    if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
+        if (unary->operand && is_literal_expression(*unary->operand) &&
+            expression.constant.has_value()) {
+            return emit_constant(expression, expression.constant);
+        }
+    }
+
+    if (is_literal_expression(expression)) {
+        if (!expression.constant.has_value()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "literal expression has no typed constant",
+                expression.span,
+                "IR lowering expects the type checker to assign a constant "
+                "value to every literal."
+            );
+            return invalid_value;
+        }
+
+        return emit_constant(expression, expression.constant);
+    }
+
+    if (const auto* identifier = std::get_if<ast::IdentifierExpr>(&expression.node)) {
+        const auto local = env.find(identifier->name);
+
+        if (local != env.end()) {
+            return local->second;
+        }
+
+        if (globals_.find(identifier->name) == globals_.end()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "identifier '" + identifier->name + "' was not resolved",
+                expression.span,
+                "IR lowering expects semantic analysis to resolve every name."
+            );
+            return invalid_value;
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction load;
+        load.kind = InstructionKind::LoadGlobal;
+        load.type = expression.type;
+        load.result = value;
+        load.symbol = identifier->name;
+        load.span = expression.span;
+        emit(std::move(load));
+        return value;
+    }
+
+    if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
+        if (!unary->operand) {
+            return invalid_value;
+        }
+
+        const ValueId operand = lower_expression(*unary->operand, env);
+
+        if (operand == invalid_value) {
+            return invalid_value;
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::Unary;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.op = unary->op;
+        instruction.operands.push_back(operand);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
+    if (const auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
+        if (!binary->left || !binary->right) {
+            return invalid_value;
+        }
+
+        const ValueId left = lower_expression(*binary->left, env);
+        const ValueId right = lower_expression(*binary->right, env);
+
+        if (left == invalid_value || right == invalid_value) {
+            return invalid_value;
+        }
+
+        return emit_binary(
+            binary->op,
+            left,
+            right,
+            expression.type,
+            expression.span
+        );
+    }
+
+    if (const auto* call = std::get_if<ast::CallExpr>(&expression.node)) {
+        std::vector<ValueId> arguments;
+        arguments.reserve(call->arguments.size());
+
+        for (const auto& argument : call->arguments) {
+            const ValueId value = lower_expression(*argument, env);
+
+            if (value == invalid_value) {
+                return invalid_value;
+            }
+
+            arguments.push_back(value);
+        }
+
+        if (functions_.find(call->callee) == functions_.end()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "call target '" + call->callee + "' was not resolved",
+                call->callee_span,
+                "IR lowering expects semantic analysis to resolve every call."
+            );
+            return invalid_value;
+        }
+
+        ValueId value = invalid_value;
+
+        if (expression.type.kind != TypeKind::Unit) {
+            value = create_value(expression.type);
+        }
+
+        Instruction instruction;
+        instruction.kind = InstructionKind::Call;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.operands = std::move(arguments);
+        instruction.symbol = call->callee;
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
+    error(
+        diagnostics::ir_codes::unsupported_construct,
+        "unsupported expression during IR lowering",
+        expression.span,
+        "The expression kind is not part of the implemented SAO-IR lowering."
+    );
+    return invalid_value;
+}
+
+ValueId Lowerer::emit_constant(
+    const ast::Expr& expression,
+    const ast::LiteralValue& literal
+) {
+    const ValueId value = create_value(expression.type);
+
+    Instruction instruction;
+    instruction.kind = InstructionKind::Constant;
+    instruction.type = expression.type;
+    instruction.result = value;
+    instruction.literal = literal.kind == ast::LiteralValue::Kind::None
+        ? zero_literal(expression.type.kind)
+        : literal;
+    instruction.span = expression.span;
+    emit(std::move(instruction));
+    return value;
+}
+
+ValueId Lowerer::emit_binary(
+    lexer::TokenType op,
+    ValueId left,
+    ValueId right,
+    Type type,
+    support::SourceSpan span
+) {
+    const ValueId value = create_value(type);
+
+    Instruction instruction;
+    instruction.kind = InstructionKind::Binary;
+    instruction.type = type;
+    instruction.result = value;
+    instruction.op = op;
+    instruction.operands = {left, right};
+    instruction.span = span;
+    emit(std::move(instruction));
+    return value;
+}
+
+ValueId Lowerer::emit_phi(
+    Type type,
+    std::vector<PhiIncoming> incoming,
+    support::SourceSpan span
+) {
+    const ValueId value = create_value(type);
+
+    Instruction instruction;
+    instruction.kind = InstructionKind::Phi;
+    instruction.type = type;
+    instruction.result = value;
+    instruction.incoming = std::move(incoming);
+    instruction.span = span;
+    emit(std::move(instruction));
+    return value;
+}
+
+void Lowerer::emit_branch(BlockId target, support::SourceSpan span) {
+    Terminator terminator;
+    terminator.kind = TerminatorKind::Branch;
+    terminator.target = target;
+    terminator.span = span;
+    terminate(std::move(terminator));
+}
+
+void Lowerer::emit_conditional_branch(
+    ValueId condition,
+    BlockId true_target,
+    BlockId false_target,
+    support::SourceSpan span
+) {
+    Terminator terminator;
+    terminator.kind = TerminatorKind::ConditionalBranch;
+    terminator.condition = condition;
+    terminator.target = true_target;
+    terminator.false_target = false_target;
+    terminator.span = span;
+    terminate(std::move(terminator));
+}
+
+void Lowerer::emit_return(ValueId value, support::SourceSpan span) {
+    Terminator terminator;
+    terminator.kind = TerminatorKind::Return;
+    terminator.value = value;
+    terminator.span = span;
+    terminate(std::move(terminator));
+}
+
+std::string Lowerer::next_block_name(std::string_view prefix) {
+    return std::string(prefix) + "." +
+           std::to_string(function().blocks.size());
+}
+
+std::string Lowerer::unique_global_initializer_name() const {
+    std::string name = "__saofara_init_globals";
+    std::size_t suffix = 0;
+
+    while (functions_.find(name) != functions_.end() ||
+           module_.find_function(name) != nullptr) {
+        ++suffix;
+        name = "__saofara_init_globals_" + std::to_string(suffix);
+    }
+
+    return name;
+}
+
+void Lowerer::error(
+    std::string_view code,
+    std::string_view message,
+    support::SourceSpan span,
+    std::string_view explanation
+) {
+    diagnostics_.push_back(diagnostics::make_diagnostic(
+        code,
+        diagnostics::Severity::Error,
+        diagnostics::Phase::CodeGeneration,
+        message,
+        module_.source_name,
+        span,
+        explanation
+    ));
+}
+
+} // namespace saofara::ir

@@ -1,5 +1,8 @@
 #include "saofara/ast/ast_printer.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
+#include "saofara/ir/lowerer.hpp"
+#include "saofara/ir/printer.hpp"
+#include "saofara/ir/validator.hpp"
 #include "saofara/lexer/lexer.hpp"
 #include "saofara/parser/parser.hpp"
 #include "saofara/runtime/interpreter.hpp"
@@ -58,6 +61,7 @@ void print_usage(std::ostream& output) {
         << "  saofara run FILE                   Compile and execute FILE.\n"
         << "  saofara --dump-tokens FILE         Print the token stream.\n"
         << "  saofara --dump-ast FILE            Print the syntax tree.\n"
+        << "  saofara --dump-ir FILE             Lower to SAO-IR and print it.\n"
         << "  saofara --help                     Show this help.\n";
 }
 
@@ -242,6 +246,47 @@ int dump_ast(const std::string& path) {
     return compilation.has_errors() ? 1 : 0;
 }
 
+int dump_ir(const std::string& path) {
+    std::string source;
+
+    if (!read_file(path, source)) {
+        std::cerr << "error: cannot read '" << path << "'\n";
+        return 2;
+    }
+
+    Compilation compilation = compile_source(std::move(source), path);
+    print_diagnostics(compilation);
+
+    if (compilation.has_errors() || !compilation.program) {
+        return 1;
+    }
+
+    saofara::ir::Lowerer lowerer(*compilation.program);
+    saofara::ir::LoweringResult lowered = lowerer.lower();
+
+    for (const auto& diagnostic : lowered.diagnostics) {
+        print_diagnostic(diagnostic);
+    }
+
+    if (!lowered.ok) {
+        return 1;
+    }
+
+    const saofara::ir::ValidationResult validation =
+        saofara::ir::validate_module(lowered.module);
+
+    for (const auto& diagnostic : validation.diagnostics) {
+        print_diagnostic(diagnostic);
+    }
+
+    if (!validation.ok) {
+        return 1;
+    }
+
+    std::cout << saofara::ir::dump_module(lowered.module);
+    return 0;
+}
+
 int run_file(const std::string& path) {
     std::string source;
 
@@ -303,6 +348,16 @@ int main(int argc, char* argv[]) {
         }
 
         return dump_ast(arguments[1]);
+    }
+
+    if (command == "--dump-ir") {
+        if (arguments.size() != 2) {
+            std::cerr << "error: --dump-ir requires exactly one file\n\n";
+            print_usage(std::cerr);
+            return 2;
+        }
+
+        return dump_ir(arguments[1]);
     }
 
     if (command == "check" || command == "--check") {

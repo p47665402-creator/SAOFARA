@@ -157,9 +157,17 @@ Scope:
 
 ## 4. Immediate work
 
-M1 is in progress. The first increment adds the SAO-IR model, the AST-to-IR
-lowerer, the IR validator, the textual printer, the `--dump-ir` command and IR
-tests. SSA dominance checking is part of the same increment.
+M1 is in progress. The first increment is implemented:
+
+- typed SAO-IR module, function, block, value, instruction and terminator model;
+- AST-to-IR lowering with SSA locals, phi nodes and global initialization;
+- CFG, type, phi-consistency and dominance validator;
+- deterministic textual printer and `saofara --dump-ir FILE`;
+- IR unit tests and CLI integration test.
+
+Remaining M1 work: broaden malformed-IR coverage, document the instruction set
+as a standalone specification, and add golden fixtures for every grammar
+construct.
 
 ## 5. Non-goals for the current milestone
 

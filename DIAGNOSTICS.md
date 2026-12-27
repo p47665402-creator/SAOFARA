@@ -85,6 +85,7 @@ PARSE| Syntax analysis
 SEM| Semantic analysis
 TYPE| Type checking
 NUM| Numeric operations
+IR| Intermediate representation lowering and validation
 MEM| Memory safety
 VERIFY| Program verification
 AGENT| AI agent interface
@@ -346,9 +347,16 @@ SAO-RUN-002| Execution step limit exceeded
 SAO-RUN-003| Missing entry point
 SAO-RUN-004| Internal runtime state error
 
+15.7 SAO-IR Diagnostics
+
+Code| Description
+SAO-IR-001| IR lowering failure
+SAO-IR-002| Invalid SAO-IR module
+SAO-IR-003| Unsupported construct during IR lowering
+
 Additional categories require dedicated diagnostic definitions before implementation.
 
-15.7 Current Implementation Note
+15.8 Current Implementation Note
 
 The reference compiler emits SAO-TYPE-006 for numeric literal range errors and
 keeps SAO-NUM-005 reserved. Runtime integer traps reuse SAO-NUM-001 through
@@ -377,8 +385,8 @@ Tests must verify both the diagnostic content and its structured representation.
 
 The compiler implements structured in-memory diagnostics with stable
 identifiers, severity, phase, source range, explanation and human-readable
-terminal output. Lexer, parser, semantic, type, numeric and runtime diagnostics
-are covered by unit and CLI tests.
+terminal output. Lexer, parser, semantic, type, numeric, runtime and SAO-IR
+diagnostics are covered by unit and CLI tests.
 
 The JSON and JSONL protocols, related locations, correction suggestions and
 the AI agent diagnostic interface are not implemented yet.
