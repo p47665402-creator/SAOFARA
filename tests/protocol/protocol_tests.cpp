@@ -124,9 +124,9 @@ void test_json_round_trip() {
         "{\"text\":\"caf\\u00e9 \\uD83D\\uDE00\"}",
         "unicode"
     );
+    const std::string expected_unicode = "caf\xc3\xa9 \xF0\x9F\x98\x80";
     require(
-        required_string(unicode, "text", "unicode") ==
-            "caf\u00e9 \U0001F600",
+        required_string(unicode, "text", "unicode") == expected_unicode,
         "unicode escapes must decode to UTF-8"
     );
 
