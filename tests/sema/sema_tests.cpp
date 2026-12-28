@@ -408,6 +408,51 @@ void test_numeric_errors() {
     );
 }
 
+void test_local_type_inference() {
+    auto compilation = test_support::compile_source(R"(
+struct Point { x: i32, y: i32 }
+fn main() -> i32 {
+    let inferred = 40;
+    let mut total = inferred + 2;
+    let flag = true;
+    let pair = (total, flag);
+    let point = Point { x: pair.0, y: 0 };
+    total = total + point.x;
+    return total;
+}
+)");
+    require(!compilation.has_errors(),
+            "Local variables without annotations must infer their initializer type.");
+    require(compilation.program.has_value(),
+            "Inferred local declarations must produce an AST.");
+
+    const auto& statements = compilation.program->functions[0].body->statements;
+    const auto& inferred = std::get<saofara::ast::LetStmt>(statements[0]->node);
+    const auto& total = std::get<saofara::ast::LetStmt>(statements[1]->node);
+    const auto& flag = std::get<saofara::ast::LetStmt>(statements[2]->node);
+    const auto& pair = std::get<saofara::ast::LetStmt>(statements[3]->node);
+    const auto& point = std::get<saofara::ast::LetStmt>(statements[4]->node);
+
+    require(inferred.type.kind == saofara::types::TypeKind::I32,
+            "Integer literal inference must default to i32.");
+    require(total.type.kind == saofara::types::TypeKind::I32,
+            "Binary expression inference must preserve its resolved type.");
+    require(flag.type.kind == saofara::types::TypeKind::Bool,
+            "Boolean literal inference must produce bool.");
+    require(pair.type.kind == saofara::types::TypeKind::Tuple &&
+                pair.type.elements.size() == 2,
+            "Tuple initializer inference must preserve its structural type.");
+    require(point.type.kind == saofara::types::TypeKind::Struct &&
+                point.type.struct_name == "Point",
+            "Struct initializer inference must preserve its nominal type.");
+
+    expect_error(
+        "fn main() -> i32 { let value: i64 = true; return 0; }",
+        "SAO-TYPE-001",
+        "explicit annotations remain authoritative"
+    );
+}
+
 void test_tuple_types() {
     expect_valid(R"(
 fn swap(pair: (i32, i32)) -> (i32, i32) {
@@ -1042,6 +1087,7 @@ int main() {
     test_mutability_and_type_errors();
     test_operator_errors();
     test_numeric_errors();
+    test_local_type_inference();
     test_tuple_types();
     test_array_types();
     test_struct_types();
