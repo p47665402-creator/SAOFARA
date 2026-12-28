@@ -1893,6 +1893,53 @@ fn main() -> i32 {
 )", "enum match wildcard fallback");
 }
 
+
+void test_nested_enum_pattern_lowering() {
+    require_optimizer_preserves(R"(
+enum Inner {
+    Some(i32),
+    None,
+}
+
+enum Outer {
+    Wrapped(Inner),
+    Empty,
+}
+
+fn main() -> i32 {
+    let inner: Inner = Inner::Some(42);
+    let outer_value: Outer = Outer::Wrapped(inner);
+    return match outer_value {
+        Outer::Wrapped(Inner::Some(number)) => number,
+        Outer::Wrapped(Inner::None) => 0,
+        Outer::Empty => -1,
+    };
+}
+)", "nested enum pattern lowering and payload binding");
+
+    require_optimizer_preserves(R"(
+enum Inner {
+    Some(i32),
+    None,
+}
+
+enum Outer {
+    Wrapped(Inner),
+    Empty,
+}
+
+fn main() -> i32 {
+    let inner: Inner = Inner::None;
+    let outer_value: Outer = Outer::Wrapped(inner);
+    return match outer_value {
+        Outer::Wrapped(Inner::Some(number)) => number,
+        Outer::Wrapped(Inner::None) => 17,
+        Outer::Empty => -1,
+    };
+}
+)", "nested enum tag mismatch falls through safely");
+}
+
 } // namespace
 
 int main() {
@@ -1909,6 +1956,7 @@ int main() {
     test_enum_metadata_lowering();
     test_enum_construction_lowering();
     test_enum_match_lowering();
+    test_nested_enum_pattern_lowering();
     test_deterministic_dump();
     test_invalid_modules();
     test_constant_folding_and_dce();
