@@ -221,6 +221,61 @@ void SemanticAnalyzer::collect_functions() {
     }
 }
 
+void SemanticAnalyzer::validate_declared_type(
+    const ast::Type& type,
+    support::SourceSpan span,
+    bool allow_tuple
+) {
+    if (type.kind != TypeKind::Tuple) {
+        return;
+    }
+
+    if (!allow_tuple) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "tuple variables are not supported at global scope",
+            span,
+            "Tuple values are currently restricted to function parameters, "
+            "returns and local variables."
+        );
+        return;
+    }
+
+    if (type.elements.size() < 2) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "a tuple type requires at least two elements",
+            span,
+            "Write tuple types as '(T1, T2, ...)'."
+        );
+        return;
+    }
+
+    for (const ast::Type& element : type.elements) {
+        if (element.kind == TypeKind::Tuple) {
+            validate_declared_type(element, span, true);
+            continue;
+        }
+
+        if (!types::is_copyable(element.kind) ||
+            types::is_reference(element.kind)) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "tuple element type '" +
+                    std::string(types::format_type(element)) +
+                    "' is not supported",
+                span,
+                "Tuple elements must be copyable non-reference primitive "
+                "values; 'str', '&str' and '&mut str' are not supported in "
+                "tuples yet."
+            );
+        }
+    }
+}
+
 void SemanticAnalyzer::check_global(
     ast::GlobalDecl& declaration,
     std::size_t index
@@ -228,6 +283,7 @@ void SemanticAnalyzer::check_global(
     checking_global_ = true;
     visible_globals_ = index;
 
+    validate_declared_type(declaration.type, declaration.name_span, false);
     if (types::is_reference(declaration.type.kind)) {
         error(
             diagnostics::ownership_codes::reference_escape,
@@ -250,6 +306,12 @@ void SemanticAnalyzer::check_global(
 }
 
 void SemanticAnalyzer::check_function(ast::FunctionDecl& function) {
+    validate_declared_type(function.return_type, function.name_span, true);
+
+    for (const auto& parameter : function.parameters) {
+        validate_declared_type(parameter.type, parameter.span, true);
+    }
+
     if (types::is_reference(function.return_type.kind)) {
         error(
             diagnostics::ownership_codes::reference_escape,
@@ -745,6 +807,26 @@ void SemanticAnalyzer::check_ownership_reads(const ast::Expr& expression) {
         return;
     }
 
+    if (const auto* tuple = std::get_if<ast::TupleLiteralExpr>(
+            &expression.node)) {
+        for (const auto& element : tuple->elements) {
+            if (element) {
+                check_ownership_reads(*element);
+            }
+        }
+
+        return;
+    }
+
+    if (const auto* access = std::get_if<ast::TupleAccessExpr>(
+            &expression.node)) {
+        if (access->base) {
+            check_ownership_reads(*access->base);
+        }
+
+        return;
+    }
+
     if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
         if (unary->operand) {
             check_ownership_reads(*unary->operand);
@@ -961,6 +1043,12 @@ void SemanticAnalyzer::check_block(ast::Block& block, bool create_scope) {
 
 void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
     if (auto* declaration = std::get_if<ast::LetStmt>(&statement.node)) {
+        validate_declared_type(
+            declaration->type,
+            declaration->name_span,
+            true
+        );
+
         if (declaration->initializer) {
             check_expr(*declaration->initializer, &declaration->type);
             require_transfer(*declaration->initializer, "initializer");
@@ -1313,8 +1401,8 @@ ast::Type SemanticAnalyzer::finish_expr(
             mismatch_code,
             diagnostics::Phase::TypeChecking,
             "type mismatch: expected '" +
-                std::string(types::type_name(expected->kind)) +
-                "', found '" + std::string(types::type_name(actual.kind)) + "'",
+                types::format_type(*expected) +
+                "', found '" + types::format_type(actual) + "'",
             expression.span,
             "SAOFARA 0.1.0 uses strong static typing and does not perform "
             "implicit conversions."
@@ -1403,6 +1491,14 @@ ast::Type SemanticAnalyzer::check_expr(
 
     if (auto* call = std::get_if<ast::CallExpr>(&expression.node)) {
         return check_call(expression, *call, expected, mismatch_code);
+    }
+
+    if (auto* tuple = std::get_if<ast::TupleLiteralExpr>(&expression.node)) {
+        return check_tuple_literal(expression, *tuple, expected, mismatch_code);
+    }
+
+    if (auto* access = std::get_if<ast::TupleAccessExpr>(&expression.node)) {
+        return check_tuple_access(expression, *access, expected, mismatch_code);
     }
 
     error(
@@ -2181,6 +2277,104 @@ ast::Type SemanticAnalyzer::check_binary(
 
     expression.type = types::make_type(TypeKind::Invalid);
     return expression.type;
+}
+
+ast::Type SemanticAnalyzer::check_tuple_literal(
+    ast::Expr& expression,
+    ast::TupleLiteralExpr& tuple,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    ast::Type actual;
+    actual.kind = TypeKind::Tuple;
+    actual.span = expression.span;
+
+    const bool expected_tuple =
+        expected != nullptr && expected->kind == TypeKind::Tuple;
+
+    for (std::size_t index = 0; index < tuple.elements.size(); ++index) {
+        const ast::Type* element_expected =
+            expected_tuple && index < expected->elements.size()
+                ? &expected->elements[index]
+                : nullptr;
+        const ast::Type element = check_expr(
+            *tuple.elements[index],
+            element_expected,
+            mismatch_code
+        );
+        actual.elements.push_back(element);
+    }
+
+    if (expected_tuple &&
+        actual.elements.size() != expected->elements.size()) {
+        error(
+            mismatch_code,
+            diagnostics::Phase::TypeChecking,
+            "tuple arity mismatch: expected '" +
+                types::format_type(*expected) + "', found '" +
+                types::format_type(actual) + "'",
+            expression.span,
+            "Tuple literals must supply exactly one expression per declared "
+            "element."
+        );
+        expression.type = actual;
+        return actual;
+    }
+
+    validate_declared_type(actual, expression.span, true);
+    return finish_expr(expression, actual, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_tuple_access(
+    ast::Expr& expression,
+    ast::TupleAccessExpr& access,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    if (!access.base) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const ast::Type base = check_expr(*access.base);
+
+    if (base.kind == TypeKind::Invalid) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (base.kind != TypeKind::Tuple) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "tuple field access requires a tuple value, found '" +
+                types::format_type(base) + "'",
+            expression.span,
+            "Field access uses a zero-based index, as in 'value.0'."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (access.index >= base.elements.size()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "tuple index " + std::to_string(access.index) +
+                " is out of range for '" + types::format_type(base) + "'",
+            access.index_span,
+            "Tuple indices are zero-based and must name an existing element."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    return finish_expr(
+        expression,
+        base.elements[access.index],
+        expected,
+        mismatch_code
+    );
 }
 
 ast::Type SemanticAnalyzer::check_call(

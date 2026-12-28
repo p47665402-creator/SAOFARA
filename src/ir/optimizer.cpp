@@ -40,6 +40,8 @@ using ast::LiteralValue;
         case InstructionKind::StoreGlobal:
         case InstructionKind::StoreLocal:
         case InstructionKind::StoreIndirect:
+        case InstructionKind::Tuple:
+        case InstructionKind::Extract:
             return false;
     }
 

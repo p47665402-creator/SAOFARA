@@ -40,7 +40,7 @@ private:
     void print_global(const GlobalDecl& global) {
         line(std::string("global ") + (global.mutable_ ? "mut " : "") +
              global.name + ": " +
-             std::string(types::type_name(global.type.kind)));
+             std::string(types::format_type(global.type)));
 
         if (global.initializer) {
             ++indent_;
@@ -58,8 +58,8 @@ private:
             }
 
             header += function.parameters[index].name + ": " +
-                      std::string(types::type_name(
-                          function.parameters[index].type.kind
+                      std::string(types::format_type(
+                          function.parameters[index].type
                       ));
         }
 
@@ -67,7 +67,7 @@ private:
 
         if (function.return_type.kind != types::TypeKind::Unit) {
             header += " -> " +
-                      std::string(types::type_name(function.return_type.kind));
+                      std::string(types::format_type(function.return_type));
         }
 
         line(header);
@@ -109,7 +109,7 @@ private:
         if (const auto* declaration = std::get_if<LetStmt>(&statement.node)) {
             line(std::string("let ") + (declaration->mutable_ ? "mut " : "") +
                  declaration->name + ": " +
-                 std::string(types::type_name(declaration->type.kind)));
+                 std::string(types::format_type(declaration->type)));
 
             ++indent_;
 
@@ -289,6 +289,30 @@ private:
 
             for (const auto& argument : call->arguments) {
                 print_expression(*argument);
+            }
+
+            --indent_;
+            return;
+        }
+
+        if (const auto* tuple = std::get_if<TupleLiteralExpr>(&expression.node)) {
+            line("tuple");
+            ++indent_;
+
+            for (const auto& element : tuple->elements) {
+                print_expression(*element);
+            }
+
+            --indent_;
+            return;
+        }
+
+        if (const auto* access = std::get_if<TupleAccessExpr>(&expression.node)) {
+            line("tuple-access " + std::to_string(access->index));
+            ++indent_;
+
+            if (access->base) {
+                print_expression(*access->base);
             }
 
             --indent_;

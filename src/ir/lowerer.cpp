@@ -845,6 +845,58 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         );
     }
 
+    if (const auto* tuple = std::get_if<ast::TupleLiteralExpr>(
+            &expression.node)) {
+        std::vector<ValueId> elements;
+        elements.reserve(tuple->elements.size());
+
+        for (const auto& element : tuple->elements) {
+            const ValueId value = lower_expression(*element, env);
+
+            if (value == invalid_value) {
+                return invalid_value;
+            }
+
+            elements.push_back(value);
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::Tuple;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.operands = std::move(elements);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
+    if (const auto* access = std::get_if<ast::TupleAccessExpr>(
+            &expression.node)) {
+        if (!access->base) {
+            return invalid_value;
+        }
+
+        const ValueId base = lower_expression(*access->base, env);
+
+        if (base == invalid_value) {
+            return invalid_value;
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::Extract;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.op = lexer::TokenType::Dot;
+        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.unsigned_integer = access->index;
+        instruction.operands.push_back(base);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
     if (const auto* call = std::get_if<ast::CallExpr>(&expression.node)) {
         std::vector<ValueId> arguments;
         arguments.reserve(call->arguments.size());

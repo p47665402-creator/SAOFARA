@@ -85,7 +85,7 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
     switch (instruction.kind) {
         case InstructionKind::Constant:
             output << "  " << value_name(instruction.result)
-                   << " = const." << types::type_name(instruction.type.kind)
+                   << " = const." << types::format_type(instruction.type)
                    << ' ' << literal_text(instruction) << '\n';
             break;
         case InstructionKind::Unary:
@@ -144,6 +144,27 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
             output << "  store.indirect "
                    << value_name(instruction.operands[0]) << ", "
                    << value_name(instruction.operands[1]) << '\n';
+            break;
+        case InstructionKind::Tuple:
+            output << "  " << value_name(instruction.result) << " = tuple."
+                   << types::format_type(instruction.type) << '(';
+
+            for (std::size_t index = 0;
+                 index < instruction.operands.size();
+                 ++index) {
+                if (index != 0) {
+                    output << ", ";
+                }
+
+                output << value_name(instruction.operands[index]);
+            }
+
+            output << ")\n";
+            break;
+        case InstructionKind::Extract:
+            output << "  " << value_name(instruction.result)
+                   << " = extract " << value_name(instruction.operands[0])
+                   << '[' << instruction.literal.unsigned_integer << "]\n";
             break;
         case InstructionKind::Phi:
             output << "  " << value_name(instruction.result) << " = phi";
@@ -209,13 +230,13 @@ std::string dump_function(const Function& function) {
 
         const auto& parameter = function.parameters[index];
         output << value_name(parameter.value) << ": "
-               << types::type_name(parameter.type.kind);
+               << types::format_type(parameter.type);
     }
 
     output << ')';
 
     if (function.return_type.kind != TypeKind::Unit) {
-        output << " -> " << types::type_name(function.return_type.kind);
+        output << " -> " << types::format_type(function.return_type);
     }
 
     output << " {\n";
@@ -246,7 +267,7 @@ std::string dump_module(const Module& module) {
 
     for (const auto& global : module.globals) {
         output << "global @" << global.name << " : "
-               << types::type_name(global.type.kind);
+               << types::format_type(global.type);
 
         if (global.mutable_) {
             output << " mut";

@@ -38,6 +38,8 @@ enum class InstructionKind {
     LoadLocal,
     StoreLocal,
     StoreIndirect,
+    Tuple,
+    Extract,
     Phi
 };
 

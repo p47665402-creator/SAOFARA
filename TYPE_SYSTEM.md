@@ -67,10 +67,28 @@ Type| Description
 "&str"| Immutable string reference; copyable
 "&mut str"| Exclusive mutable string reference; move-only
 
+3.6 Tuples
+
+A tuple type is written as two or more comma-separated types between
+parentheses, for example "(i32, i32)" or "((i32, i32), bool)". Tuple types
+cannot be empty and must contain at least two elements.
+
+Tuple literals use the same syntax: "(1, 2)" has type "(i32, i32)" when the
+expected type is known. Fields are selected with a zero-based decimal index:
+
+let pair: (i32, i32) = (20, 22);
+let first: i32 = pair.0;
+
+Version 0.1.0 restricts tuple elements to copyable non-reference primitive
+types. "str", "&str" and "&mut str" elements are rejected until nested borrow
+tracking is specified. Tuples cannot be declared at global scope, and field
+assignment is not implemented yet.
+
 4. Copyability
 
 "str" and `&mut str` are move-only. All other primitive types, including `&str`,
-are copyable.
+are copyable. A tuple is copyable when every element is copyable; under the
+0.1.0 element restriction, all accepted tuples are copyable.
 
 A copyable value may be read and assigned without transferring ownership.
 A move-only value has exactly one owner. Transferring a move-only value requires

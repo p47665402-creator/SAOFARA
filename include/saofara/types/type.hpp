@@ -6,7 +6,10 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace saofara::types {
 
@@ -26,24 +29,44 @@ enum class TypeKind : std::uint8_t {
     F64,
     Str,
     StrRef,
-    StrMutRef
+    StrMutRef,
+    Tuple
 };
 
 struct Type {
     TypeKind kind = TypeKind::Invalid;
     support::SourceSpan span{};
+    std::vector<Type> elements;
+
+    constexpr Type() noexcept = default;
+
+    constexpr Type(TypeKind type_kind, support::SourceSpan source_span = {})
+        noexcept
+        : kind(type_kind),
+          span(source_span) {
+    }
+
+    Type(
+        TypeKind type_kind,
+        support::SourceSpan source_span,
+        std::vector<Type> element_types
+    )
+        : kind(type_kind),
+          span(source_span),
+          elements(std::move(element_types)) {
+    }
 };
 
-[[nodiscard]] constexpr bool operator==(const Type& left, const Type& right) noexcept {
-    return left.kind == right.kind;
+[[nodiscard]] inline bool operator==(const Type& left, const Type& right) noexcept {
+    return left.kind == right.kind && left.elements == right.elements;
 }
 
-[[nodiscard]] constexpr bool operator!=(const Type& left, const Type& right) noexcept {
+[[nodiscard]] inline bool operator!=(const Type& left, const Type& right) noexcept {
     return !(left == right);
 }
 
 [[nodiscard]] constexpr Type make_type(TypeKind kind) noexcept {
-    return Type{kind, {}};
+    return Type{kind};
 }
 
 [[nodiscard]] constexpr std::string_view type_name(TypeKind kind) noexcept {
@@ -64,9 +87,29 @@ struct Type {
         case TypeKind::Str: return "str";
         case TypeKind::StrRef: return "&str";
         case TypeKind::StrMutRef: return "&mut str";
+        case TypeKind::Tuple: return "tuple";
     }
 
     return "invalid";
+}
+
+[[nodiscard]] inline std::string format_type(const Type& type) {
+    if (type.kind != TypeKind::Tuple) {
+        return std::string(type_name(type.kind));
+    }
+
+    std::string result = "(";
+
+    for (std::size_t index = 0; index < type.elements.size(); ++index) {
+        if (index != 0) {
+            result += ", ";
+        }
+
+        result += format_type(type.elements[index]);
+    }
+
+    result += ')';
+    return result;
 }
 
 [[nodiscard]] constexpr bool is_integer(TypeKind kind) noexcept {

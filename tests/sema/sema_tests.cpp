@@ -408,6 +408,64 @@ void test_numeric_errors() {
     );
 }
 
+void test_tuple_types() {
+    expect_valid(R"(
+fn swap(pair: (i32, i32)) -> (i32, i32) {
+    return (pair.1, pair.0);
+}
+
+fn main() -> i32 {
+    let pair: (i32, i32) = (20, 22);
+    let swapped: (i32, i32) = swap(pair);
+    let nested: ((i32, i32), i32) = (swapped, 5);
+    return nested.0.0 + nested.0.1 + nested.1 - 5;
+}
+)", "tuple values and field access");
+
+    expect_error(
+        "let pair: (i32, i32) = (1, 2); fn main() -> i32 { return 0; }",
+        "SAO-TYPE-002",
+        "tuple globals"
+    );
+
+    expect_error(
+        "fn main() { let pair: (str, i32) = (\"a\", 1); return; }",
+        "SAO-TYPE-002",
+        "owned string tuple element"
+    );
+
+    expect_error(
+        "fn main() { let owner: str = \"a\"; "
+        "let pair: (i32, &str) = (1, &owner); return; }",
+        "SAO-TYPE-002",
+        "string reference tuple element"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let pair: (i32, i32) = (1, 2); return pair.2; }",
+        "SAO-TYPE-002",
+        "tuple index out of range"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let pair: (i32, i32) = (1, 2, 3); return 0; }",
+        "SAO-TYPE-001",
+        "tuple arity mismatch"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1; return value.0; }",
+        "SAO-TYPE-002",
+        "field access on a scalar"
+    );
+
+    expect_error(
+        "fn main() { let pair: (i32, i32) = (1, 2); let flag: bool = pair.0; return; }",
+        "SAO-TYPE-001",
+        "tuple field type mismatch"
+    );
+}
+
 void test_return_errors() {
     expect_error(
         "fn value() -> i32 { }",
@@ -456,6 +514,7 @@ int main() {
     test_mutability_and_type_errors();
     test_operator_errors();
     test_numeric_errors();
+    test_tuple_types();
     test_return_errors();
     test_entry_point_errors();
 

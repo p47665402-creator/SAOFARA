@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace saofara::runtime {
 
@@ -16,7 +17,8 @@ struct Value {
         UnsignedInteger,
         Float,
         String,
-        Reference
+        Reference,
+        Tuple
     };
 
     Kind kind = Kind::Unit;
@@ -27,6 +29,7 @@ struct Value {
     std::string string;
     std::shared_ptr<Value> reference;
     bool mutable_reference = false;
+    std::vector<Value> tuple;
 
     [[nodiscard]] static Value unit() {
         return Value{};
@@ -64,6 +67,13 @@ struct Value {
         Value result;
         result.kind = Kind::String;
         result.string = std::move(value);
+        return result;
+    }
+
+    [[nodiscard]] static Value make_tuple(std::vector<Value> values) {
+        Value result;
+        result.kind = Kind::Tuple;
+        result.tuple = std::move(values);
         return result;
     }
 

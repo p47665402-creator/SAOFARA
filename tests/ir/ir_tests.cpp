@@ -336,6 +336,64 @@ fn main() -> i32 {
             "IR must contain a float constant");
 }
 
+void test_tuple_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+fn swap(pair: (i32, i32)) -> (i32, i32) {
+    return (pair.1, pair.0);
+}
+
+fn main() -> i32 {
+    let pair: (i32, i32) = swap((20, 22));
+    return pair.0 + pair.1;
+}
+)", "tuple lowering");
+
+    require(program.text.find("= tuple.(i32, i32)") != std::string::npos,
+            "Tuple literal must lower to a tuple instruction.");
+    require(program.text.find("= extract ") != std::string::npos,
+            "Tuple access must lower to an extract instruction.");
+    require(program.text.find("fn @swap(%v0: (i32, i32)) -> (i32, i32)") !=
+                std::string::npos,
+            "Tuple signature must be printed in full.");
+
+    const saofara::ir::Function* swap = program.module.find_function("swap");
+    require(swap != nullptr, "Swap function must be lowered.");
+    require(swap->return_type.kind == saofara::types::TypeKind::Tuple,
+            "Swap must return a tuple.");
+    require(swap->return_type.elements.size() == 2,
+            "Swap tuple must have two elements.");
+
+    const OptimizedProgram loop = optimize_valid(lower_valid(R"(
+fn main() -> i32 {
+    let mut pair: (i32, i32) = (1, 2);
+    let mut count: i32 = 0;
+    while count < 3 {
+        pair = (pair.1, pair.0);
+        count = count + 1;
+    }
+    return pair.0 * 10 + pair.1;
+}
+)", "tuple loop lowering"), "tuple loop lowering");
+
+    const saofara::ir::Function* loop_main =
+        loop.module.find_function("main");
+    require(loop_main != nullptr, "Loop main function must be lowered.");
+
+    bool tuple_phi = false;
+
+    for (const auto& block : loop_main->blocks) {
+        for (const auto& instruction : block.instructions) {
+            if (instruction.kind == saofara::ir::InstructionKind::Phi &&
+                instruction.type.kind == saofara::types::TypeKind::Tuple) {
+                tuple_phi = true;
+            }
+        }
+    }
+
+    require(tuple_phi,
+            "Tuple loop variables must use aggregate phi nodes.");
+}
+
 void test_deterministic_dump() {
     const std::string source = R"(
 fn main() -> i32 {
@@ -1279,6 +1337,7 @@ int main() {
     test_globals();
     test_negative_literals();
     test_strings_and_floats();
+    test_tuple_lowering();
     test_deterministic_dump();
     test_invalid_modules();
     test_constant_folding_and_dce();

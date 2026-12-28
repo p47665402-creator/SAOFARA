@@ -34,6 +34,7 @@ CMake is used, followed by `clang`.
 | `f32` | `float` |
 | `f64` | `double` |
 | `str` | `ptr` to a null-terminated byte string |
+| `(T1, T2, ...)` | LLVM literal struct `{T1, T2, ...}`, nested as needed |
 | `unit` | `void` in return position |
 
 Integer signedness is carried by the selected helper and comparison predicate,
@@ -118,6 +119,10 @@ blocks use the same identifiers.
 a `contract.fail.<block>` label that calls `sao_trap_contract_violation`.
 `unreachable` terminators call the unreachable trap instead of emitting an
 undefined native trap.
+
+Tuple construction emits a chain of `insertvalue` instructions into `undef`.
+Tuple extraction emits `extractvalue`. Tuple values may cross function
+boundaries and phi nodes as aggregate values.
 
 ## 8. Strings and globals
 

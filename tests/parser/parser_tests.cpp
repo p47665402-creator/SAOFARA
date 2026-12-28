@@ -158,6 +158,59 @@ fn main() -> i32 {
             "Nested block expected in then branch.");
 }
 
+void test_tuple_syntax() {
+    auto compilation = test_support::compile_source(R"(
+fn split(pair: (i32, i32)) -> (i32, i32) {
+    return (pair.1, pair.0);
+}
+
+fn main() -> i32 {
+    let nested: ((i32, i32), i32) = ((1, 2), 3);
+    return nested.0.1 + nested.1;
+}
+)");
+
+    require(!compilation.has_errors(), "Tuple syntax must parse.");
+    const Program& program = *compilation.program;
+    require(program.functions[0].parameters[0].type.kind ==
+                saofara::types::TypeKind::Tuple,
+            "Tuple parameter type expected.");
+    require(program.functions[0].parameters[0].type.elements.size() == 2,
+            "Tuple parameter must have two elements.");
+    require(program.functions[0].return_type.kind ==
+                saofara::types::TypeKind::Tuple,
+            "Tuple return type expected.");
+
+    const auto& returned =
+        std::get<ReturnStmt>(statement(program, 0, 0).node);
+    const auto* literal =
+        std::get_if<TupleLiteralExpr>(&returned.value->node);
+    require(literal != nullptr, "Tuple literal expected.");
+    require(literal->elements.size() == 2, "Tuple literal arity mismatch.");
+    require(std::holds_alternative<TupleAccessExpr>(
+                literal->elements[0]->node),
+            "First tuple element must be a field access.");
+
+    const auto& declaration = std::get<LetStmt>(statement(program, 1, 0).node);
+    require(declaration.type.kind == saofara::types::TypeKind::Tuple,
+            "Local tuple type expected.");
+    require(declaration.type.elements[0].kind ==
+                saofara::types::TypeKind::Tuple,
+            "Nested tuple element type expected.");
+}
+
+void test_tuple_syntax_errors() {
+    for (const char* source : {
+        "fn main() { let pair: (i32, i32) = (); return; }",
+        "fn main() { let pair: (i32,) = (1,); return; }",
+        "fn main() -> i32 { return (1, 2).; }",
+        "fn main() -> i32 { return (1, 2).x; }",
+    }) {
+        auto compilation = test_support::compile_source(source);
+        require(compilation.has_errors(), "Malformed tuple syntax must fail.");
+    }
+}
+
 void test_syntax_error_diagnostics() {
     const std::vector<std::pair<std::string, std::string_view>> cases = {
         {"fn main() { let x: i32 = 1 }", "SAO-PARSE-001"},
@@ -187,6 +240,8 @@ int main() {
     test_globals_and_calls();
     test_expression_precedence();
     test_control_flow_ast();
+    test_tuple_syntax();
+    test_tuple_syntax_errors();
     test_syntax_error_diagnostics();
 
     std::cout << "[PASS] parser tests\n";

@@ -1,5 +1,9 @@
 #include "saofara/parser/parser.hpp"
 
+#include <algorithm>
+#include <charconv>
+#include <cstdint>
+#include <string>
 #include <utility>
 
 namespace saofara::parser {
@@ -734,6 +738,113 @@ ast::ExprPtr Parser::parse_unary() {
 }
 
 ast::ExprPtr Parser::parse_primary() {
+    ast::ExprPtr expression = parse_atom();
+
+    const auto parse_index = [this](
+        std::string_view text,
+        support::SourceSpan span
+    ) {
+        std::string digits(text);
+        digits.erase(
+            std::remove(digits.begin(), digits.end(), '_'),
+            digits.end()
+        );
+        std::uint64_t index = 0;
+        const auto parsed = std::from_chars(
+            digits.data(),
+            digits.data() + digits.size(),
+            index
+        );
+
+        if (digits.empty() || parsed.ec != std::errc{} ||
+            parsed.ptr != digits.data() + digits.size()) {
+            fail(
+                diagnostics::parse_codes::unexpected_token,
+                "invalid tuple field index '" + std::string(text) + "'",
+                span,
+                "Tuple fields use zero-based decimal indices such as '.0' or '.1'."
+            );
+        }
+
+        return static_cast<std::size_t>(index);
+    };
+
+    while (match(lexer::TokenType::Dot)) {
+        if (!check(lexer::TokenType::IntegerLiteral) &&
+            !check(lexer::TokenType::FloatLiteral)) {
+            fail(
+                diagnostics::parse_codes::expected_token,
+                "expected a tuple field index after '.', found " +
+                    describe(current()),
+                current().span,
+                "Tuple fields use zero-based decimal indices such as '.0' or '.1'."
+            );
+        }
+
+        const lexer::Token field = advance();
+        std::vector<std::pair<std::size_t, support::SourceSpan>> indices;
+
+        if (field.type == lexer::TokenType::IntegerLiteral) {
+            indices.emplace_back(parse_index(field.lexeme, field.span), field.span);
+        } else {
+            const std::size_t dot = field.lexeme.find('.');
+
+            if (dot == std::string::npos) {
+                fail(
+                    diagnostics::parse_codes::unexpected_token,
+                    "invalid tuple field index '" + field.lexeme + "'",
+                    field.span,
+                    "Tuple fields use zero-based decimal indices such as '.0' or '.1'."
+                );
+            }
+
+            const std::string_view left(field.lexeme.data(), dot);
+            const std::string_view right(
+                field.lexeme.data() + dot + 1,
+                field.lexeme.size() - dot - 1
+            );
+            const support::SourcePosition left_end{
+                field.span.start.offset + dot,
+                field.span.start.line,
+                field.span.start.column + dot
+            };
+            const support::SourcePosition right_start{
+                left_end.offset + 1,
+                left_end.line,
+                left_end.column + 1
+            };
+            const support::SourceSpan left_span{
+                field.span.start,
+                left_end
+            };
+            const support::SourceSpan right_span{
+                right_start,
+                field.span.end
+            };
+            indices.emplace_back(parse_index(left, left_span), left_span);
+            indices.emplace_back(parse_index(right, right_span), right_span);
+        }
+
+        for (const auto& [index, index_span] : indices) {
+            ast::TupleAccessExpr access;
+            access.base = std::move(expression);
+            access.index = index;
+            access.index_span = index_span;
+            const support::SourceSpan base_span = access.base->span;
+
+            expression = std::make_unique<ast::Expr>(
+                ast::Expr{
+                    support::SourceSpan{base_span.start, index_span.end},
+                    std::move(access)
+                }
+            );
+        }
+    }
+
+    return expression;
+}
+
+ast::ExprPtr Parser::parse_atom() {
     if (match(lexer::TokenType::IntegerLiteral)) {
         const lexer::Token token = previous();
 
@@ -820,15 +931,57 @@ ast::ExprPtr Parser::parse_primary() {
     }
 
     if (match(lexer::TokenType::LeftParen)) {
+        const lexer::Token opening = previous();
+
+        if (check(lexer::TokenType::RightParen)) {
+            fail(
+                diagnostics::parse_codes::expected_expression,
+                "expected an expression in parentheses",
+                current().span,
+                "Empty parentheses are not valid SAOFARA expressions."
+            );
+        }
+
         ast::ExprPtr expression = parse_expression();
 
-        consume(
+        if (!match(lexer::TokenType::Comma)) {
+            consume(
+                lexer::TokenType::RightParen,
+                "expected ')' after expression",
+                "Close the parenthesized expression with ')'."
+            );
+
+            return expression;
+        }
+
+        ast::TupleLiteralExpr tuple;
+        tuple.elements.push_back(std::move(expression));
+
+        do {
+            if (check(lexer::TokenType::RightParen)) {
+                fail(
+                    diagnostics::parse_codes::expected_expression,
+                    "expected a tuple element after ','",
+                    current().span,
+                    "Tuple literals list at least two comma-separated elements."
+                );
+            }
+
+            tuple.elements.push_back(parse_expression());
+        } while (match(lexer::TokenType::Comma));
+
+        const lexer::Token& closing = consume(
             lexer::TokenType::RightParen,
-            "expected ')' after expression",
-            "Close the parenthesized expression with ')'."
+            "expected ')' after tuple elements",
+            "Close the tuple literal with ')'."
         );
 
-        return expression;
+        return std::make_unique<ast::Expr>(
+            ast::Expr{
+                support::SourceSpan{opening.span.start, closing.span.end},
+                std::move(tuple)
+            }
+        );
     }
 
     fail(
@@ -841,6 +994,56 @@ ast::ExprPtr Parser::parse_primary() {
 }
 
 ast::Type Parser::parse_type() {
+    if (match(lexer::TokenType::LeftParen)) {
+        const lexer::Token opening = previous();
+
+        if (check(lexer::TokenType::RightParen)) {
+            fail(
+                diagnostics::parse_codes::expected_type,
+                "expected a tuple element type",
+                current().span,
+                "Tuple types list at least two comma-separated element types."
+            );
+        }
+
+        ast::Type first = parse_type();
+
+        if (!match(lexer::TokenType::Comma)) {
+            fail(
+                diagnostics::parse_codes::expected_type,
+                "expected ',' in a tuple type",
+                current().span,
+                "Tuple types list at least two comma-separated element types."
+            );
+        }
+
+        ast::Type tuple;
+        tuple.kind = types::TypeKind::Tuple;
+        tuple.elements.push_back(std::move(first));
+
+        do {
+            if (check(lexer::TokenType::RightParen)) {
+                fail(
+                    diagnostics::parse_codes::expected_type,
+                    "expected a tuple element type after ','",
+                    current().span,
+                    "Tuple types list at least two comma-separated element types."
+                );
+            }
+
+            tuple.elements.push_back(parse_type());
+        } while (match(lexer::TokenType::Comma));
+
+        const lexer::Token& closing = consume(
+            lexer::TokenType::RightParen,
+            "expected ')' after tuple element types",
+            "Close the tuple type with ')'."
+        );
+
+        tuple.span = support::SourceSpan{opening.span.start, closing.span.end};
+        return tuple;
+    }
+
     if (match(lexer::TokenType::Amp)) {
         const lexer::Token ampersand = previous();
         const bool mutable_reference = match(lexer::TokenType::Mut);

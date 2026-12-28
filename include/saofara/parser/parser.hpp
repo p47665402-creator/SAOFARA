@@ -59,6 +59,7 @@ private:
     ast::ExprPtr parse_multiplicative();
     ast::ExprPtr parse_unary();
     ast::ExprPtr parse_primary();
+    ast::ExprPtr parse_atom();
 
     ast::Type parse_type();
     std::string parse_identifier(std::string_view role);

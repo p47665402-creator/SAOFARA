@@ -242,7 +242,7 @@ void test_inspection() {
     );
     require(
         required_member(inspection, "types", "inspection").as_array().size() ==
-            15,
+            16,
         "inspection must expose canonical language types"
     );
     require(
@@ -558,6 +558,74 @@ void test_schema_fixture() {
     );
 }
 
+void test_tuple_export() {
+    const std::string source =
+        "fn swap(pair: (i32, i32)) -> (i32, i32) {\n"
+        "    return (pair.1, pair.0);\n"
+        "}\n"
+        "fn main() -> i32 {\n"
+        "    let pair: (i32, i32) = swap((20, 22));\n"
+        "    return pair.0 + pair.1;\n"
+        "}\n";
+
+    saofara::protocol::Analysis analysis =
+        saofara::protocol::analyze_source(source, "tuple.sao");
+    require(!analysis.has_errors(), "tuple source must be valid");
+    require(analysis.program.has_value(), "tuple source must produce AST");
+
+    const auto inspection = parse_json(
+        saofara::protocol::inspect_program(*analysis.program, false).dump(),
+        "tuple inspection"
+    );
+    const auto& functions = required_member(
+        inspection,
+        "functions",
+        "tuple inspection"
+    ).as_array();
+    require(
+        required_string(functions[0], "return_type", "tuple inspection") ==
+            "(i32, i32)",
+        "inspection must export tuple return types"
+    );
+
+    const auto& plain_features =
+        required_member(
+            inspection,
+            "capabilities",
+            "tuple inspection"
+        );
+    bool tuple_feature = false;
+
+    for (const auto& feature :
+         required_member(plain_features, "language_features", "tuple inspection")
+             .as_array()) {
+        if (feature.as_string() == "tuple_types") {
+            tuple_feature = true;
+        }
+    }
+
+    require(tuple_feature, "capabilities must advertise tuple_types");
+
+    saofara::protocol::Lowering lowering =
+        saofara::protocol::lower_program(*analysis.program, true);
+    require(lowering.module.has_value(), "tuple source must lower");
+
+    const std::string text =
+        saofara::protocol::ir_module_value(*lowering.module).dump();
+    require(
+        text.find("(i32, i32)") != std::string::npos,
+        "IR export must preserve tuple types"
+    );
+    require(
+        text.find("\"kind\":\"tuple\"") != std::string::npos,
+        "IR export must name tuple instructions"
+    );
+    require(
+        text.find("\"kind\":\"extract\"") != std::string::npos,
+        "IR export must name tuple extract instructions"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -565,6 +633,7 @@ int main() {
     test_diagnostic_schema();
     test_inspection();
     test_ir_export();
+    test_tuple_export();
     test_transport_fixture();
     test_transport_operations();
     test_capabilities();

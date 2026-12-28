@@ -264,6 +264,42 @@ Value Interpreter::eval(ast::Expr& expression) {
         return eval_call(expression, *call);
     }
 
+    if (auto* tuple = std::get_if<ast::TupleLiteralExpr>(&expression.node)) {
+        std::vector<Value> elements;
+        elements.reserve(tuple->elements.size());
+
+        for (auto& element : tuple->elements) {
+            elements.push_back(eval(*element));
+        }
+
+        return Value::make_tuple(std::move(elements));
+    }
+
+    if (auto* access = std::get_if<ast::TupleAccessExpr>(&expression.node)) {
+        if (!access->base) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "tuple field access has no base expression",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        const Value base = eval(*access->base);
+
+        if (base.kind != Value::Kind::Tuple ||
+            access->index >= base.tuple.size()) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "invalid tuple field access reached the interpreter",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        return base.tuple[access->index];
+    }
+
     if (auto* borrow_expression = std::get_if<ast::BorrowExpr>(
             &expression.node)) {
         if (auto cell = lookup_local_cell(borrow_expression->name)) {

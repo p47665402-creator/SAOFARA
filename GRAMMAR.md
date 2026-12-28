@@ -80,6 +80,16 @@ str
 &str
 &mut str
 
+Tuple types group two or more element types between parentheses:
+
+(i32, i32)
+((i32, i32), i32)
+
+Tuple elements must be copyable non-reference primitive values. Version 0.1.0
+rejects `str`, `&str` and `&mut str` elements until nested borrow tracking is
+specified. Tuple variables are local values, parameters and return values; they
+are not supported at global scope.
+
 `&str` is an immutable string reference and `&mut str` is an exclusive mutable
 string reference. References are accepted as parameter types, local binding
 types or expression types. References cannot be used as global types or return
@@ -210,13 +220,19 @@ variable_decl  = "let", [ "mut" ],
                  identifier, ":", type,
                  "=", expression, ";" ;
 
-type           = primitive_type ;
+type           = primitive_type
+               | reference_type
+               | tuple_type ;
 
 primitive_type = "bool"
                | "i8" | "i16" | "i32" | "i64"
                | "u8" | "u16" | "u32" | "u64"
                | "f32" | "f64"
                | "str" ;
+
+reference_type = "&", [ "mut" ], "str" ;
+
+tuple_type     = "(", type, ",", type, { ",", type }, ")" ;
 
 block          = "{", { statement }, "}" ;
 
@@ -263,12 +279,18 @@ unary          = [ "!" | "-" ], primary
                | "&", identifier
                | "move", identifier ;
 
-primary        = integer
+primary        = atom, { ".", integer } ;
+
+atom           = integer
                | float
                | string
                | boolean
                | identifier, [ call_suffix ]
-               | "(", expression, ")" ;
+               | "(", expression, ")"
+               | tuple_literal ;
+
+tuple_literal  = "(", expression, ",", expression,
+                 { ",", expression }, ")" ;
 
 call_suffix    = "(", [ arguments ], ")" ;
 

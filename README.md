@@ -29,6 +29,9 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
 - exclusive mutable string references (`&mut str`) with conflicting-borrow
   rejection and writes through the reference in the interpreter, SAO-IR and
   native backend;
+- tuple types and values with zero-based field access, nested tuples,
+  copy-only elements and aggregate support in the interpreter, SAO-IR and
+  native backend;
 - CLI commands for checking, verifying, running, token dumping, AST dumping,
   IR dumping, optimized IR dumping and native compilation;
 - versioned machine-readable compiler protocol with JSON/JSONL diagnostics,

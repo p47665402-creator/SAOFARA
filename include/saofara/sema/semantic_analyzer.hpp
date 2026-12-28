@@ -78,6 +78,11 @@ private:
     void check_global(ast::GlobalDecl& declaration, std::size_t index);
     void check_function(ast::FunctionDecl& function);
     void check_contract(ast::ContractClause& contract);
+    void validate_declared_type(
+        const ast::Type& type,
+        support::SourceSpan span,
+        bool allow_tuple
+    );
     [[nodiscard]] ast::Type check_move(
         ast::Expr& expression,
         ast::MoveExpr& move_expression,
@@ -161,6 +166,18 @@ private:
     [[nodiscard]] ast::Type check_call(
         ast::Expr& expression,
         ast::CallExpr& call,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    [[nodiscard]] ast::Type check_tuple_literal(
+        ast::Expr& expression,
+        ast::TupleLiteralExpr& tuple,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    [[nodiscard]] ast::Type check_tuple_access(
+        ast::Expr& expression,
+        ast::TupleAccessExpr& access,
         const ast::Type* expected,
         std::string_view mismatch_code
     );

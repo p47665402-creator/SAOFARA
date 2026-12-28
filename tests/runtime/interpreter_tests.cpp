@@ -551,6 +551,40 @@ fn main() -> i32 { return down(2000); }
     );
 }
 
+void test_tuples() {
+    expect_exit(R"(
+fn swap(pair: (i32, i32)) -> (i32, i32) {
+    return (pair.1, pair.0);
+}
+
+fn choose(flag: bool) -> (i32, i32) {
+    if flag {
+        return (0, 0);
+    }
+    return (1, 1);
+}
+
+fn main() -> i32 {
+    let pair: (i32, i32) = (20, 22);
+    let swapped: (i32, i32) = swap(pair);
+    let nested: ((i32, i32), i32) = (swapped, 5);
+    let chosen: (i32, i32) = choose(true);
+    let mut total: i32 = 0;
+    total = total + nested.0.0 + nested.0.1 + nested.1;
+    total = total + chosen.0 + chosen.1 - 5;
+    return total;
+}
+)", 42, "tuple values, parameters and returns");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut pair: (i32, i32) = (1, 2);
+    pair = (20, 22);
+    return pair.0 + pair.1;
+}
+)", 42, "tuple reassignment");
+}
+
 void test_contracts() {
     expect_exit(R"(
 fn checked(x: i32) -> i32
@@ -607,6 +641,7 @@ int main() {
     test_globals_and_strings();
     test_short_circuit();
     test_runtime_traps();
+    test_tuples();
     test_contracts();
 
     std::cout << "[PASS] interpreter tests\n";

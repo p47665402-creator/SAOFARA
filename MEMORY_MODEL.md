@@ -96,6 +96,9 @@ Global variables and mutable static storage are not introduced by this specifica
 5. Value Types
 
 The primitive numeric and boolean types defined in "TYPE_SYSTEM.md" are value types.
+Tuples of copyable values are also value types: assigning, passing or returning
+a tuple copies it. Version 0.1.0 rejects move-only elements in tuples, so tuple
+transfer never moves an owned `str`.
 
 They include:
 

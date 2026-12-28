@@ -91,6 +91,16 @@ struct CallExpr {
     std::vector<ExprPtr> arguments;
 };
 
+struct TupleLiteralExpr {
+    std::vector<ExprPtr> elements;
+};
+
+struct TupleAccessExpr {
+    ExprPtr base;
+    std::size_t index = 0;
+    SourceSpan index_span{};
+};
+
 struct Expr {
     using Node = std::variant<
         IntegerLiteralExpr,
@@ -102,7 +112,9 @@ struct Expr {
         MoveExpr,
         UnaryExpr,
         BinaryExpr,
-        CallExpr
+        CallExpr,
+        TupleLiteralExpr,
+        TupleAccessExpr
     >;
 
     Expr() = default;

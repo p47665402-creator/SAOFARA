@@ -24,7 +24,10 @@ SAO-IR uses the primitive SAOFARA types:
 - `&str`, an immutable string reference represented as a pointer;
 - `&mut str`, an exclusive mutable string reference represented as a pointer to
   an addressable `str` cell;
-- `unit`, only as a function return type or call type.
+- `unit`, only as a function return type or call type;
+- tuples, written `(T1, T2, ...)`, where every element type is a valid non-unit
+  IR type. Tuple values are aggregates and are defined by the `tuple`
+  instruction.
 
 `invalid` is not a valid IR type. Implicit conversions are not represented.
 
@@ -194,7 +197,24 @@ store.indirect %reference, %value3
 
 Local stores have no result and are observable operations.
 
-### 6.8 `phi`
+### 6.8 `tuple`, `extract`
+
+`tuple` builds an aggregate from one operand per element. `extract` selects one
+zero-based element.
+
+```text
+%v2 = tuple.(i32, i32)(%v0, %v1)
+%v3 = extract %v2[0]
+```
+
+- the result type of `tuple` is a tuple type and its element types match the
+  operand types in order;
+- `extract` has one tuple operand and an unsigned integer field index;
+- the index must be in range and the result type must equal the selected
+  element type;
+- nested tuples are represented by nested aggregate values.
+
+### 6.9 `phi`
 
 Merges one value per predecessor edge.
 

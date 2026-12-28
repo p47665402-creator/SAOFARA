@@ -365,7 +365,7 @@ implementation reference is [`docs/agent/protocol.md`](docs/agent/protocol.md).
 - `--dump-ir FILE --ir-format=json` exports typed SAO-IR without addresses or
   timestamps;
 - `capabilities` reports operations, compiler stages, backends and language
-  features;
+  features, including `tuple_types` for tuple types and field access;
 - the versioned schema is
   `schema/saofara-protocol-1.0.schema.json`;
 - JSONL fixtures live in `tests/protocol/requests.jsonl` and

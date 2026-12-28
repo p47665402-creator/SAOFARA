@@ -26,8 +26,8 @@ namespace {
     return result;
 }
 
-[[nodiscard]] std::string type_text(types::TypeKind kind) {
-    return std::string(types::type_name(kind));
+[[nodiscard]] std::string type_text(const types::Type& type) {
+    return types::format_type(type);
 }
 
 [[nodiscard]] std::string function_type(const ast::FunctionDecl& function) {
@@ -38,13 +38,13 @@ namespace {
             result += ", ";
         }
 
-        result += type_text(function.parameters[index].type.kind);
+        result += type_text(function.parameters[index].type);
     }
 
     result += ')';
 
     if (function.return_type.kind != types::TypeKind::Unit) {
-        result += " -> " + type_text(function.return_type.kind);
+        result += " -> " + type_text(function.return_type);
     }
 
     return result;
@@ -62,6 +62,8 @@ namespace {
         case ir::InstructionKind::LoadLocal: return "load_local";
         case ir::InstructionKind::StoreLocal: return "store_local";
         case ir::InstructionKind::StoreIndirect: return "store_indirect";
+        case ir::InstructionKind::Tuple: return "tuple";
+        case ir::InstructionKind::Extract: return "extract";
         case ir::InstructionKind::Phi: return "phi";
     }
 
@@ -189,7 +191,7 @@ namespace {
         json::Value::string(std::string(instruction_kind_name(instruction.kind)))
     );
     result.set("result", value_ref(instruction.result));
-    result.set("type", json::Value::string(type_text(instruction.type.kind)));
+    result.set("type", json::Value::string(type_text(instruction.type)));
     result.set(
         "op",
         instruction.op == lexer::TokenType::Invalid
@@ -262,7 +264,7 @@ namespace {
     result.set("name", json::Value::string(function.name));
     result.set(
         "return_type",
-        json::Value::string(type_text(function.return_type.kind))
+        json::Value::string(type_text(function.return_type))
     );
     result.set("entry", block_ref(function.entry));
 
@@ -271,7 +273,7 @@ namespace {
         json::Value entry = json::Value::object();
         entry.set("name", json::Value::string(parameter.name));
         entry.set("value", value_ref(parameter.value));
-        entry.set("type", json::Value::string(type_text(parameter.type.kind)));
+        entry.set("type", json::Value::string(type_text(parameter.type)));
         parameters.push(std::move(entry));
     }
     result.set("parameters", std::move(parameters));
@@ -285,7 +287,7 @@ namespace {
         );
         entry.set(
             "type",
-            json::Value::string(type_text(function.value_types[index].kind))
+            json::Value::string(type_text(function.value_types[index]))
         );
         values.push(std::move(entry));
     }
@@ -319,7 +321,7 @@ void collect_statement_locals(
         local.set("name", json::Value::string(let_statement->name));
         local.set(
             "type",
-            json::Value::string(type_text(let_statement->type.kind))
+            json::Value::string(type_text(let_statement->type))
         );
         local.set("mutable", json::Value::boolean(let_statement->mutable_));
         local.set("scope_depth", json::Value::number(scope_depth));
@@ -331,7 +333,7 @@ void collect_statement_locals(
         symbol.set("name", json::Value::string(let_statement->name));
         symbol.set(
             "type",
-            json::Value::string(type_text(let_statement->type.kind))
+            json::Value::string(type_text(let_statement->type))
         );
         symbol.set("mutable", json::Value::boolean(let_statement->mutable_));
         symbol.set(
@@ -438,7 +440,7 @@ void collect_locals(
     result.set("type", json::Value::string(function_type(function)));
     result.set(
         "return_type",
-        json::Value::string(type_text(function.return_type.kind))
+        json::Value::string(type_text(function.return_type))
     );
 
     json::Value symbol = json::Value::object();
@@ -452,7 +454,7 @@ void collect_locals(
     for (const ast::Parameter& parameter : function.parameters) {
         json::Value entry = json::Value::object();
         entry.set("name", json::Value::string(parameter.name));
-        entry.set("type", json::Value::string(type_text(parameter.type.kind)));
+        entry.set("type", json::Value::string(type_text(parameter.type)));
         entry.set("span", span_value(parameter.span));
         parameters.push(entry);
 
@@ -461,7 +463,7 @@ void collect_locals(
         parameter_symbol.set("name", json::Value::string(parameter.name));
         parameter_symbol.set(
             "type",
-            json::Value::string(type_text(parameter.type.kind))
+            json::Value::string(type_text(parameter.type))
         );
         parameter_symbol.set(
             "function",
@@ -731,6 +733,7 @@ json::Value capabilities_value(bool llvm_backend) {
         "move_only_str",
         "immutable_str_borrows",
         "mutable_str_borrows",
+        "tuple_types",
         "lexical_lifetimes",
         "functions",
         "recursion",
@@ -768,6 +771,7 @@ json::Value inspect_program(const ast::Program& program, bool llvm_backend) {
     types.push(type_value("str", "primitive"));
     types.push(type_value("&str", "reference"));
     types.push(type_value("&mut str", "reference"));
+    types.push(type_value("tuple", "aggregate"));
     result.set("types", std::move(types));
 
     json::Value symbols = json::Value::array();
@@ -776,7 +780,7 @@ json::Value inspect_program(const ast::Program& program, bool llvm_backend) {
     for (const ast::GlobalDecl& global : program.globals) {
         json::Value entry = json::Value::object();
         entry.set("name", json::Value::string(global.name));
-        entry.set("type", json::Value::string(type_text(global.type.kind)));
+        entry.set("type", json::Value::string(type_text(global.type)));
         entry.set("mutable", json::Value::boolean(global.mutable_));
         entry.set("span", span_value(global.name_span));
         globals.push(entry);
@@ -784,7 +788,7 @@ json::Value inspect_program(const ast::Program& program, bool llvm_backend) {
         json::Value symbol = json::Value::object();
         symbol.set("kind", json::Value::string("global"));
         symbol.set("name", json::Value::string(global.name));
-        symbol.set("type", json::Value::string(type_text(global.type.kind)));
+        symbol.set("type", json::Value::string(type_text(global.type)));
         symbol.set("mutable", json::Value::boolean(global.mutable_));
         symbol.set("span", span_value(global.name_span));
         symbols.push(std::move(symbol));
@@ -809,7 +813,7 @@ json::Value ir_module_value(const ir::Module& module) {
     for (const ir::Global& global : module.globals) {
         json::Value entry = json::Value::object();
         entry.set("name", json::Value::string(global.name));
-        entry.set("type", json::Value::string(type_text(global.type.kind)));
+        entry.set("type", json::Value::string(type_text(global.type)));
         entry.set("mutable", json::Value::boolean(global.mutable_));
         entry.set("span", span_value(global.span));
         globals.push(std::move(entry));

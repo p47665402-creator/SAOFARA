@@ -60,7 +60,7 @@ match its observable behavior.
 | Area | Available now | Still missing | Target |
 | --- | --- | --- | --- |
 | Memory safety | move-only `str`, `&str`, `&mut str`, lexical lifetimes | explicit lifetimes, allocation, drop, unsafe blocks, raw pointers | M4, M10 |
-| Data types | primitives, `str`, `bool`, `unit`, `&str`, `&mut str` | tuples, arrays, structs, enums, ADTs, pattern matching, function types | M6 |
+| Data types | primitives, `str`, `bool`, `unit`, `&str`, `&mut str`, tuples | arrays, structs, enums, ADTs, pattern matching, function types | M6 |
 | Abstraction | functions, contracts | generics, traits, inference, explicit conversions, compile-time evaluation | M7 |
 | Program structure | single translation unit | modules, imports, visibility, modular compilation, module cache | M8 |
 | Errors and effects | traps, contracts | error values, propagation, recovery, panic policy, effects, async | M9 |
@@ -192,20 +192,24 @@ Implementation notes:
 
 ### M6. Composite Data Types and Pattern Matching
 
-Status: planned.
+Status: in progress. Tuple types, tuple literals, zero-based field access,
+SAO-IR aggregate instructions, interpreter support and LLVM lowering are
+implemented. Arrays, structures, enumerations and pattern matching remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
 guarantees.
 
 Scope:
 
-- tuples and tuple types;
+- ~~tuples and tuple types~~ (implemented: copy-only primitive elements,
+  nesting and zero-based field access);
 - fixed-size arrays, indexing, bounds behavior and array iteration;
 - structures, field access, construction and field-level ownership;
 - enumerations and algebraic data types;
 - pattern matching with exhaustiveness and reachability checks;
-- aggregate values in SAO-IR;
-- aggregate lowering to LLVM and the reference interpreter;
+- ~~aggregate values in SAO-IR~~ (implemented as `tuple` and `extract`);
+- ~~aggregate lowering to LLVM and the reference interpreter~~ (implemented for
+  tuples);
 - destructor/drop interactions deferred to M10 where allocation is introduced;
 - layout rules, copying rules and move rules for aggregates.
 

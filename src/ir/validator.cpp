@@ -71,8 +71,22 @@ private:
         ));
     }
 
-    [[nodiscard]] bool valid_type(Type type) const {
-        return types::is_primitive(type.kind);
+    [[nodiscard]] bool valid_type(const Type& type) const {
+        if (type.kind != TypeKind::Tuple) {
+            return types::is_primitive(type.kind);
+        }
+
+        if (type.elements.size() < 2) {
+            return false;
+        }
+
+        for (const Type& element : type.elements) {
+            if (!valid_type(element)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     void validate_module_header() {
@@ -88,7 +102,7 @@ private:
                 );
             }
 
-            if (!valid_type(global.type)) {
+            if (!types::is_primitive(global.type.kind)) {
                 error(
                     "global '" + global.name + "' has an invalid type",
                     global.span,
@@ -115,7 +129,7 @@ private:
                 error(
                     "function '" + function.name + "' has an invalid return type",
                     span,
-                    "IR function return types must be primitive or unit."
+                    "IR function return types must be primitive, tuple or unit."
                 );
             }
         }
@@ -949,6 +963,104 @@ private:
                                 "a 'str' value."
                             );
                         }
+                        break;
+                    }
+                    case InstructionKind::Tuple: {
+                        if (!instruction.has_result()) {
+                            error(
+                                "tuple instruction has no result",
+                                instruction.span,
+                                "Tuple instructions must define a value."
+                            );
+                            break;
+                        }
+
+                        if (instruction.type.kind != TypeKind::Tuple ||
+                            instruction.type.elements.size() !=
+                                instruction.operands.size()) {
+                            error(
+                                "tuple instruction type does not match its operands",
+                                instruction.span,
+                                "Tuple values carry one element type per operand."
+                            );
+                            break;
+                        }
+
+                        for (std::size_t index = 0;
+                             index < instruction.operands.size();
+                             ++index) {
+                            if (function.value_type(instruction.operands[index]) !=
+                                instruction.type.elements[index]) {
+                                error(
+                                    "tuple element type does not match its operand",
+                                    instruction.span,
+                                    "Every tuple operand must match the "
+                                    "corresponding element type."
+                                );
+                            }
+                        }
+
+                        break;
+                    }
+                    case InstructionKind::Extract: {
+                        if (!instruction.has_result() ||
+                            instruction.operands.size() != 1) {
+                            error(
+                                "tuple extract has an invalid shape",
+                                instruction.span,
+                                "Tuple extraction requires one aggregate operand "
+                                "and one result value."
+                            );
+                            break;
+                        }
+
+                        const Type base =
+                            function.value_type(instruction.operands[0]);
+
+                        if (base.kind != TypeKind::Tuple) {
+                            error(
+                                "tuple extract operand is not a tuple",
+                                instruction.span,
+                                "The operand of a tuple extraction must be a "
+                                "tuple value."
+                            );
+                            break;
+                        }
+
+                        if (instruction.literal.kind !=
+                            ast::LiteralValue::Kind::UnsignedInteger) {
+                            error(
+                                "tuple extract has no field index",
+                                instruction.span,
+                                "Tuple extraction requires a zero-based field "
+                                "index."
+                            );
+                            break;
+                        }
+
+                        const std::uint64_t index =
+                            instruction.literal.unsigned_integer;
+
+                        if (index >= base.elements.size()) {
+                            error(
+                                "tuple extract index is out of range",
+                                instruction.span,
+                                "The field index must name an existing tuple "
+                                "element."
+                            );
+                            break;
+                        }
+
+                        if (instruction.type !=
+                            base.elements[static_cast<std::size_t>(index)]) {
+                            error(
+                                "tuple extract result type does not match the field",
+                                instruction.span,
+                                "The result type must equal the selected tuple "
+                                "element type."
+                            );
+                        }
+
                         break;
                     }
                     case InstructionKind::Phi: {

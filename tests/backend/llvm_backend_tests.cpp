@@ -544,6 +544,33 @@ fn main() -> i32 {
 )", "native immutable borrows");
 }
 
+void test_native_tuples() {
+    require_native_matches_interpreter(R"(
+fn swap(pair: (i32, i32)) -> (i32, i32) {
+    return (pair.1, pair.0);
+}
+
+fn main() -> i32 {
+    let pair: (i32, i32) = (20, 22);
+    let swapped: (i32, i32) = swap(pair);
+    let nested: ((i32, i32), i32) = (swapped, 5);
+    return nested.0.0 + nested.0.1 + nested.1 - 5;
+}
+)", "native tuple values");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let mut pair: (i32, i32) = (1, 2);
+    let mut count: i32 = 0;
+    while count < 3 {
+        pair = (pair.1, pair.0);
+        count = count + 1;
+    }
+    return pair.0 * 10 + pair.1;
+}
+)", "native tuple loop");
+}
+
 void test_native_object_output() {
     const std::filesystem::path output =
         std::filesystem::temp_directory_path() / "saofara-backend-test.o";
@@ -591,6 +618,7 @@ int main() {
     test_native_f32_nan();
     test_native_contracts();
     test_native_borrows();
+    test_native_tuples();
     test_native_object_output();
 
     std::cout << "[PASS] LLVM backend tests\n";

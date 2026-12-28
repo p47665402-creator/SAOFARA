@@ -222,6 +222,7 @@ private:
             case TypeKind::Str:
             case TypeKind::StrRef:
             case TypeKind::StrMutRef: return "ptr";
+            case TypeKind::Tuple:
             case TypeKind::Invalid: return "void";
         }
 
@@ -240,6 +241,25 @@ private:
             case TypeKind::U64: return "u64";
             default: return {};
         }
+    }
+
+    [[nodiscard]] static std::string llvm_type(const Type& type) {
+        if (type.kind != TypeKind::Tuple) {
+            return llvm_type(type.kind);
+        }
+
+        std::string result = "{";
+
+        for (std::size_t index = 0; index < type.elements.size(); ++index) {
+            if (index != 0) {
+                result += ", ";
+            }
+
+            result += llvm_type(type.elements[index]);
+        }
+
+        result += '}';
+        return result;
     }
 
     [[nodiscard]] static std::string load_suffix(TypeKind kind) {
@@ -666,6 +686,13 @@ private:
         return llvm_type(kind) + " " + operand(value);
     }
 
+    [[nodiscard]] std::string typed_operand(
+        ValueId value,
+        const Type& type
+    ) {
+        return llvm_type(type) + " " + operand(value);
+    }
+
     [[nodiscard]] std::string string_operand(
         ValueId value,
         TypeKind kind,
@@ -731,6 +758,7 @@ private:
             case TypeKind::StrMutRef:
                 fail("reference constant is not supported");
                 return {};
+            case TypeKind::Tuple:
             case TypeKind::Unit:
             case TypeKind::Invalid:
                 fail("constant has an invalid type");
@@ -817,6 +845,65 @@ private:
         switch (instruction.kind) {
             case InstructionKind::Constant:
                 return;
+            case InstructionKind::Tuple: {
+                if (instruction.operands.empty() ||
+                    instruction.type.kind != TypeKind::Tuple ||
+                    instruction.type.elements.size() !=
+                        instruction.operands.size()) {
+                    fail("invalid tuple instruction");
+                    return;
+                }
+
+                std::string aggregate = "undef";
+
+                for (std::size_t index = 0;
+                     index < instruction.operands.size();
+                     ++index) {
+                    const std::string target =
+                        index + 1 == instruction.operands.size()
+                            ? reg(instruction.result)
+                            : "%vt" + std::to_string(instruction.result) +
+                                  "." + std::to_string(index);
+                    out_ << "  " << target << " = insertvalue "
+                         << llvm_type(instruction.type) << ' ' << aggregate
+                         << ", "
+                         << typed_operand(
+                                instruction.operands[index],
+                                instruction.type.elements[index]
+                            )
+                         << ", " << index << '\n';
+                    aggregate = target;
+                }
+
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::Extract: {
+                if (!instruction.has_result() ||
+                    instruction.operands.size() != 1) {
+                    fail("invalid tuple extract instruction");
+                    return;
+                }
+
+                const Type base =
+                    function.value_type(instruction.operands[0]);
+
+                if (base.kind != TypeKind::Tuple ||
+                    instruction.literal.kind !=
+                        ast::LiteralValue::Kind::UnsignedInteger ||
+                    instruction.literal.unsigned_integer >=
+                        base.elements.size()) {
+                    fail("invalid tuple extract index");
+                    return;
+                }
+
+                out_ << "  " << reg(instruction.result)
+                     << " = extractvalue " << llvm_type(base) << ' '
+                     << operand(instruction.operands[0]) << ", "
+                     << instruction.literal.unsigned_integer << '\n';
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
             case InstructionKind::Phi: {
                 if (!instruction.has_result() ||
                     instruction.incoming.empty()) {
@@ -825,7 +912,7 @@ private:
                 }
 
                 out_ << "  " << reg(instruction.result) << " = phi "
-                     << llvm_type(instruction.type.kind) << " ";
+                     << llvm_type(instruction.type) << " ";
 
                 for (std::size_t index = 0;
                      index < instruction.incoming.size();
@@ -1071,12 +1158,12 @@ private:
 
                     arguments += typed_operand(
                         instruction.operands[index],
-                        callee->parameters[index].type.kind
+                        callee->parameters[index].type
                     );
                 }
 
                 const std::string return_type =
-                    llvm_type(callee->return_type.kind);
+                    llvm_type(callee->return_type);
 
                 if (instruction.has_result()) {
                     out_ << "  " << reg(instruction.result) << " = call "
@@ -1228,7 +1315,7 @@ private:
                     out_ << "  ret "
                          << typed_operand(
                                 terminator.value,
-                                function.return_type.kind
+                                function.return_type
                             )
                          << '\n';
                 }
@@ -1266,7 +1353,7 @@ private:
         }
 
         out_ << "define internal "
-             << llvm_type(function.return_type.kind) << " @" << symbol
+             << llvm_type(function.return_type) << " @" << symbol
              << '(';
 
         for (std::size_t index = 0;
@@ -1277,7 +1364,7 @@ private:
             }
 
             const ir::Parameter& parameter = function.parameters[index];
-            out_ << llvm_type(parameter.type.kind) << ' '
+            out_ << llvm_type(parameter.type) << ' '
                  << reg(parameter.value);
             operands_[parameter.value] = reg(parameter.value);
         }

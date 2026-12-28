@@ -36,6 +36,9 @@ elimination. The textual LLVM backend emits checked native code through a host
 `ensures`) are parsed, type-checked, classified by the verifier and enforced by
 both execution paths. Ownership checking is implemented for move-only `str`, and
 both immutable `&str` and exclusive mutable `&mut str` references are supported.
+Tuple types and tuple values are supported for local variables, parameters and
+returns with zero-based field access and nested tuples; tuple elements are
+copyable non-reference primitives in version 0.1.0.
 Borrows are checked with lexical lifetimes: moving or assigning a borrowed owner
 is rejected, conflicting borrows are rejected, references cannot escape through
 returns or globals, and reference bindings cannot be reassigned. Writes through
@@ -103,6 +106,12 @@ build/saofara --protocol=jsonl
 - Mutable borrows require an addressable owner slot. SAO-IR represents locals
   that are mutably borrowed with `alloca.str`, `load.local`, `store.local` and
   `store.indirect`; the interpreter uses shared reference cells.
+- Tuple types are `(T1, T2, ...)` with at least two copyable non-reference
+  primitive elements; `str`, `&str` and `&mut str` elements are rejected until
+  nested borrow tracking is specified. Tuple literals use the same
+  syntax and fields use zero-based indices (`pair.0`, nested `pair.0.1`).
+  Tuple globals and tuple field assignment are not implemented. SAO-IR uses
+  `tuple` and `extract`; the interpreter and LLVM backend support both.
 - `if`/`else`, `while`, `return`, expression statements and assignment statements.
 - Integer literals default to `i32`; floating-point literals default to `f64`.
 - Checked integer arithmetic at compile time and runtime. Traps use `SAO-NUM-*`.
