@@ -3,5 +3,7 @@
 {"protocol_version":"1.0","request_id":"req-diagnostics","operation":"diagnostics","input":{"source":"fn main() { let value: i32 = missing; }","source_name":"inline-missing.sao"}}
 {"protocol_version":"1.0","request_id":"req-format","operation":"format","input":{"source":"fn main() {}"}}
 {"protocol_version":"1.0","request_id":"req-inspect-invalid","operation":"inspect","input":{"source":"fn main() { return missing; }","source_name":"inline-bad-inspect.sao"}}
+{"protocol_version":"1.0","request_id":"req-check","operation":"check","input":{"source":"fn main() -> i32 { return 0; }","source_name":"inline-check.sao"}}
+{"protocol_version":"1.0","request_id":"req-verify","operation":"verify","input":{"source":"fn main() -> i32 requires true; ensures true; { return 0; }","source_name":"inline-verify.sao"}}
 {"protocol_version":"1.0","request_id":"req-unknown","operation":"explode"}
 not json

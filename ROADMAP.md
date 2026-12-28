@@ -166,8 +166,8 @@ Scope:
   capabilities;
 - structured IR and type-information export;
 - deterministic ordering and stable source spans;
-- local JSONL request/response transport for `analyze`, `compile`, `validate`,
-  `diagnostics`, `inspect` and `format` requests;
+- local JSONL request/response transport for `analyze`, `check`, `compile`,
+  `validate`, `diagnostics`, `verify`, `inspect` and `format` requests;
 - schema fixtures and compatibility tests.
 
 Exit criteria:
@@ -186,6 +186,8 @@ Implementation notes:
 - `schema/saofara-protocol-1.0.schema.json` is the compatibility contract;
 - `tests/protocol/requests.jsonl` and `responses.jsonl` lock down the transport
   format;
+- `check` and `verify` expose the CLI analysis and contract surfaces through the
+  same transport;
 - `format` remains a structured unsupported-operation response.
 
 ### M6. Composite Data Types and Pattern Matching

@@ -688,9 +688,11 @@ json::Value capabilities_value(bool llvm_backend) {
              bool
          >>{
              {"analyze", true},
+             {"check", true},
              {"compile", true},
              {"validate", true},
              {"diagnostics", true},
+             {"verify", true},
              {"inspect", true},
              {"format", false},
              {"capabilities", true},

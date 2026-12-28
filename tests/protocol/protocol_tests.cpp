@@ -375,6 +375,12 @@ void test_transport_operations() {
         "{\"request_id\":\"compile-ok\",\"operation\":\"compile\","
         "\"input\":{\"source\":\"fn main() -> i32 { return 0; }\","
         "\"optimize\":true}}\n"
+        "{\"request_id\":\"check-ok\",\"operation\":\"check\","
+        "\"input\":{\"source\":\"fn main() -> i32 { return 0; }\","
+        "\"source_name\":\"inline-check.sao\"}}\n"
+        "{\"request_id\":\"verify-ok\",\"operation\":\"verify\","
+        "\"input\":{\"source\":\"fn main() -> i32 requires true; ensures "
+        "true; { return 0; }\",\"source_name\":\"inline-verify.sao\"}}\n"
         "{\"request_id\":\"bad-version\",\"protocol_version\":\"9.0\","
         "\"operation\":\"analyze\",\"input\":{\"source\":\"fn main() {}\"}}\n"
         "{\"request_id\":\"unknown\",\"operation\":\"explode\"}\n";
@@ -412,6 +418,42 @@ void test_transport_operations() {
     );
 
     std::getline(lines, line);
+    const auto check = parse_json(line, "check operation");
+    require(
+        required_string(check, "status", "check operation") == "success",
+        "check operation must succeed"
+    );
+    require(
+        required_member(
+            required_member(check, "result", "check operation"),
+            "valid",
+            "check operation"
+        ).as_boolean(),
+        "check operation must report a valid program"
+    );
+
+    std::getline(lines, line);
+    const auto verify = parse_json(line, "verify operation");
+    const auto& verify_result =
+        required_member(verify, "result", "verify operation");
+    require(
+        required_member(
+            verify_result,
+            "verification_ok",
+            "verify operation"
+        ).as_boolean(),
+        "verify operation must report successful verification"
+    );
+    require(
+        required_member(
+            verify_result,
+            "contracts",
+            "verify operation"
+        ).as_array().size() == 2,
+        "verify operation must report contracts"
+    );
+
+    std::getline(lines, line);
     const auto version = parse_json(line, "version operation");
     require(
         required_string(version, "status", "version operation") == "error",
@@ -445,16 +487,28 @@ void test_capabilities() {
     );
     const auto& operations =
         required_member(plain, "operations", "capabilities").as_array();
+    bool check_supported = false;
+    bool verify_supported = false;
     bool format_supported = true;
 
     for (const auto& operation : operations) {
-        if (required_string(operation, "name", "capabilities") == "format") {
-            format_supported =
-                required_member(operation, "supported", "capabilities")
-                    .as_boolean();
+        const std::string name =
+            required_string(operation, "name", "capabilities");
+        const bool supported =
+            required_member(operation, "supported", "capabilities")
+                .as_boolean();
+
+        if (name == "check") {
+            check_supported = supported;
+        } else if (name == "verify") {
+            verify_supported = supported;
+        } else if (name == "format") {
+            format_supported = supported;
         }
     }
 
+    require(check_supported, "check must be advertised as supported");
+    require(verify_supported, "verify must be advertised as supported");
     require(!format_supported, "format must be advertised as unsupported");
 
     const auto& plain_features =

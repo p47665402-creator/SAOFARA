@@ -134,9 +134,9 @@ Retrieve available information about language features, types and compiler capab
 
 Request source formatting according to official formatting rules.
 
-Protocol 1.0 implements `analyze`, `compile`, `validate`, `diagnostics`,
-`inspect` and `capabilities`. `format` is recognized but returns
-`SAO-AGENT-005` until the source formatter is implemented.
+Protocol 1.0 implements `analyze`, `check`, `compile`, `validate`,
+`diagnostics`, `verify`, `inspect` and `capabilities`. `format` is recognized
+but returns `SAO-AGENT-005` until the source formatter is implemented.
 
 ---
 

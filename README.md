@@ -115,9 +115,9 @@ Every message carries `protocol_version`, `language`, `language_version`,
   and language features.
 - `--protocol=jsonl` reads one request object per line on standard input and
   writes one response object per line on standard output. The supported
-  operations are `analyze`, `compile`, `validate`, `diagnostics`, `inspect` and
-  `capabilities`. `format` is recognized but returns `SAO-AGENT-005` until the
-  formatter is implemented.
+  operations are `analyze`, `check`, `compile`, `validate`, `diagnostics`,
+  `verify`, `inspect` and `capabilities`. `format` is recognized but returns
+  `SAO-AGENT-005` until the formatter is implemented.
 
 The implementation reference is
 [`docs/agent/protocol.md`](docs/agent/protocol.md) and the compatibility schema

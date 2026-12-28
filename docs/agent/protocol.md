@@ -142,9 +142,11 @@ the transport does not read arbitrary files or execute programs.
 | Operation | Status | Result |
 | --- | --- | --- |
 | `analyze` | supported | `valid`, `diagnostics`, `globals`, `functions` |
+| `check` | supported | `valid`, `diagnostics` |
 | `validate` | supported | `valid`, `diagnostics` |
 | `diagnostics` | supported | `valid`, `diagnostics` |
 | `compile` | supported | `valid`, `diagnostics`, `ir` |
+| `verify` | supported | `valid`, `diagnostics`, `verification_ok`, `contracts` |
 | `inspect` | supported | `valid`, `diagnostics`, `program` |
 | `capabilities` | supported | capability object, no source required |
 | `format` | reserved | structured `SAO-AGENT-005` error |
@@ -152,6 +154,12 @@ the transport does not read arbitrary files or execute programs.
 `compile` returns `"ir": null` when analysis or lowering fails. It returns a
 structured IR object when lowering and validation succeed. `optimize: true`
 runs the validated optimizer and validates the result again.
+
+`verify` runs contract verification after successful analysis. Each entry in
+`contracts` contains `function`, `kind`, `status` and `span`; status values are
+`proved`, `runtime-checked` and `violated`. Verification failures are reported
+through `verification_ok` and diagnostics while `valid` still describes only
+analysis success.
 
 `inspect` returns `"program": null` when analysis fails. A valid program returns
 an object with `source`, `capabilities`, `types`, `globals`, `functions` and
@@ -162,7 +170,7 @@ spans. Symbol kinds are `global`, `function`, `parameter` and `local`.
 
 - `diagnostic_formats`: `human`, `json`, `jsonl`;
 - `protocol_transport`: `jsonl`;
-- `operations` with a `supported` flag;
+- `operations` with a `supported` flag, including `check` and `verify`;
 - `compiler_stages`;
 - `backends`: `interpreter`, `sao_ir`, `llvm`;
 - `language_features`, including `native_backend` only when LLVM is enabled.

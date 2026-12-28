@@ -4,6 +4,7 @@
 #include "saofara/protocol/compiler.hpp"
 #include "saofara/protocol/export.hpp"
 #include "saofara/protocol/json.hpp"
+#include "saofara/verify/verifier.hpp"
 
 #include <cstdint>
 #include <exception>
@@ -127,6 +128,58 @@ namespace {
     return success_response(request_id, operation, std::move(result));
 }
 
+[[nodiscard]] json::Value verify_operation(
+    std::string source,
+    const std::string& source_name,
+    std::string_view request_id,
+    std::string_view operation
+) {
+    Analysis analysis = analyze_source(std::move(source), source_name);
+    std::vector<diagnostics::Diagnostic> diagnostics = analysis.diagnostics;
+    bool verification_ok = false;
+    json::Value contracts = json::Value::array();
+
+    if (!analysis.has_errors() && analysis.program) {
+        const verify::VerificationResult verified =
+            verify::verify_program(*analysis.program);
+        verification_ok = verified.ok;
+        diagnostics.insert(
+            diagnostics.end(),
+            verified.diagnostics.begin(),
+            verified.diagnostics.end()
+        );
+
+        for (const verify::ContractReport& contract : verified.contracts) {
+            json::Value entry = json::Value::object();
+            entry.set(
+                "function",
+                json::Value::string(contract.function_name)
+            );
+            entry.set(
+                "kind",
+                json::Value::string(
+                    contract.kind == ast::ContractKind::Requires
+                        ? "requires"
+                        : "ensures"
+                )
+            );
+            entry.set(
+                "status",
+                json::Value::string(
+                    std::string(verify::contract_status_name(contract.status))
+                )
+            );
+            entry.set("span", span_value(contract.span));
+            contracts.push(std::move(entry));
+        }
+    }
+
+    json::Value result = analysis_result(!analysis.has_errors(), diagnostics);
+    result.set("verification_ok", json::Value::boolean(verification_ok));
+    result.set("contracts", std::move(contracts));
+    return success_response(request_id, operation, std::move(result));
+}
+
 [[nodiscard]] json::Value inspect_operation(
     std::string source,
     const std::string& source_name,
@@ -215,8 +268,9 @@ namespace {
         );
     }
 
-    if (operation != "analyze" && operation != "compile" &&
-        operation != "validate" && operation != "diagnostics" &&
+    if (operation != "analyze" && operation != "check" &&
+        operation != "compile" && operation != "validate" &&
+        operation != "diagnostics" && operation != "verify" &&
         operation != "inspect") {
         return request_error(
             request_id,
@@ -274,6 +328,15 @@ namespace {
             std::string(source->as_string()),
             source_name,
             optimize,
+            request_id,
+            operation
+        );
+    }
+
+    if (operation == "verify") {
+        return verify_operation(
+            std::string(source->as_string()),
+            source_name,
             request_id,
             operation
         );

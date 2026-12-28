@@ -510,6 +510,17 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         )
 
         add_test(
+            NAME saofara_cli_verify_json
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                "-DARGS=verify;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/contracts.sao;--diagnostics-format=json;--request-id=req-verify-cli"
+                -DEXPECTED=0
+                "-DPATTERNS=req-verify-cli;verification_ok;contracts;proved;runtime-checked;requires;ensures"
+                "-DFORBIDDEN=error\\[;2026-"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+        )
+
+        add_test(
             NAME saofara_cli_inspect
             COMMAND ${CMAKE_COMMAND}
                 -DSAOFARA=$<TARGET_FILE:saofara>
@@ -536,7 +547,7 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -DSAOFARA=$<TARGET_FILE:saofara>
                 "-DARGS=capabilities;--request-id=req-cap"
                 -DEXPECTED=0
-                "-DPATTERNS=req-cap;diagnostic_formats;language_features;backends;operations;llvm"
+                "-DPATTERNS=req-cap;diagnostic_formats;language_features;backends;operations;check;verify;llvm"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
         )
 
