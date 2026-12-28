@@ -351,6 +351,7 @@ SAO-NUM-004| Remainder by zero
 SAO-NUM-005| Invalid numeric literal range
 SAO-NUM-006| Invalid numeric type combination
 SAO-NUM-007| Invalid floating-point operation
+SAO-NUM-008| Checked numeric conversion failed at runtime
 
 15.3 Lexical Diagnostics
 
