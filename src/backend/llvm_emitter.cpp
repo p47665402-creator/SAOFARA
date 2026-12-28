@@ -1102,6 +1102,9 @@ private:
                 operands_[instruction.result] = reg(instruction.result);
                 return;
             }
+            case InstructionKind::EnumConstruct:
+                fail("enum construction is not yet supported by the LLVM backend");
+                return;
             case InstructionKind::Field: {
                 if (!instruction.has_result() ||
                     instruction.operands.size() != 1) {
