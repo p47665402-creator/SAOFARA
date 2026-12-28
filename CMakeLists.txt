@@ -30,7 +30,7 @@ if(MSVC)
 
     # The recursive interpreter permits 1024 frames; Windows' default
     # 1 MiB stack overflows before that limit in Debug builds.
-    target_link_options(saofara_options INTERFACE /STACK:16777216)
+    target_link_options(saofara_options INTERFACE /STACK:67108864)
 else()
     target_compile_options(saofara_options INTERFACE
         -Wall
