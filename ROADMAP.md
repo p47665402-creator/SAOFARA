@@ -205,10 +205,12 @@ instruction corpus. Focused lowering tests cover unit, single-payload and
 multi-payload variants. `enum.tag` and checked `enum.payload` instructions are
 now defined, validated against enum metadata, printed, exported by the protocol,
 and included in fuzz generation. Payload extraction traps on a runtime tag
-mismatch. The focused IR test evaluator now executes enum construction, tag reads and
-checked payload extraction, and traps on a mismatched runtime tag. Match CFG
-lowering, production runtime integration, LLVM representation and
-native/interpreter differential tests remain.
+mismatch. The focused IR test evaluator now executes enum construction, tag reads
+and checked payload extraction, and traps on a mismatched runtime tag. The first
+SAO-IR `match` CFG lowering slice now emits tag comparisons, arm branches,
+payload bindings for top-level variant patterns, wildcard/binding catch-alls and
+`phi` result merges. Recursive nested-pattern lowering, production runtime
+integration, LLVM representation and native/interpreter differential tests remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
 guarantees.
@@ -226,7 +228,7 @@ Scope:
 - ~~enum declarations, variant construction and semantic validation~~ (implemented for copyable payload types);
 - ~~`match` parsing, nested patterns, bindings, exhaustiveness and reachability checks~~ (implemented);
 - ~~reference-interpreter execution of enum construction and `match`~~ (implemented);
-- SAO-IR enum representation, construction, tag/payload extraction and match control-flow lowering;
+- SAO-IR enum representation, construction, tag/payload extraction and initial top-level match control-flow lowering (recursive nested patterns remain);
 - IR validation and execution for enum instructions and match control flow;
 - LLVM representation and lowering for enum construction, payload extraction and match branches;
 - native/interpreter differential tests for nested patterns, payloads and all variants;
