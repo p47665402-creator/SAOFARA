@@ -172,9 +172,10 @@ Local Linux builds use C++20. The LLVM configuration uses Clang 19.1.7.
 | CLI 8 MiB source limit | passed |
 | Invalid SAO-IR rejected before LLVM | passed |
 
-The Windows MSVC result is recorded by the GitHub Actions run associated with
-the final commit. No test is declared successful without a completed local or CI
-result.
+GitHub Actions run `52265120038` for implementation commit `3298396` passed all
+six jobs: Build and Test, Warnings as Errors, ASan and UBSan, LLVM Backend with
+ASan and UBSan, LLVM Backend with Warnings as Errors, and MSVC Build and Test.
+No test is declared successful without a completed local or CI result.
 
 ## 8. Residual risks and limitations
 
