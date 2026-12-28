@@ -340,6 +340,29 @@ fn main() -> i32 {
 )", "native/interpreter enum payloads and match");
 }
 
+void test_native_enum_globals() {
+    require_native_matches_interpreter(R"(
+enum Status {
+    Waiting,
+    Ready(i32),
+}
+
+let mut current: Status = Status::Ready(40);
+
+fn current_value() -> i32 {
+    return match current {
+        Status::Waiting => 0,
+        Status::Ready(value) => value,
+    };
+}
+
+fn main() -> i32 {
+    let before: i32 = current_value();
+    current = Status::Ready(42);
+    return before + current_value();
+}
+)", "native/interpreter enum globals");
+}
 void test_native_arithmetic_and_calls() {
     require_native_exit(R"(
 fn add(a: i32, b: i32) -> i32 {
@@ -965,6 +988,7 @@ int main() {
     test_llvm_payload_free_enum_emission();
     test_llvm_payload_enum_emission();
     test_native_enums_and_match();
+    test_native_enum_globals();
     test_native_arithmetic_and_calls();
     test_native_control_flow();
     test_native_globals();
