@@ -587,10 +587,15 @@ the same vocabulary: implemented, partial, planned or decision required.
 
 Ordered by dependency and risk:
 
-1. Complete M6 step 3: define and implement typed SAO-IR enum construction,
-   tag/payload extraction, match CFG lowering and validation.
-2. Complete M6 step 4: add LLVM lowering and native/interpreter differential
-   tests for enum and pattern-matching programs.
+1. Complete M6 step 3 across every IR consumer: add enum metadata and typed
+   construction/tag/payload instructions in `ir.hpp`; lower variants and
+   `match` CFGs in `lowerer.cpp`; validate in `validator.cpp`; print in
+   `printer.cpp`; preserve instructions in `optimizer.cpp`; export them in
+   `protocol/export.cpp`; and extend `tests/ir/ir_eval.hpp` plus
+   `tests/fuzz/ir_fuzz_support.hpp`.
+2. Complete M6 step 4: add LLVM enum type definitions and lowering in
+   `llvm_emitter.cpp`, then add native/interpreter differential tests in
+   `tests/backend/llvm_backend_tests.cpp`.
 3. Add golden SAO-IR fixtures for aggregate and enum constructs, including
    dominance and phi edge cases.
 4. Add property-based tests for the type checker and ownership state merging.
