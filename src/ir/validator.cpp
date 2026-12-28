@@ -1385,6 +1385,60 @@ private:
 
                         break;
                     }
+                    case InstructionKind::EnumConstruct: {
+                        if (!instruction.has_result() ||
+                            instruction.type.kind != TypeKind::Enum ||
+                            instruction.literal.kind !=
+                                ast::LiteralValue::Kind::UnsignedInteger) {
+                            error(
+                                "enum construction has an invalid shape",
+                                instruction.span,
+                                "Enum construction requires an enum result type and a variant tag."
+                            );
+                            break;
+                        }
+
+                        const EnumDefinition* definition =
+                            find_enum(instruction.type.enum_name);
+                        const std::uint64_t tag =
+                            instruction.literal.unsigned_integer;
+                        if (definition == nullptr ||
+                            tag >= definition->variants.size()) {
+                            error(
+                                "enum construction references an unknown variant tag",
+                                instruction.span,
+                                "The variant tag must index a declared variant of the result enum."
+                            );
+                            break;
+                        }
+
+                        const EnumVariant& variant =
+                            definition->variants[static_cast<std::size_t>(tag)];
+                        if (instruction.symbol != variant.name ||
+                            instruction.operands.size() !=
+                                variant.payload_types.size()) {
+                            error(
+                                "enum construction does not match its variant signature",
+                                instruction.span,
+                                "The variant name and payload arity must match the selected enum declaration."
+                            );
+                            break;
+                        }
+
+                        for (std::size_t index = 0;
+                             index < instruction.operands.size();
+                             ++index) {
+                            if (function.value_type(instruction.operands[index]) !=
+                                variant.payload_types[index]) {
+                                error(
+                                    "enum payload operand has an invalid type",
+                                    instruction.span,
+                                    "Every enum payload operand must match its declared payload type."
+                                );
+                            }
+                        }
+                        break;
+                    }
                     case InstructionKind::Field: {
                         if (!instruction.has_result() ||
                             instruction.operands.size() != 1) {
