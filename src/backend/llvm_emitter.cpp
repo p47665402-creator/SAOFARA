@@ -124,12 +124,14 @@ public:
 
         emit_header();
         emit_runtime_declarations();
+        emit_enum_type_definitions();
         emit_string_globals();
         emit_global_declarations();
         emit_trap_functions();
         emit_array_load_helpers();
         emit_load_helpers();
         emit_arithmetic_helpers();
+        emit_enum_payload_helpers();
 
         for (const Function& function : module_.functions) {
             emit_function(function);
@@ -252,6 +254,10 @@ private:
     }
 
     [[nodiscard]] static std::string llvm_type(const Type& type) {
+        if (type.kind == TypeKind::Enum) {
+            return "%sao_enum_" + sanitize(type.enum_name);
+        }
+
         if (type.kind == TypeKind::Array) {
             if (type.elements.size() != 1) {
                 return "void";
@@ -425,6 +431,43 @@ private:
              << escape_c_string(text) << "\"\n";
     }
 
+    [[nodiscard]] static std::string enum_payload_helper(
+        const std::string& enum_name,
+        const std::string& variant_name,
+        std::size_t payload_index
+    ) {
+        return "sao_enum_payload_" + sanitize(enum_name) + "_" +
+               sanitize(variant_name) + "_" + std::to_string(payload_index);
+    }
+
+    [[nodiscard]] static std::size_t enum_payload_field_index(
+        const ir::EnumDefinition& definition,
+        std::size_t variant_index,
+        std::size_t payload_index
+    ) {
+        std::size_t field = 1;
+        for (std::size_t index = 0; index < variant_index; ++index) {
+            field += definition.variants[index].payload_types.size();
+        }
+        return field + payload_index;
+    }
+
+    void emit_enum_type_definitions() {
+        for (const ir::EnumDefinition& definition : module_.enums) {
+            out_ << "%sao_enum_" << sanitize(definition.name)
+                 << " = type { i32";
+            for (const ir::EnumVariant& variant : definition.variants) {
+                for (const Type& payload : variant.payload_types) {
+                    out_ << ", " << llvm_type(payload);
+                }
+            }
+            out_ << " }\n";
+        }
+        if (!module_.enums.empty()) {
+            out_ << '\n';
+        }
+    }
+
     void emit_string_globals() {
         for (const auto& [symbol, value] : string_globals_) {
             emit_c_string_global(symbol, value);
@@ -478,7 +521,8 @@ private:
             {"sao_msg_uninitialized_global", "SAOFARA runtime error: load of an uninitialized global\n"},
             {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"},
             {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"},
-            {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"}
+            {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"},
+            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"}
         };
 
         for (const auto& [symbol, message] : traps) {
@@ -526,6 +570,57 @@ private:
             "sao_msg_bounds",
             traps[7].second
         );
+        emit_trap_definition(
+            "sao_trap_enum_payload",
+            "sao_msg_enum_payload",
+            traps[8].second
+        );
+    }
+
+    void emit_enum_payload_helpers() {
+        for (const ir::EnumDefinition& definition : module_.enums) {
+            Type enum_type{TypeKind::Enum};
+            enum_type.enum_name = definition.name;
+            const std::string enum_llvm = llvm_type(enum_type);
+
+            for (std::size_t variant_index = 0;
+                 variant_index < definition.variants.size();
+                 ++variant_index) {
+                const ir::EnumVariant& variant =
+                    definition.variants[variant_index];
+
+                for (std::size_t payload_index = 0;
+                     payload_index < variant.payload_types.size();
+                     ++payload_index) {
+                    const Type& payload_type =
+                        variant.payload_types[payload_index];
+                    const std::string payload_llvm = llvm_type(payload_type);
+                    const std::string helper = enum_payload_helper(
+                        definition.name, variant.name, payload_index
+                    );
+                    const std::size_t field = enum_payload_field_index(
+                        definition, variant_index, payload_index
+                    );
+
+                    out_ << "define internal " << payload_llvm << " @"
+                         << helper << "(" << enum_llvm << " %value) {\n";
+                    out_ << "entry:\n";
+                    out_ << "  %tag = extractvalue " << enum_llvm
+                         << " %value, 0\n";
+                    out_ << "  %matches = icmp eq i32 %tag, "
+                         << variant_index << "\n";
+                    out_ << "  br i1 %matches, label %ok, label %bad\n";
+                    out_ << "bad:\n";
+                    out_ << "  call void @sao_trap_enum_payload()\n";
+                    out_ << "  unreachable\n";
+                    out_ << "ok:\n";
+                    out_ << "  %payload = extractvalue " << enum_llvm
+                         << " %value, " << field << "\n";
+                    out_ << "  ret " << payload_llvm << " %payload\n";
+                    out_ << "}\n\n";
+                }
+            }
+        }
     }
 
     void emit_load_helper(TypeKind kind) {
@@ -1106,9 +1201,8 @@ private:
                 if (!instruction.has_result() ||
                     instruction.type.kind != TypeKind::Enum ||
                     instruction.literal.kind !=
-                        ast::LiteralValue::Kind::UnsignedInteger ||
-                    !instruction.operands.empty()) {
-                    fail("LLVM backend currently supports only payload-free enum variants");
+                        ast::LiteralValue::Kind::UnsignedInteger) {
+                    fail("invalid enum construction instruction");
                     return;
                 }
 
@@ -1121,39 +1215,134 @@ private:
                 );
                 if (definition == module_.enums.end() ||
                     instruction.literal.unsigned_integer >=
-                        definition->variants.size() ||
-                    definition->variants[
-                        instruction.literal.unsigned_integer
-                    ].name != instruction.symbol ||
-                    !definition->variants[
-                        instruction.literal.unsigned_integer
-                    ].payload_types.empty()) {
-                    fail("LLVM backend cannot lower an enum variant with an invalid tag or payload");
+                        definition->variants.size()) {
+                    fail("LLVM backend cannot find the enum variant definition");
                     return;
                 }
 
-                out_ << "  " << reg(instruction.result)
-                     << " = add i32 0, "
-                     << instruction.literal.unsigned_integer << '\n';
+                const std::size_t variant_index =
+                    static_cast<std::size_t>(instruction.literal.unsigned_integer);
+                const ir::EnumVariant& variant =
+                    definition->variants[variant_index];
+                if (variant.name != instruction.symbol ||
+                    variant.payload_types.size() != instruction.operands.size()) {
+                    fail("LLVM enum construction has an invalid variant or payload arity");
+                    return;
+                }
+
+                const std::string enum_llvm = llvm_type(instruction.type);
+                std::string aggregate = "undef";
+                std::string target = instruction.operands.empty()
+                    ? reg(instruction.result)
+                    : "%ve" + std::to_string(instruction.result) + ".tag";
+                out_ << "  " << target << " = insertvalue " << enum_llvm
+                     << " " << aggregate << ", i32 " << variant_index
+                     << ", 0\n";
+                aggregate = target;
+
+                for (std::size_t index = 0;
+                     index < instruction.operands.size();
+                     ++index) {
+                    const ValueId payload = instruction.operands[index];
+                    if (function.value_type(payload) !=
+                        variant.payload_types[index]) {
+                        fail("LLVM enum payload operand type does not match its declaration");
+                        return;
+                    }
+                    const std::size_t field = enum_payload_field_index(
+                        *definition, variant_index, index
+                    );
+                    target = index + 1 == instruction.operands.size()
+                        ? reg(instruction.result)
+                        : "%ve" + std::to_string(instruction.result) + "." +
+                              std::to_string(index);
+                    out_ << "  " << target << " = insertvalue " << enum_llvm
+                         << " " << aggregate << ", "
+                         << typed_operand(payload, variant.payload_types[index])
+                         << ", " << field << '\n';
+                    aggregate = target;
+                }
+
                 operands_[instruction.result] = reg(instruction.result);
                 return;
             }
             case InstructionKind::EnumTag: {
                 if (!instruction.has_result() ||
-                    instruction.operands.size() != 1 ||
-                    function.value_type(instruction.operands[0]).kind !=
-                        TypeKind::Enum) {
+                    instruction.operands.size() != 1) {
                     fail("invalid enum tag instruction");
                     return;
                 }
 
-                // Payload-free enums are represented directly by their i32 tag.
-                operands_[instruction.result] = operand(instruction.operands[0]);
+                const Type enum_type =
+                    function.value_type(instruction.operands[0]);
+                if (enum_type.kind != TypeKind::Enum) {
+                    fail("enum tag operand is not an enum");
+                    return;
+                }
+
+                out_ << "  " << reg(instruction.result) << " = extractvalue "
+                     << llvm_type(enum_type) << " "
+                     << operand(instruction.operands[0]) << ", 0\n";
+                operands_[instruction.result] = reg(instruction.result);
                 return;
             }
-            case InstructionKind::EnumPayload:
-                fail("LLVM backend does not yet support payload-bearing enum extraction");
+            case InstructionKind::EnumPayload: {
+                if (!instruction.has_result() ||
+                    instruction.operands.size() != 1 ||
+                    instruction.literal.kind !=
+                        ast::LiteralValue::Kind::UnsignedInteger) {
+                    fail("invalid enum payload extraction instruction");
+                    return;
+                }
+
+                const Type enum_type =
+                    function.value_type(instruction.operands[0]);
+                if (enum_type.kind != TypeKind::Enum) {
+                    fail("enum payload operand is not an enum");
+                    return;
+                }
+                const auto definition = std::find_if(
+                    module_.enums.begin(),
+                    module_.enums.end(),
+                    [&](const ir::EnumDefinition& candidate) {
+                        return candidate.name == enum_type.enum_name;
+                    }
+                );
+                if (definition == module_.enums.end()) {
+                    fail("enum payload extraction references an unknown enum");
+                    return;
+                }
+                const auto variant = std::find_if(
+                    definition->variants.begin(),
+                    definition->variants.end(),
+                    [&](const ir::EnumVariant& candidate) {
+                        return candidate.name == instruction.symbol;
+                    }
+                );
+                if (variant == definition->variants.end() ||
+                    instruction.literal.unsigned_integer >=
+                        variant->payload_types.size() ||
+                    variant->payload_types[
+                        instruction.literal.unsigned_integer
+                    ] != instruction.type) {
+                    fail("enum payload extraction does not match its variant declaration");
+                    return;
+                }
+
+                const std::string helper = enum_payload_helper(
+                    enum_type.enum_name,
+                    instruction.symbol,
+                    static_cast<std::size_t>(
+                        instruction.literal.unsigned_integer
+                    )
+                );
+                out_ << "  " << reg(instruction.result) << " = call "
+                     << llvm_type(instruction.type) << " @" << helper << "("
+                     << typed_operand(instruction.operands[0], enum_type)
+                     << ")\n";
+                operands_[instruction.result] = reg(instruction.result);
                 return;
+            }
             case InstructionKind::Field: {
                 if (!instruction.has_result() ||
                     instruction.operands.size() != 1) {
