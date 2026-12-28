@@ -1,9 +1,12 @@
 #include "saofara/runtime/interpreter.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 
 #include <utility>
+
+#include "saofara/types/float_conversion.hpp"
 
 namespace saofara::runtime {
 
@@ -253,6 +256,10 @@ Value Interpreter::eval(ast::Expr& expression) {
 
     if (expression.constant.has_value()) {
         return value_from_constant(expression);
+    }
+
+    if (auto* cast = std::get_if<ast::CastExpr>(&expression.node)) {
+        return eval_cast(expression, *cast);
     }
 
     if (auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
@@ -574,6 +581,143 @@ Value Interpreter::eval(ast::Expr& expression) {
         expression.span,
         "This is an internal compiler error."
     );
+}
+
+
+Value Interpreter::eval_cast(
+    ast::Expr& expression,
+    ast::CastExpr& cast
+) {
+    if (!cast.operand || !types::is_numeric(cast.operand->type.kind) ||
+        !types::is_numeric(cast.target_type.kind)) {
+        fail(
+            diagnostics::runtime_codes::internal_error,
+            "invalid numeric cast reached the interpreter",
+            expression.span,
+            "Semantic analysis must reject casts with non-numeric source or target types."
+        );
+    }
+
+    const types::TypeKind source_kind = cast.operand->type.kind;
+    const types::TypeKind target_kind = cast.target_type.kind;
+    const Value source = dereference(eval(*cast.operand));
+    const std::string source_name(types::type_name(source_kind));
+    const std::string target_name(types::type_name(target_kind));
+    const auto conversion_failed = [&]() -> void {
+        fail(
+            diagnostics::numeric_codes::conversion_failed,
+            "cannot convert '" + source_name + "' to '" + target_name +
+                "' at runtime",
+            expression.span,
+            "Checked numeric conversions reject values that are not representable "
+            "in the target type. No wrapping, saturation, or fabricated value is used."
+        );
+    };
+
+    if (types::is_integer(source_kind) && types::is_integer(target_kind)) {
+        const auto converted = types::checked_convert_integer(
+            source_kind,
+            target_kind,
+            to_integer_value(source, expression.span)
+        );
+
+        if (!converted.ok) {
+            conversion_failed();
+        }
+
+        if (types::is_unsigned_integer(target_kind)) {
+            return Value::make_unsigned(converted.value.unsigned_value);
+        }
+
+        return Value::make_signed(converted.value.signed_value);
+    }
+
+    if (types::is_integer(source_kind) && types::is_float(target_kind)) {
+        double converted = 0.0;
+
+        if (source.kind == Value::Kind::UnsignedInteger) {
+            converted = static_cast<double>(source.unsigned_integer);
+        } else if (source.kind == Value::Kind::SignedInteger) {
+            converted = static_cast<double>(source.signed_integer);
+        } else {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "integer cast received a non-integer runtime value",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        if (target_kind == types::TypeKind::F32) {
+            converted = static_cast<double>(static_cast<float>(converted));
+        }
+
+        return Value::make_float(converted);
+    }
+
+    if (types::is_float(source_kind) && types::is_integer(target_kind)) {
+        if (source.kind != Value::Kind::Float || !std::isfinite(source.floating)) {
+            conversion_failed();
+        }
+
+        const long double truncated = std::trunc(
+            static_cast<long double>(source.floating)
+        );
+        const bool signed_target = types::is_signed_integer(target_kind);
+        int width = 0;
+
+        switch (target_kind) {
+            case types::TypeKind::I8:
+            case types::TypeKind::U8: width = 8; break;
+            case types::TypeKind::I16:
+            case types::TypeKind::U16: width = 16; break;
+            case types::TypeKind::I32:
+            case types::TypeKind::U32: width = 32; break;
+            case types::TypeKind::I64:
+            case types::TypeKind::U64: width = 64; break;
+            default:
+                conversion_failed();
+        }
+
+        const long double exclusive_limit = std::ldexp(1.0L, signed_target
+            ? width - 1 : width);
+        if (signed_target) {
+            if (truncated < -exclusive_limit || truncated >= exclusive_limit) {
+                conversion_failed();
+            }
+            return Value::make_signed(static_cast<std::int64_t>(truncated));
+        }
+
+        if (truncated < 0.0L || truncated >= exclusive_limit) {
+            conversion_failed();
+        }
+        return Value::make_unsigned(static_cast<std::uint64_t>(truncated));
+    }
+
+    if (types::is_float(source_kind) && types::is_float(target_kind)) {
+        if (source.kind != Value::Kind::Float) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "floating-point cast received a non-floating runtime value",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        const auto converted = types::checked_convert_float(
+            source_kind,
+            target_kind,
+            source.floating
+        );
+
+        if (!converted.ok) {
+            conversion_failed();
+        }
+
+        return Value::make_float(converted.value);
+    }
+
+    conversion_failed();
 }
 
 Value Interpreter::eval_unary(
