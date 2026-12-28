@@ -1,11 +1,14 @@
 #include "saofara/sema/semantic_analyzer.hpp"
 
 #include "saofara/support/string_literal.hpp"
+#include "saofara/types/float_conversion.hpp"
+#include "saofara/types/numeric.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -2572,6 +2575,162 @@ ast::Type SemanticAnalyzer::check_cast(
         );
         expression.type = types::make_type(TypeKind::Invalid);
         return expression.type;
+    }
+
+    expression.type = cast.target_type;
+    expression.constant = ast::LiteralValue{};
+
+    if (cast.operand->constant.has_value()) {
+        const TypeKind source = source_type.kind;
+        const TypeKind target = cast.target_type.kind;
+        const ast::LiteralValue& input = cast.operand->constant;
+        ast::LiteralValue output;
+
+        const auto report_conversion_error = [&](std::string_view code,
+                                                  std::string message,
+                                                  std::string explanation) {
+            error(
+                code,
+                diagnostics::Phase::Numeric,
+                message,
+                expression.span,
+                explanation
+            );
+            expression.type = types::make_type(TypeKind::Invalid);
+        };
+
+        if (types::is_integer(source) && types::is_integer(target) &&
+            literal_is_integer(input)) {
+            const auto converted = types::checked_convert_integer(
+                source,
+                target,
+                literal_to_integer(input)
+            );
+
+            if (!converted.ok) {
+                const bool underflow =
+                    converted.error == types::ConversionError::Underflow;
+                report_conversion_error(
+                    underflow ? diagnostics::numeric_codes::underflow
+                              : diagnostics::numeric_codes::overflow,
+                    "constant numeric cast from '" +
+                        std::string(types::type_name(source)) + "' to '" +
+                        std::string(types::type_name(target)) +
+                        "' is out of range",
+                    "Integer casts preserve the mathematical value and "
+                    "never wrap or saturate. The source value must fit "
+                    "within the target type's range."
+                );
+                return expression.type;
+            }
+
+            output.kind = converted.value.is_unsigned
+                ? ast::LiteralValue::Kind::UnsignedInteger
+                : ast::LiteralValue::Kind::SignedInteger;
+            output.signed_integer = converted.value.signed_value;
+            output.unsigned_integer = converted.value.unsigned_value;
+            expression.constant = output;
+        } else if (types::is_integer(source) && types::is_float(target) &&
+                   literal_is_integer(input)) {
+            const double value = input.kind ==
+                    ast::LiteralValue::Kind::UnsignedInteger
+                ? static_cast<double>(input.unsigned_integer)
+                : static_cast<double>(input.signed_integer);
+            double converted = value;
+
+            if (target == TypeKind::F32) {
+                if (!std::numeric_limits<float>::is_iec559) {
+                    report_conversion_error(
+                        diagnostics::numeric_codes::invalid_float_operation,
+                        "constant numeric cast requires IEEE 754 f32 support",
+                        "The compiler cannot guarantee SAOFARA's specified "
+                        "floating-point conversion semantics on this platform."
+                    );
+                    return expression.type;
+                }
+                converted = static_cast<double>(static_cast<float>(value));
+            }
+
+            output.kind = ast::LiteralValue::Kind::Float;
+            output.floating = converted;
+            expression.constant = output;
+        } else if (types::is_float(source) && types::is_float(target) &&
+                   input.kind == ast::LiteralValue::Kind::Float) {
+            const auto converted = types::checked_convert_float(
+                source,
+                target,
+                input.floating
+            );
+
+            if (!converted.ok) {
+                const bool overflow =
+                    converted.error == types::FloatConversionError::Overflow;
+                report_conversion_error(
+                    overflow ? diagnostics::numeric_codes::overflow
+                             : diagnostics::numeric_codes::invalid_float_operation,
+                    overflow
+                        ? "constant floating-point cast to 'f32' overflows"
+                        : "constant floating-point cast is unsupported",
+                    "Floating-point casts follow IEEE 754 precision and "
+                    "rounding rules. A finite value must not become infinity "
+                    "when narrowed to f32."
+                );
+                return expression.type;
+            }
+
+            output.kind = ast::LiteralValue::Kind::Float;
+            output.floating = converted.value;
+            expression.constant = output;
+        } else if (types::is_float(source) && types::is_integer(target) &&
+                   input.kind == ast::LiteralValue::Kind::Float) {
+            const double value = input.floating;
+
+            if (!std::isfinite(value)) {
+                report_conversion_error(
+                    diagnostics::numeric_codes::invalid_float_operation,
+                    "cannot convert NaN or infinity to an integer type",
+                    "Float-to-integer casts require a finite source value. "
+                    "NaN and positive or negative infinity are invalid."
+                );
+                return expression.type;
+            }
+
+            const long double truncated = std::trunc(
+                static_cast<long double>(value));
+            const unsigned bits = target == TypeKind::I8 ||
+                                  target == TypeKind::U8 ? 8U :
+                                  target == TypeKind::I16 ||
+                                  target == TypeKind::U16 ? 16U :
+                                  target == TypeKind::I32 ||
+                                  target == TypeKind::U32 ? 32U : 64U;
+            const bool signed_target = types::is_signed_integer(target);
+            const long double upper = std::ldexp(
+                1.0L, signed_target ? bits - 1U : bits);
+            const long double lower = signed_target ? -upper : 0.0L;
+
+            if (truncated < lower || truncated >= upper) {
+                report_conversion_error(
+                    truncated < lower ? diagnostics::numeric_codes::underflow
+                                       : diagnostics::numeric_codes::overflow,
+                    "constant floating-point cast to '" +
+                        std::string(types::type_name(target)) +
+                        "' is out of range",
+                    "Float-to-integer casts truncate toward zero, then "
+                    "require the resulting integer to fit the target type. "
+                    "Out-of-range values are rejected."
+                );
+                return expression.type;
+            }
+
+            if (signed_target) {
+                output.kind = ast::LiteralValue::Kind::SignedInteger;
+                output.signed_integer = static_cast<std::int64_t>(truncated);
+            } else {
+                output.kind = ast::LiteralValue::Kind::UnsignedInteger;
+                output.unsigned_integer = static_cast<std::uint64_t>(truncated);
+            }
+            expression.constant = output;
+        }
     }
 
     return finish_expr(

@@ -332,6 +332,55 @@ fn main() -> i32 {
     );
 }
 
+void test_numeric_cast_constants() {
+    expect_valid(R"(
+fn main() -> i32 {
+    let narrow: i8 = 127 as i8;
+    let truncated: i8 = 127.9 as i8;
+    let unsigned: u8 = 255 as u8;
+    let rounded: f32 = 16777217 as f32;
+    let widened: f64 = 1.25 as f32 as f64;
+    return narrow as i32 + truncated as i32 + unsigned as i32;
+}
+)", "valid constant numeric casts");
+
+    expect_error(
+        "fn main() -> i32 { let value: i8 = 128 as i8; return 0; }",
+        "SAO-NUM-001",
+        "constant integer cast overflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: u8 = (-1) as u8; return 0; }",
+        "SAO-NUM-002",
+        "constant signed-to-unsigned underflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i8 = 128.0 as i8; return 0; }",
+        "SAO-NUM-001",
+        "constant float-to-integer overflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: u8 = (-1.0) as u8; return 0; }",
+        "SAO-NUM-002",
+        "constant negative float-to-unsigned underflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: f32 = 340282400000000000000000000000000000000.0 as f32; return 0; }",
+        "SAO-NUM-001",
+        "constant f64-to-f32 overflow"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 10000000000000000000000000000000000000000.0 as i32; return 0; }",
+        "SAO-NUM-001",
+        "constant large float-to-integer overflow"
+    );
+}
+
 void test_operator_errors() {
     expect_error(
         "fn main() -> i32 { let a: i32 = 1; let b: f64 = 2.0; let c: i32 = a + b; return 0; }",
@@ -1140,6 +1189,7 @@ int main() {
     test_scope_and_declaration_errors();
     test_mutability_and_type_errors();
     test_numeric_cast_types();
+    test_numeric_cast_constants();
     test_operator_errors();
     test_numeric_errors();
     test_local_type_inference();
