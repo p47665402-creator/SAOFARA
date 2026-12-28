@@ -28,6 +28,20 @@ struct ArithmeticResult {
     ArithmeticError error = ArithmeticError::None;
 };
 
+
+enum class ConversionError {
+    None,
+    InvalidType,
+    Overflow,
+    Underflow
+};
+
+struct IntegerConversionResult {
+    bool ok = false;
+    IntegerValue value{};
+    ConversionError error = ConversionError::None;
+};
+
 [[nodiscard]] inline bool as_signed(IntegerValue value, std::int64_t& result) noexcept {
     if (!value.is_unsigned) {
         result = value.signed_value;
@@ -80,6 +94,34 @@ struct ArithmeticResult {
 
     return value.signed_value >= 0 &&
            static_cast<std::uint64_t>(value.signed_value) <= bounds.max_unsigned;
+}
+
+[[nodiscard]] inline IntegerConversionResult checked_convert_integer(
+    TypeKind source,
+    TypeKind target,
+    IntegerValue value
+) noexcept {
+    if (!is_integer(source) || !is_integer(target) ||
+        (is_signed_integer(source) == value.is_unsigned) ||
+        !integer_fits(source, value)) {
+        return {false, {}, ConversionError::InvalidType};
+    }
+
+    if (!integer_fits(target, value)) {
+        const bool negative = !value.is_unsigned && value.signed_value < 0;
+        const IntegerBounds target_bounds = integer_bounds(target);
+        const bool below_minimum = target_bounds.is_signed && negative &&
+            value.signed_value < target_bounds.min_signed;
+        return {
+            false,
+            {},
+            below_minimum || (!target_bounds.is_signed && negative)
+                ? ConversionError::Underflow
+                : ConversionError::Overflow
+        };
+    }
+
+    return {true, value, ConversionError::None};
 }
 
 [[nodiscard]] inline ArithmeticResult success(IntegerValue value) noexcept {
