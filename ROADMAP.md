@@ -198,10 +198,12 @@ variant construction, `match` parsing, exhaustiveness/reachability/type checks,
 and enum/match execution in the reference interpreter are implemented on the
 current M6 feature branch. SAO-IR enum-definition metadata is now carried from the AST into the module,
 validated for unique names and supported payload types, shown in IR dumps, and
-included in protocol inspection/module export. Tests cover declaration metadata
-and protocol inspection. Variant construction/tag/payload instructions, match
-CFG lowering, IR execution, LLVM lowering, and native/interpreter differential
-tests remain.
+included in protocol inspection/module export. `enum.construct` is now emitted
+for variant expressions, checked by the IR validator, printed in dumps, retained
+as a non-removable operation by the optimizer, and included in the fuzz
+instruction corpus. Focused lowering tests cover unit, single-payload and
+multi-payload variants. IR evaluation, tag/payload extraction, match CFG
+lowering, LLVM representation and native/interpreter differential tests remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
 guarantees.
