@@ -53,7 +53,11 @@ saofara::ir::Module lower_valid(
         saofara::ir::optimize_module(std::move(lowered.module));
 
     if (!optimized.ok) {
-        fail("Expected successful optimization: " + label);
+        std::string details;
+        for (const auto& diagnostic : optimized.diagnostics) {
+            details += " [" + diagnostic.code + "] " + diagnostic.message;
+        }
+        fail("Expected successful optimization: " + label + details);
     }
 
     const saofara::ir::ValidationResult validation =
