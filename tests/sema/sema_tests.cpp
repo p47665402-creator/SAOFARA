@@ -453,9 +453,9 @@ fn main() -> i32 {
                 point.type.struct_name == "Point",
             "Struct initializer inference must preserve its nominal type.");
     require(values.type.kind == saofara::types::TypeKind::Array &&
-                values.array_length == 3 &&
-                values.elements.size() == 1 &&
-                values.elements[0].kind == saofara::types::TypeKind::I32,
+                values.type.array_length == 3 &&
+                values.type.elements.size() == 1 &&
+                values.type.elements[0].kind == saofara::types::TypeKind::I32,
             "Array initializer inference must preserve its element type and length.");
     require(selected.type.kind == saofara::types::TypeKind::Enum &&
                 selected.type.enum_name == "Choice",
