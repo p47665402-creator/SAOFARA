@@ -197,9 +197,11 @@ implemented across the interpreter, SAO-IR and LLVM. Enum declarations,
 variant construction, `match` parsing, exhaustiveness/reachability/type checks,
 and enum/match execution in the reference interpreter are implemented on the
 current M6 feature branch. SAO-IR enum-definition metadata is now carried from the AST into the module,
-validated for unique names and supported payload types, and shown in IR dumps.
-Variant construction/tag/payload instructions, match CFG lowering, IR execution,
-protocol export, LLVM lowering, and native/interpreter differential tests remain.
+validated for unique names and supported payload types, shown in IR dumps, and
+included in protocol inspection/module export. Tests cover declaration metadata
+and protocol inspection. Variant construction/tag/payload instructions, match
+CFG lowering, IR execution, LLVM lowering, and native/interpreter differential
+tests remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
 guarantees.
@@ -594,7 +596,8 @@ Ordered by dependency and risk:
    `lowerer.cpp`; validate instructions in `validator.cpp`; preserve them in
    `optimizer.cpp`; export them in `protocol/export.cpp`; and extend
    `tests/ir/ir_eval.hpp` plus `tests/fuzz/ir_fuzz_support.hpp`. Enum-definition
-   metadata, payload validation and textual enum declarations are now present.
+   metadata, payload validation, textual declarations, protocol export and
+focused metadata/inspection tests are now present.
 2. Complete M6 step 4: add LLVM enum type definitions and lowering in
    `llvm_emitter.cpp`, then add native/interpreter differential tests in
    `tests/backend/llvm_backend_tests.cpp`.
