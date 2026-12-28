@@ -411,11 +411,10 @@ Token Lexer::scan_token() {
                     start_position
                 );
             }
-            return invalid_token(
+            return make_token(
+                TokenType::Amp,
                 start_offset,
-                start_position,
-                "Unexpected character '&'",
-                "A single '&' is not a valid token; use '&&' for logical AND."
+                start_position
             );
 
         case '|':

@@ -125,16 +125,17 @@ Exit criteria:
 Status: in progress. Function contracts, proof-status reporting and runtime
 enforcement are implemented. Initial ownership checking is implemented for the
 move-only `str` type: explicit `move`, use-after-move rejection, copyability
-rules and ownership-state merging across branches and loops. References,
-borrowing and explicit lifetime analysis remain.
+rules and ownership-state merging across branches and loops. Immutable string
+references (`&str`) and lexical borrow checking are implemented. Mutable
+references and explicit lifetime analysis remain.
 
 Goal: implement the safety properties promised by the specification.
 
 Scope:
 
 - ownership rules (initial `str` subset implemented);
-- borrowing and reference rules (remaining);
-- lifetime analysis (remaining);
+- immutable borrowing and reference rules (implemented);
+- mutable references and lifetime analysis (remaining);
 - memory safety analysis;
 - contract declarations and verification conditions;
 - verification diagnostics and proof-status reporting;
@@ -202,12 +203,13 @@ manager, `--dump-ir-opt` and differential interpreter checks. M3 is implemented
 through textual LLVM IR, `--emit-llvm`, `--emit-object`, `--emit-exe` and
 `--run-native`. M4 is in progress: `requires`/`ensures` contracts, `verify`,
 proof-status reporting and interpreter/native runtime enforcement are
-implemented. Initial ownership checking for move-only `str` is implemented;
-references, borrowing and explicit lifetime analysis are next.
+implemented. Initial ownership checking for move-only `str` and immutable
+`&str` borrow checking are implemented; mutable references and explicit
+lifetime analysis are next.
 
 ## 5. Non-goals for the current milestone
 
-- references, borrowing and explicit lifetime analysis;
+- mutable references and explicit lifetime analysis;
 - standard library APIs;
 - module imports;
 - binary IR serialization.

@@ -14,6 +14,10 @@ namespace saofara::ir {
 
 namespace {
 
+[[nodiscard]] bool is_string_kind(TypeKind kind) noexcept {
+    return kind == TypeKind::Str || kind == TypeKind::StrRef;
+}
+
 class Validator {
 public:
     explicit Validator(const Module& module)
@@ -578,6 +582,16 @@ private:
                                     "Unary minus preserves the numeric type."
                                 );
                             }
+                        } else if (instruction.op == lexer::TokenType::Amp) {
+                            if (operand.kind != TypeKind::Str ||
+                                instruction.type.kind != TypeKind::StrRef) {
+                                error(
+                                    "borrow requires a str operand and produces &str",
+                                    instruction.span,
+                                    "The only borrowing instruction currently "
+                                    "supported is an immutable string borrow."
+                                );
+                            }
                         } else {
                             error(
                                 "unsupported unary operator in IR",
@@ -612,7 +626,14 @@ private:
                         const Type right =
                             function.value_type(instruction.operands[1]);
 
-                        if (left != right) {
+                        const auto op = instruction.op;
+                        const bool equality =
+                            op == lexer::TokenType::EqualEqual ||
+                            op == lexer::TokenType::BangEqual;
+
+                        if (left != right &&
+                            !(equality && is_string_kind(left.kind) &&
+                              is_string_kind(right.kind))) {
                             error(
                                 "binary instruction operands have different types",
                                 instruction.span,
@@ -621,7 +642,6 @@ private:
                             break;
                         }
 
-                        const auto op = instruction.op;
                         const bool arithmetic =
                             op == lexer::TokenType::Plus ||
                             op == lexer::TokenType::Minus ||
@@ -682,14 +702,10 @@ private:
                             break;
                         }
 
-                        const bool equality =
-                            op == lexer::TokenType::EqualEqual ||
-                            op == lexer::TokenType::BangEqual;
-
                         if (equality) {
                             if (!types::is_numeric(left.kind) &&
                                 left.kind != TypeKind::Bool &&
-                                left.kind != TypeKind::Str) {
+                                !is_string_kind(left.kind)) {
                                 error(
                                     "equality instruction has unsupported operand types",
                                     instruction.span,

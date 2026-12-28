@@ -367,6 +367,12 @@ SAO-OWN-003| Cannot move a global variable
 SAO-OWN-004| Cannot move a copyable value
 SAO-OWN-005| Move inside a contract expression
 SAO-OWN-006| Self move
+SAO-OWN-007| Cannot move a value while it is borrowed
+SAO-OWN-008| Cannot assign to a value while it is borrowed
+SAO-OWN-009| Owned string requires an explicit borrow
+SAO-OWN-010| Invalid borrow target
+SAO-OWN-011| Reference escape through a return type or global
+SAO-OWN-012| Reference binding reassignment
 
 15.9 Verification Diagnostics
 
@@ -383,8 +389,8 @@ keeps SAO-NUM-005 reserved. Runtime integer traps reuse SAO-NUM-001 through
 SAO-NUM-004 with the runtime phase. Contract type errors use SAO-TYPE-011;
 contract runtime failures use SAO-RUN-005. The verifier reports violated
 contracts with SAO-VER-001 and reserves SAO-VER-002 for runtime-checked
-contracts. Ownership analysis emits SAO-OWN-001 through SAO-OWN-006 during
-semantic analysis, before IR lowering.
+contracts. Ownership and borrow analysis emits SAO-OWN-001 through SAO-OWN-012
+during semantic analysis, before IR lowering.
 
 16. Testing Requirements
 

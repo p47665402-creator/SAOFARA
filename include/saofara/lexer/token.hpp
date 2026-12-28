@@ -56,7 +56,8 @@ enum class TokenType {
     Greater,
     GreaterEqual,
 
-    // Logical operators
+    // Logical and borrowing operators
+    Amp,
     AndAnd,
     OrOr,
 
@@ -120,6 +121,7 @@ token_type_name(TokenType type) noexcept {
         case TokenType::LessEqual: return "LessEqual";
         case TokenType::Greater: return "Greater";
         case TokenType::GreaterEqual: return "GreaterEqual";
+        case TokenType::Amp: return "Amp";
         case TokenType::AndAnd: return "AndAnd";
         case TokenType::OrOr: return "OrOr";
         case TokenType::LeftParen: return "LeftParen";

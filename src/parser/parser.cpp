@@ -674,6 +674,26 @@ ast::ExprPtr Parser::parse_multiplicative() {
 }
 
 ast::ExprPtr Parser::parse_unary() {
+    if (match(lexer::TokenType::Amp)) {
+        const lexer::Token keyword = previous();
+        const lexer::Token& name = consume(
+            lexer::TokenType::Identifier,
+            "expected variable name after '&'",
+            "Immutable borrowing has the form '&name'."
+        );
+
+        ast::BorrowExpr borrow_expression;
+        borrow_expression.name = name.lexeme;
+        borrow_expression.name_span = name.span;
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{
+                support::SourceSpan{keyword.span.start, name.span.end},
+                std::move(borrow_expression)
+            }
+        );
+    }
+
     if (match(lexer::TokenType::Move)) {
         const lexer::Token keyword = previous();
         const lexer::Token& name = consume(
@@ -819,6 +839,29 @@ ast::ExprPtr Parser::parse_primary() {
 }
 
 ast::Type Parser::parse_type() {
+    if (match(lexer::TokenType::Amp)) {
+        const lexer::Token ampersand = previous();
+        const lexer::Token& pointee = consume(
+            lexer::TokenType::Identifier,
+            "expected 'str' after '&'",
+            "The only reference type currently supported is '&str'."
+        );
+
+        if (pointee.lexeme != "str") {
+            fail(
+                diagnostics::parse_codes::expected_type,
+                "unsupported reference type '&" + pointee.lexeme + "'",
+                support::SourceSpan{ampersand.span.start, pointee.span.end},
+                "Immutable string references are written '&str'."
+            );
+        }
+
+        return ast::Type{
+            types::TypeKind::StrRef,
+            support::SourceSpan{ampersand.span.start, pointee.span.end}
+        };
+    }
+
     if (!check(lexer::TokenType::Identifier)) {
         fail(
             diagnostics::parse_codes::expected_type,
@@ -826,7 +869,7 @@ ast::Type Parser::parse_type() {
                 describe(current()),
             current().span,
             "SAOFARA 0.1.0 supports bool, i8, i16, i32, i64, u8, u16, u32, "
-            "u64, f32, f64 and str."
+            "u64, f32, f64, str and &str."
         );
     }
 
@@ -839,7 +882,7 @@ ast::Type Parser::parse_type() {
             "'" + token.lexeme + "' is not a primitive type",
             token.span,
             "Type annotations must use one of the SAOFARA 0.1.0 primitive "
-            "types."
+            "types or '&str'."
         );
     }
 

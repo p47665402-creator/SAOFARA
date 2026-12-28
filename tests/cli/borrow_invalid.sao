@@ -1,0 +1,11 @@
+fn main() -> i32 {
+    let owner: str = "sao";
+    let view: &str = &owner;
+    let moved: str = move owner;
+
+    if moved == "sao" {
+        return 0;
+    }
+
+    return 1;
+}

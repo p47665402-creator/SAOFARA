@@ -1,0 +1,22 @@
+fn same(left: &str, right: &str) -> bool {
+    return left == right;
+}
+
+fn main() -> i32 {
+    let owner: str = "sao";
+
+    {
+        let view: &str = &owner;
+        if !same(view, "sao") {
+            return 1;
+        }
+    }
+
+    let moved: str = move owner;
+
+    if moved == "sao" {
+        return 0;
+    }
+
+    return 1;
+}

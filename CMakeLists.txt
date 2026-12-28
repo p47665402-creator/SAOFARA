@@ -395,6 +395,25 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_file.cmake
         )
 
+        add_test(
+            NAME saofara_cli_borrow_ast
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_move.sao
+                -DPATTERN=borrow owner
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ast.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_borrow_error
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_invalid.sao
+                -DEXPECTED=1
+                -DCODE=SAO-OWN-007
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_file.cmake
+        )
+
         if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)
             add_test(
                 NAME saofara_cli_emit_llvm

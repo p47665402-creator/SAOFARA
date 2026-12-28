@@ -31,11 +31,13 @@ elimination, CFG simplification, dead-block elimination and dead-instruction
 elimination. The textual LLVM backend emits checked native code through a host
 `clang` when `SAOFARA_ENABLE_LLVM=ON`. Function contracts (`requires`,
 `ensures`) are parsed, type-checked, classified by the verifier and enforced by
-both execution paths. Initial ownership checking is implemented: `str` is
-move-only and requires explicit `move`; use-after-move is rejected and ownership
-state is merged across branches and loops. References, borrowing, explicit
-lifetimes, modules, the standard library, the package manager and the JSON
-diagnostic protocol are not implemented. The
+both execution paths. Ownership checking is implemented for move-only `str`, and
+immutable string references (`&str`) are supported. Borrows are checked with
+lexical lifetimes: moving or assigning a borrowed owner is rejected, references
+cannot escape through returns or globals, and reference bindings cannot be
+reassigned. Mutable references, explicit lifetime annotations, modules, the
+standard library, the package manager and the JSON diagnostic protocol are not
+implemented. The
 milestone plan is in `ROADMAP.md`; the backend contract is in
 `NATIVE_BACKEND_SPECIFICATION.md` and the contract model is in
 `VERIFICATION_SPECIFICATION.md`.
@@ -78,6 +80,10 @@ build/saofara --dump-ir-opt FILE
 - `str` is move-only. Explicit `move` transfers ownership. Moves are required
   for initializers, assignments, arguments and returns; globals and contracts
   cannot move. Control-flow ownership state is merged conservatively.
+- `&str` is an immutable borrow. `&name` borrows a string for its lexical
+  scope. Borrowed owners cannot be moved or assigned; references cannot be
+  returned, stored in globals or reassigned. String literals coerce to `&str`.
+  Mutable references and explicit lifetime annotations remain future work.
 - `if`/`else`, `while`, `return`, expression statements and assignment statements.
 - Integer literals default to `i32`; floating-point literals default to `f64`.
 - Checked integer arithmetic at compile time and runtime. Traps use `SAO-NUM-*`.
@@ -99,7 +105,7 @@ Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
 - `SAO-SEM-001..003`
 - `SAO-TYPE-001..011`
 - `SAO-NUM-001..007`
-- `SAO-OWN-001..006`
+- `SAO-OWN-001..012`
 - `SAO-RUN-001..005`
 - `SAO-VER-001..002`
 - `SAO-IR-001..003`

@@ -1021,6 +1021,36 @@ fn main() -> i32 {
             "floating-point constants must be folded");
 }
 
+void test_borrow_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+fn same(left: &str, right: &str) -> bool {
+    return left == right;
+}
+
+fn main() -> i32 {
+    let owner: str = "sao";
+    let view: &str = &owner;
+
+    if same(view, &owner) && view == "sao" {
+        return 0;
+    }
+
+    return 1;
+}
+)", "borrow lowering");
+
+    require(program.text.find("unary.borrow") != std::string::npos,
+            "borrow expressions must lower to unary.borrow");
+    require(program.text.find("&str") != std::string::npos,
+            "borrow parameters must preserve the &str type");
+
+    const OptimizedProgram optimized =
+        optimize_valid(program, "borrow lowering");
+
+    require(optimized.text.find("unary.borrow") != std::string::npos,
+            "optimization must preserve borrow instructions");
+}
+
 } // namespace
 
 int main() {
@@ -1045,6 +1075,7 @@ int main() {
     test_contract_lowering();
     test_move_lowering();
     test_optimizer_float_folding();
+    test_borrow_lowering();
 
     std::cout << "[PASS] SAO-IR tests\n";
     return EXIT_SUCCESS;

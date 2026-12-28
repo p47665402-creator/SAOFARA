@@ -467,6 +467,170 @@ fn main() -> i32 {
         "loop back-edge moves a reused value");
 }
 
+void test_immutable_borrows() {
+    expect_exit(R"(
+fn same(left: &str, right: &str) -> bool {
+    return left == right;
+}
+
+fn is_sao(value: &str) -> bool {
+    if value == "sao" {
+        return true;
+    }
+    return false;
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+
+    {
+        let view: &str = &owner;
+        if !same(view, "sao") || !is_sao(&owner) {
+            return 1;
+        }
+    }
+
+    owner = "fara";
+
+    {
+        let view: &str = &owner;
+        if view != "fara" {
+            return 1;
+        }
+    }
+
+    let moved: str = move owner;
+    if moved == "fara" {
+        return 0;
+    }
+
+    return 1;
+}
+)", 0, "scoped immutable borrows and calls");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let view: &str = "literal";
+    if view == "literal" && "literal" == view {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "string literals coerce to immutable references");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let owner: str = "sao";
+    let view: &str = &owner;
+    let moved: str = move owner;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::move_borrowed,
+        "cannot move a borrowed string");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let view: &str = &owner;
+    owner = "fara";
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::assign_borrowed,
+        "cannot assign to a borrowed string");
+
+    expect_invalid(R"(
+fn take(value: &str) -> i32 {
+    return 0;
+}
+
+fn main() -> i32 {
+    let owner: str = "sao";
+    return take(owner);
+}
+)", saofara::diagnostics::ownership_codes::requires_borrow,
+        "owned string needs an explicit borrow");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let value: i32 = 1;
+    let view: &str = &value;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::invalid_borrow,
+        "only strings can be borrowed");
+
+    expect_invalid(R"(
+fn borrow(value: &str) -> &str {
+    return value;
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::reference_escape,
+        "references cannot escape through a return type");
+
+    expect_invalid(R"(
+let global: str = "global";
+let view: &str = &global;
+
+fn main() -> i32 {
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::reference_escape,
+        "references cannot be stored in globals");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let first: str = "first";
+    let second: str = "second";
+    let mut view: &str = &first;
+    view = &second;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::reference_assignment,
+        "reference bindings cannot be reassigned");
+
+    expect_invalid(R"(
+let mut global: str = "global";
+
+fn main() -> i32 {
+    let view: &str = &global;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::invalid_borrow,
+        "mutable globals cannot be borrowed");
+
+    expect_invalid(R"(
+fn pair(view: &str, owned: str) -> i32 {
+    return 0;
+}
+
+fn main() -> i32 {
+    let owner: str = "sao";
+    return pair(&owner, move owner);
+}
+)", saofara::diagnostics::ownership_codes::move_borrowed,
+        "temporary borrow blocks a move in the same call");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let owner: str = "sao";
+    {
+        let view: &str = &owner;
+        if view != "sao" {
+            return 1;
+        }
+    }
+    let moved: str = move owner;
+    if moved == "sao" {
+        return 0;
+    }
+    return 1;
+}
+)", 0, "borrow ends with its lexical scope");
+}
+
 } // namespace
 
 int main() {
@@ -476,6 +640,7 @@ int main() {
     test_missing_move();
     test_invalid_moves();
     test_control_flow_use_after_move();
+    test_immutable_borrows();
 
     std::cout << "[PASS] SAOFARA ownership tests\n";
     return EXIT_SUCCESS;

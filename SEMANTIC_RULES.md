@@ -260,6 +260,29 @@ value moved by the loop body.
 Ownership violations use the `SAO-OWN-*` diagnostics defined in
 `DIAGNOSTICS.md`.
 
+13.1 Immutable String Borrows
+
+`&name` creates an immutable `&str` reference to a local or immutable global
+string. The borrow remains active until the end of its lexical scope.
+
+Rules:
+
+1. Only `str` values can be borrowed; other operand types produce
+   `SAO-OWN-010`.
+2. A borrowed owner cannot be moved while a borrow is active
+   (`SAO-OWN-007`) or assigned (`SAO-OWN-008`).
+3. Multiple immutable borrows of the same owner are allowed.
+4. A `str` argument passed to a `&str` parameter must be borrowed explicitly
+   (`SAO-OWN-009`).
+5. String literals may initialize `&str` bindings and arguments directly.
+6. `&str` values are copyable and do not transfer ownership.
+7. References cannot be returned (`SAO-OWN-011`), stored in globals
+   (`SAO-OWN-011`) or reassigned (`SAO-OWN-012`).
+8. Mutable globals cannot be borrowed immutably.
+9. `&str` and `str` values can be compared with `==` and `!=`.
+
+Borrow violations use the `SAO-OWN-*` diagnostics defined in `DIAGNOSTICS.md`.
+
 ---
 
 14. Return Statements
@@ -339,6 +362,7 @@ The semantic analysis phase must verify:
 10. Required return paths.
 11. Copyability and explicit ownership transfer.
 12. Ownership state across branches and loops.
+13. Immutable borrow validity and lexical borrow scopes.
 
 The compiler must perform these checks before code generation.
 
@@ -348,10 +372,10 @@ The compiler must perform these checks before code generation.
 
 This document defines the initial semantic design of SAOFARA.
 
-Declaration, scope, mutability, signature, call, return-path, entry-point and
-move/ownership rules for the 0.1.0 grammar are implemented in
-`include/saofara/sema` and `src/sema`. Borrowing, references and lifetime
-annotations remain reserved for a future specification.
+Declaration, scope, mutability, signature, call, return-path, entry-point,
+move/ownership and immutable `&str` borrow rules for the 0.1.0 grammar are
+implemented in `include/saofara/sema` and `src/sema`. Mutable references and
+explicit lifetime annotations remain reserved for a future specification.
 
 All rules continue to be validated through compiler tests, semantic analysis
 tests and regression tests.

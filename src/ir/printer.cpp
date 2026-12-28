@@ -76,6 +76,7 @@ std::string_view operator_name(lexer::TokenType op) {
         case lexer::TokenType::AndAnd: return "and";
         case lexer::TokenType::OrOr: return "or";
         case lexer::TokenType::Bang: return "not";
+        case lexer::TokenType::Amp: return "borrow";
         default: return "invalid";
     }
 }

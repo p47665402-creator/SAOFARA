@@ -163,6 +163,12 @@ inline constexpr std::string_view move_global = "SAO-OWN-003";
 inline constexpr std::string_view move_copyable = "SAO-OWN-004";
 inline constexpr std::string_view move_in_contract = "SAO-OWN-005";
 inline constexpr std::string_view self_move = "SAO-OWN-006";
+inline constexpr std::string_view move_borrowed = "SAO-OWN-007";
+inline constexpr std::string_view assign_borrowed = "SAO-OWN-008";
+inline constexpr std::string_view requires_borrow = "SAO-OWN-009";
+inline constexpr std::string_view invalid_borrow = "SAO-OWN-010";
+inline constexpr std::string_view reference_escape = "SAO-OWN-011";
+inline constexpr std::string_view reference_assignment = "SAO-OWN-012";
 
 } // namespace ownership_codes
 

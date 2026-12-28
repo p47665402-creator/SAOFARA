@@ -235,14 +235,25 @@ void test_comments_and_whitespace() {
 }
 
 void test_invalid_characters() {
-    Lexer lexer("@ & |");
+    Lexer lexer("@ |");
     const auto tokens = lexer.tokenize();
 
-    require(tokens.size() == 4, "Unexpected invalid token count.");
+    require(tokens.size() == 3, "Unexpected invalid token count.");
 
     expect_token(tokens, 0, TokenType::Invalid, "@");
-    expect_token(tokens, 1, TokenType::Invalid, "&");
-    expect_token(tokens, 2, TokenType::Invalid, "|");
+    expect_token(tokens, 1, TokenType::Invalid, "|");
+    expect_token(tokens, 2, TokenType::EndOfFile, "");
+}
+
+void test_borrow_operator() {
+    Lexer lexer("& &str");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 4, "Unexpected borrow token count.");
+
+    expect_token(tokens, 0, TokenType::Amp, "&");
+    expect_token(tokens, 1, TokenType::Amp, "&");
+    expect_token(tokens, 2, TokenType::Identifier, "str");
     expect_token(tokens, 3, TokenType::EndOfFile, "");
 }
 
@@ -518,23 +529,18 @@ void test_newline_in_string_diagnostic() {
 }
 
 void test_single_operator_diagnostics() {
-    Lexer lexer("& |", "operator.sao");
+    Lexer lexer("|", "operator.sao");
     (void)lexer.tokenize();
 
     const auto& diagnostics = lexer.diagnostics();
 
     require(
-        diagnostics.size() == 2,
-        "Each lone logical operator must produce a diagnostic."
+        diagnostics.size() == 1,
+        "A lone '|' must produce a diagnostic."
     );
 
     require(
-        diagnostics[0].explanation.find("&&") != std::string::npos,
-        "Single '&' diagnostic must suggest '&&'."
-    );
-
-    require(
-        diagnostics[1].explanation.find("||") != std::string::npos,
+        diagnostics[0].explanation.find("||") != std::string::npos,
         "Single '|' diagnostic must suggest '||'."
     );
 }
@@ -553,6 +559,7 @@ int main() {
     test_delimiters();
     test_comments_and_whitespace();
     test_invalid_characters();
+    test_borrow_operator();
     test_unterminated_string();
     test_token_spans_end_exclusive();
     test_crlf_positions();

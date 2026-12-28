@@ -63,6 +63,11 @@ struct IdentifierExpr {
     std::string name;
 };
 
+struct BorrowExpr {
+    std::string name;
+    SourceSpan name_span{};
+};
+
 struct MoveExpr {
     std::string name;
     SourceSpan name_span{};
@@ -92,6 +97,7 @@ struct Expr {
         StringLiteralExpr,
         BoolLiteralExpr,
         IdentifierExpr,
+        BorrowExpr,
         MoveExpr,
         UnaryExpr,
         BinaryExpr,

@@ -174,5 +174,6 @@ enabled and `clang` is available.
 - Trap reporting uses `write` on POSIX-like hosts.
 - Debug information, target selection flags, assembly output and linker
   customization are not exposed yet.
-- The verification engine covers contracts only; references, borrowing and
-  explicit lifetime analysis are later milestones.
+- The verification engine covers contracts only. Immutable `&str` values are
+  emitted as string pointers; mutable references and explicit lifetime analysis
+  are later milestones.

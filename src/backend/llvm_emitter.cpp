@@ -219,7 +219,8 @@ private:
             case TypeKind::U64: return "i64";
             case TypeKind::F32: return "float";
             case TypeKind::F64: return "double";
-            case TypeKind::Str: return "ptr";
+            case TypeKind::Str:
+            case TypeKind::StrRef: return "ptr";
             case TypeKind::Invalid: return "void";
         }
 
@@ -708,6 +709,9 @@ private:
                     return {};
                 }
                 return "@" + add_string(literal.string);
+            case TypeKind::StrRef:
+                fail("reference constant is not supported");
+                return {};
             case TypeKind::Unit:
             case TypeKind::Invalid:
                 fail("constant has an invalid type");
@@ -854,6 +858,10 @@ private:
                              << llvm_type(instruction.type.kind) << " @"
                              << helper << '(' << value << ")\n";
                     }
+                } else if (instruction.op == TokenType::Amp) {
+                    operands_[instruction.result] =
+                        operand(instruction.operands[0]);
+                    return;
                 } else {
                     fail("unsupported unary operator");
                     return;
@@ -958,7 +966,8 @@ private:
                         fail("unsupported boolean binary operator");
                         return;
                     }
-                } else if (operand_kind == TypeKind::Str) {
+                } else if (operand_kind == TypeKind::Str ||
+                           operand_kind == TypeKind::StrRef) {
                     out_ << "  %cmp" << instruction.result
                          << " = call i32 @strcmp(" << left << ", "
                          << right_typed << ")\n";

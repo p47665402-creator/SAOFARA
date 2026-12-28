@@ -123,7 +123,15 @@ SAOFARA MUST support:
 
 Borrowing rules MUST be verified by the compiler.
 
-Borrowing syntax and the borrow checker are not implemented in version 0.1.0.
+Version 0.1.0 implements immutable string references (`&str`) with lexical
+borrow scopes. Mutable references are not implemented.
+
+The implemented analyzer records every active borrow on its owner. It rejects a
+move or assignment while a borrow is active, rejects references that escape
+through a return type or a global initializer, rejects reference reassignment,
+rejects borrowing non-string values and rejects immutable borrows of mutable
+globals. String literals have static storage and may initialize `&str` values
+without a local owner.
 
 8. Immutable References
 
@@ -134,6 +142,10 @@ Multiple immutable references MAY coexist when their lifetimes are valid.
 While immutable references are active, the referenced value MUST NOT be modified through another safe access path.
 
 Immutable references MUST NOT permit ownership transfer.
+
+Implemented rule: `&name` creates an immutable `&str` borrow. The semantic
+analyzer permits multiple simultaneous borrows of the same string but rejects
+moving or assigning the owner until the borrow scope ends.
 
 9. Mutable References
 
@@ -149,6 +161,9 @@ While a mutable reference is active:
 
 These rules MUST be enforced by the borrow checker.
 
+Mutable references (`&mut`) are reserved for a future version. Version 0.1.0
+rejects `&mut` at parse time.
+
 10. Borrowing Exclusivity
 
 SAOFARA MUST enforce the following access principle:
@@ -158,6 +173,10 @@ SAOFARA MUST enforce the following access principle:
 - Conflicting mutable and immutable borrows are prohibited.
 
 The compiler MUST reject violations that can be established statically.
+
+Version 0.1.0 implements the immutable part of this principle: multiple
+immutable `&str` borrows are permitted, and ownership transfer or mutation is
+rejected while any borrow is active.
 
 11. Lifetime Model
 
@@ -173,8 +192,9 @@ Lifetime annotations MAY be introduced where automatic lifetime inference is ins
 
 The exact annotation syntax is reserved for a future language specification.
 
-Version 0.1.0 enforces lexical variable lifetimes only. It does not yet expose
-references or explicit lifetime annotations.
+Version 0.1.0 enforces lexical variable and borrow lifetimes. A borrow ends at
+the closing brace of the block that declares it. Explicit lifetime annotations
+are not yet available.
 
 12. Lifetime Inference
 
@@ -398,8 +418,10 @@ Tests MUST cover:
 
 Both valid and invalid programs MUST be tested. The implemented 0.1.0 subset is
 covered by `tests/ownership/ownership_tests.cpp`, CLI fixtures and native/IR
-differential tests. Borrowing, lifetime, dangling-reference and data-race tests
-remain future work.
+differential tests. The same corpus covers valid scoped borrows, move and
+assignment while borrowed, missing borrows, escaping references, reference
+globals and reference reassignment. Mutable-reference, explicit-lifetime and
+data-race tests remain future work.
 
 29. Security Requirements
 
@@ -432,8 +454,11 @@ This document defines the initial memory safety design of SAOFARA.
 
 Move ownership analysis is implemented for the move-only `str` type, with
 automated tests for valid moves, use-after-move, missing transfers, branch and
-loop merging, moves from globals and contract moves. Borrow checking, lifetime
-inference and reference safety remain unimplemented.
+loop merging, moves from globals and contract moves. Immutable `&str` borrow
+checking is implemented with lexical scopes, including rejection of moves and
+assignments while borrowed, reference escape through returns or globals,
+reference reassignment and invalid borrow targets. Mutable references and
+explicit lifetime inference remain unimplemented.
 
 Further implementation requires compiler source code, automated tests, and
 verification.

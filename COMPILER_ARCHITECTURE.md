@@ -94,9 +94,9 @@ The reference interpreter remains the executable specification used to
 validate the front end and the numeric, scope and control-flow rules. The
 textual LLVM backend and its native differential tests are implemented. The
 contract verifier classifies each `requires`/`ensures` clause as proved,
-runtime-checked or violated. Initial ownership analysis for the move-only `str`
-type is implemented in the semantic analyzer; references, borrowing and
-explicit lifetime analysis are not implemented.
+runtime-checked or violated. Ownership analysis for the move-only `str` type and
+immutable `&str` borrow checking are implemented in the semantic analyzer.
+Mutable references and explicit lifetime analysis are not implemented.
 
 ---
 
@@ -230,11 +230,13 @@ Implemented ownership responsibilities:
 - Use-after-move detection.
 - Ownership-state merging across branches and loops.
 - Rejection of moves from globals and inside contracts.
+- Immutable `&str` borrow scopes, including rejection of moves and assignments
+  while borrowed and escaping references.
 
 Its planned responsibilities include:
 
 - Memory safety checks.
-- Reference and borrow validation.
+- Mutable borrow validation.
 - Lifetime analysis.
 - Resource safety checks.
 - Control-flow verification.
@@ -456,8 +458,9 @@ tree-walking interpreter are implemented in C++20. They have unit tests, CLI int
 tests, differential interpreter tests, native differential tests and stable
 diagnostics.
 
-References, borrowing, explicit lifetime analysis, modules, the standard
-library and the package manager are not implemented.
+Mutable references, explicit lifetime analysis, modules, the standard library
+and the package manager are not implemented. Immutable `&str` borrowing is
+implemented and checked in the semantic analyzer.
 
 All remaining components require independent technical specifications,
 implementation and validation.

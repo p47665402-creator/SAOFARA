@@ -263,6 +263,11 @@ Value Interpreter::eval(ast::Expr& expression) {
         return eval_call(expression, *call);
     }
 
+    if (auto* borrow_expression = std::get_if<ast::BorrowExpr>(
+            &expression.node)) {
+        return lookup_variable(borrow_expression->name, expression.span);
+    }
+
     if (auto* move_expression = std::get_if<ast::MoveExpr>(
             &expression.node)) {
         return lookup_variable(move_expression->name, expression.span);
@@ -541,7 +546,8 @@ Value Interpreter::apply_comparison(
         equal = left.floating == right.floating;
         less = left.floating < right.floating;
         greater = left.floating > right.floating;
-    } else if (operand_kind == types::TypeKind::Str) {
+    } else if (operand_kind == types::TypeKind::Str ||
+               operand_kind == types::TypeKind::StrRef) {
         equal = left.string == right.string;
     } else {
         fail(

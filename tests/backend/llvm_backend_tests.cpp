@@ -509,6 +509,41 @@ fn main() -> i32 {
 )", 1, "native postcondition trap");
 }
 
+void test_native_borrows() {
+    require_native_matches_interpreter(R"(
+fn same(left: &str, right: &str) -> bool {
+    return left == right;
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+
+    {
+        let view: &str = &owner;
+        if !same(view, "sao") || view != "sao" {
+            return 1;
+        }
+    }
+
+    owner = "fara";
+
+    {
+        let view: &str = &owner;
+        if view != "fara" {
+            return 1;
+        }
+    }
+
+    let moved: str = move owner;
+    if moved == "fara" {
+        return 0;
+    }
+
+    return 1;
+}
+)", "native immutable borrows");
+}
+
 void test_native_object_output() {
     const std::filesystem::path output =
         std::filesystem::temp_directory_path() / "saofara-backend-test.o";
@@ -555,6 +590,7 @@ int main() {
     test_native_f32();
     test_native_f32_nan();
     test_native_contracts();
+    test_native_borrows();
     test_native_object_output();
 
     std::cout << "[PASS] LLVM backend tests\n";

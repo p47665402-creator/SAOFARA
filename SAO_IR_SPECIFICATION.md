@@ -21,6 +21,7 @@ SAO-IR uses the primitive SAOFARA types:
 - `u8`, `u16`, `u32`, `u64`
 - `f32`, `f64`
 - `str`
+- `&str`, an immutable string reference represented as a pointer
 - `unit`, only as a function return type or call type
 
 `invalid` is not a valid IR type. Implicit conversions are not represented.
@@ -94,15 +95,19 @@ Consumes one operand.
 ```text
 %v1 = unary.neg %v0
 %v2 = unary.not %v1
+%v3 = unary.borrow %v0
 ```
 
 - `neg` is defined for signed integers and floating-point values and preserves
   the operand type;
-- `not` is defined for `bool` and produces `bool`.
+- `not` is defined for `bool` and produces `bool`;
+- `borrow` requires a `str` operand and produces `&str`. It is an immutable
+  borrow and has no runtime effect beyond preserving the string pointer.
 
 ### 6.3 `binary`
 
-Consumes two operands of the same type.
+Consumes two operands of the same type, except that `eq` and `ne` accept one
+`str` and one `&str` operand.
 
 ```text
 %v2 = binary.add %v0, %v1
@@ -119,7 +124,9 @@ Arithmetic:
 Comparisons:
 
 - `lt`, `le`, `gt`, `ge`: numeric operands, `bool` result;
-- `eq`, `ne`: numeric, `bool` or `str` operands, `bool` result.
+- `eq`, `ne`: numeric, `bool`, `str` or `&str` operands, `bool` result. A
+  `str` operand and a `&str` operand may be compared directly; both denote
+  string contents.
 
 Logical operations:
 
@@ -323,8 +330,11 @@ Validation diagnostics use `SAO-IR-002`.
 
 ### 11.2 Expressions
 
-- literals become typed constants;
+- literals become typed constants; a string literal used as `&str` becomes a
+  `const.str` followed by `unary.borrow`;
 - identifiers become local SSA values or `load` instructions for globals;
+- `&name` becomes `unary.borrow` applied to the owner's SSA value, or to a
+  global load for an immutable global;
 - unary and binary operations become instructions;
 - calls become `call` instructions;
 - `requires` and `ensures` clauses become `contracttrap` terminators;
@@ -370,8 +380,8 @@ safe to remove:
 - floating-point arithmetic;
 - comparisons and logical operations.
 
-Calls, global loads, global stores and integer arithmetic are treated as
-observable and are retained even when their results are unused.
+Calls, global loads, global stores, borrows and integer arithmetic are treated
+as observable and are retained even when their results are unused.
 
 Copy propagation replaces a phi whose incoming values are uniform or whose block
 has a single predecessor. CSE removes a duplicate unary or binary instruction

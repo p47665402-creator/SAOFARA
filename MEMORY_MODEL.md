@@ -163,19 +163,22 @@ Other primitive types remain copyable.
 
 9. Borrowing and References
 
-References and borrowing are reserved for a future language specification.
+Version 0.1.0 implements immutable string references. The expression `&owner`
+produces a `&str` borrow that remains active until the end of its lexical scope.
+Multiple immutable borrows may coexist.
 
-Their design must guarantee:
+The compiler guarantees:
 
-- No dangling references.
-- No references to expired objects.
-- No conflicting mutable access.
-- No invalid aliasing.
-- Clear reference lifetimes.
+- a borrowed owner cannot be moved or assigned while a borrow is active;
+- a reference cannot be returned, stored in a global or reassigned;
+- only strings can be borrowed;
+- mutable globals cannot be borrowed immutably;
+- `&str` and owned `str` values can be compared safely.
 
-No reference or borrowing syntax is introduced by this document. References,
-borrow checking and explicit lifetime analysis are not implemented in version
-0.1.0.
+Borrows have no runtime representation: the interpreter reads the owner's value,
+SAO-IR records `unary.borrow`, and native code passes the string pointer.
+Mutable references (`&mut`) and explicit lifetime annotations remain future
+work.
 
 ---
 
@@ -207,7 +210,8 @@ Returning a value must not expose invalid references to expired local storage.
 Ownership now crosses function boundaries explicitly. A `str` argument must be
 passed with `move`, and a `str` return value must be moved out of its local
 owner. A function returning `str` produces a fresh owned value for the caller.
-Borrowing rules remain future work.
+A `&str` argument borrows the caller's string for the duration of the call and
+cannot be returned. Mutable borrowing rules remain future work.
 
 ---
 
@@ -299,8 +303,10 @@ This document defines the initial memory model design for SAOFARA version 0.1.0.
 
 Initial move ownership checking for the move-only `str` type is implemented.
 It enforces explicit `move`, rejects use-after-move and merges ownership state
-across control flow. Borrowing, explicit lifetime analysis, garbage collection
-and full memory verification are not implemented.
+across control flow. Immutable `&str` borrow checking is implemented with
+lexical scopes and prevents moving or assigning a borrowed owner. Mutable
+borrowing, explicit lifetime analysis, garbage collection and full memory
+verification are not implemented.
 
 ---
 
@@ -308,9 +314,9 @@ and full memory verification are not implemented.
 
 Future versions must define:
 
-1. Ownership rules beyond move-only primitive values.
+1. Ownership rules beyond move-only primitive values and immutable string references.
 2. Drop and deterministic cleanup semantics.
-3. Borrowing rules.
+3. Mutable borrowing rules.
 4. Lifetime parameters.
 5. String representation.
 6. Allocation and cleanup semantics.

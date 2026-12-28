@@ -353,7 +353,10 @@ LLVM-specific implementation details must not become part of the SAO-IR instruct
 
 Instructions not defined by this specification must be rejected unless explicitly introduced by a future compatible specification.
 
-Memory operations, pointer operations, ownership operations and concurrency instructions are not defined in this initial instruction set.
+Memory operations, pointer operations and concurrency instructions are not
+defined in this initial instruction set. Immutable string borrows are
+represented by the `unary.borrow` operation defined in
+`SAO_IR_SPECIFICATION.md`; mutable ownership operations remain undefined.
 
 Their introduction requires separate semantic and validation rules.
 

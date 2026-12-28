@@ -587,7 +587,68 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             return invalid_value;
         }
 
+        if (expression.type.kind == TypeKind::StrRef) {
+            const ValueId operand = create_value(types::make_type(TypeKind::Str));
+            Instruction constant;
+            constant.kind = InstructionKind::Constant;
+            constant.type = types::make_type(TypeKind::Str);
+            constant.result = operand;
+            constant.literal = expression.constant;
+            constant.span = expression.span;
+            emit(std::move(constant));
+
+            const ValueId value = create_value(expression.type);
+            Instruction borrow;
+            borrow.kind = InstructionKind::Unary;
+            borrow.type = expression.type;
+            borrow.result = value;
+            borrow.op = lexer::TokenType::Amp;
+            borrow.operands.push_back(operand);
+            borrow.span = expression.span;
+            emit(std::move(borrow));
+            return value;
+        }
+
         return emit_constant(expression, expression.constant);
+    }
+
+    if (const auto* borrow_expression = std::get_if<ast::BorrowExpr>(
+            &expression.node)) {
+        ValueId operand = invalid_value;
+        const auto local = env.find(borrow_expression->name);
+
+        if (local != env.end()) {
+            operand = local->second;
+        } else if (globals_.find(borrow_expression->name) != globals_.end()) {
+            operand = create_value(types::make_type(TypeKind::Str));
+            Instruction load;
+            load.kind = InstructionKind::LoadGlobal;
+            load.type = types::make_type(TypeKind::Str);
+            load.result = operand;
+            load.symbol = borrow_expression->name;
+            load.span = expression.span;
+            emit(std::move(load));
+        } else {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "borrowed variable '" + borrow_expression->name +
+                    "' was not resolved",
+                expression.span,
+                "IR lowering expects semantic analysis to resolve every name."
+            );
+            return invalid_value;
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::Unary;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.op = lexer::TokenType::Amp;
+        instruction.operands.push_back(operand);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
     }
 
     if (const auto* move_expression = std::get_if<ast::MoveExpr>(

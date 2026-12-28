@@ -24,10 +24,12 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
   runtime enforcement and proof-status reporting;
 - move-only `str` ownership with explicit `move`, use-after-move rejection and
   ownership-state merging across branches and loops;
+- immutable string references (`&str`) with lexical borrow checking: no move or
+  assignment while borrowed, no escaping references and no reference globals;
 - CLI commands for checking, verifying, running, token dumping, AST dumping,
   IR dumping, optimized IR dumping and native compilation.
 
-Not implemented yet: references, borrow checking, explicit lifetime analysis,
+Not implemented yet: mutable references, explicit lifetime annotations,
 modules, standard library, package manager and the JSON diagnostic protocol. See [`ROADMAP.md`](ROADMAP.md) for the
 milestone plan, [`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md)
 for the backend contract and
@@ -120,6 +122,11 @@ Implemented rules:
   returned value inside postconditions.
 - `str` is move-only. Explicit `move` transfers ownership; use-after-move,
   implicit copies, moves from globals and moves inside contracts are rejected.
+- `&str` is an immutable borrow of a string. Take a borrow with `&name`, pass
+  it to `&str` parameters and compare it with owned strings or literals. A
+  borrowed owner cannot be moved or assigned until every borrow leaves scope.
+  References cannot be returned, stored in globals or reassigned. String
+  literals can initialize `&str` values because they have static storage.
 - Top-level global variables, nested blocks and lexical shadowing.
 - `if`/`else`, `while`, `return`, expression statements, assignment statements
   and block statements.
@@ -150,7 +157,7 @@ phase and an explanation. The implemented registries are:
 - `SAO-TYPE-001..011`: type checking, return checking and contract validity;
 - `SAO-NUM-001..007`: numeric validation;
 - `SAO-RUN-001..005`: runtime failures, including contract violations;
-- `SAO-OWN-001..006`: ownership transfer, use-after-move and copyability;
+- `SAO-OWN-001..012`: ownership transfer, borrow checking and reference safety;
 - `SAO-VER-001..002`: contract verification status and violations;
 - `SAO-IR-001..003`: IR lowering and validation failures.
 
@@ -171,7 +178,7 @@ src/                        implementation files
 tests/lexer                 lexer unit tests
 tests/parser                parser unit tests
 tests/sema                  semantic and type-checking tests
-tests/ownership             move and ownership-flow tests
+tests/ownership             move, borrow and ownership-flow tests
 tests/runtime               interpreter tests
 tests/ir                    SAO-IR lowering and validation tests
 tests/verify                contract verification tests
@@ -186,8 +193,9 @@ tests/cli                   CLI integration fixtures and CMake checks
    dead blocks and dead-instruction elimination implemented and checked against
    the interpreter.
 3. Textual LLVM backend behind `SAOFARA_ENABLE_LLVM`: implemented.
-4. Contracts and verification engine: contract slice and initial `str`
-   ownership checking implemented; references, borrowing and lifetimes remain.
+4. Contracts and verification engine: contract slice, `str` ownership and
+   immutable `&str` borrow checking implemented; mutable references and
+   lifetimes remain.
 5. Modules, standard library, package manager and AI agent protocol.
 
 The detailed milestone plan, exit criteria and non-goals are in

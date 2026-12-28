@@ -77,6 +77,11 @@ u64
 f32
 f64
 str
+&str
+
+`&str` is an immutable string reference. It is accepted only as a parameter
+type, a local binding type or an expression type. References cannot be used as
+global types or return types in version 0.1.0.
 
 3. Program Structure
 
@@ -160,6 +165,7 @@ Logical
 &&
 ||
 !
+&
 
 Assignment
 
@@ -172,7 +178,7 @@ move
 Operator precedence, from highest to lowest:
 
 1. Function calls and parentheses.
-2. Unary operators and ownership transfer.
+2. Unary operators, string borrows and ownership transfer.
 3. Multiplication, division and remainder.
 4. Addition and subtraction.
 5. Comparisons.
@@ -252,6 +258,7 @@ multiplicative = unary,
                  { ("*" | "/" | "%"), unary } ;
 
 unary          = [ "!" | "-" ], primary
+               | "&", identifier
                | "move", identifier ;
 
 primary        = integer
@@ -315,6 +322,23 @@ String literals and function results are fresh values and do not require
 shared values and cannot be moved. Contracts observe values without changing
 ownership, so "move" is invalid inside "requires" and "ensures".
 
+10.2 Immutable String Borrows
+
+The `&` prefix creates an immutable string borrow:
+
+let owner: str = "sao";
+let view: &str = &owner;
+
+A borrow is active until the end of its lexical scope. While a borrow is
+active, the owner cannot be moved or assigned. Multiple immutable borrows of
+the same owner may coexist. A `&str` parameter accepts either another `&str`
+value or a string literal; owned `str` values must be borrowed explicitly with
+`&name`.
+
+References cannot be returned from functions, stored in global variables or
+reassigned. Mutable references and explicit lifetime annotations are not part of
+version 0.1.0.
+
 11. Example Program
 
 fn add(a: i32, b: i32) -> i32 {
@@ -338,7 +362,7 @@ The following features are not part of the initial grammar:
 - Structures and enumerations.
 - Generics.
 - Modules and imports.
-- Borrowing and reference syntax.
+- Mutable references (`&mut`).
 - Explicit lifetime annotations.
 - Error-handling expressions.
 - Contract declarations.

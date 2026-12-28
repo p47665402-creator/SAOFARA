@@ -112,6 +112,10 @@ using types::TypeKind;
     return false;
 }
 
+[[nodiscard]] bool is_string_kind(TypeKind kind) noexcept {
+    return kind == TypeKind::Str || kind == TypeKind::StrRef;
+}
+
 [[nodiscard]] bool is_literal_like(const ast::Expr& expression) {
     if (std::holds_alternative<ast::IntegerLiteralExpr>(expression.node) ||
         std::holds_alternative<ast::FloatLiteralExpr>(expression.node) ||
@@ -224,15 +228,41 @@ void SemanticAnalyzer::check_global(
     checking_global_ = true;
     visible_globals_ = index;
 
+    if (declaration.type.kind == TypeKind::StrRef) {
+        error(
+            diagnostics::ownership_codes::reference_escape,
+            diagnostics::Phase::Memory,
+            "global reference '" + declaration.name +
+                "' is not supported",
+            declaration.name_span,
+            "References are restricted to function-local lifetimes so they "
+            "cannot outlive their owner."
+        );
+    }
+
     if (declaration.initializer) {
         check_expr(*declaration.initializer, &declaration.type);
         require_transfer(*declaration.initializer, "global initializer");
+        release_temporary_borrows();
     }
 
     checking_global_ = false;
 }
 
 void SemanticAnalyzer::check_function(ast::FunctionDecl& function) {
+    if (function.return_type.kind == TypeKind::StrRef) {
+        error(
+            diagnostics::ownership_codes::reference_escape,
+            diagnostics::Phase::Memory,
+            "function '" + function.name +
+                "' cannot return a reference",
+            function.name_span,
+            "A returned reference could outlive the value it borrows. "
+            "Return an owned value or pass the reference to a function that "
+            "uses it only during the call."
+        );
+    }
+
     push_scope();
 
     for (const auto& parameter : function.parameters) {
@@ -343,6 +373,7 @@ void SemanticAnalyzer::check_contract(ast::ContractClause& contract) {
         &bool_type,
         diagnostics::type_codes::invalid_contract
     );
+    release_temporary_borrows();
 }
 
 ast::Type SemanticAnalyzer::check_move(
@@ -391,6 +422,20 @@ ast::Type SemanticAnalyzer::check_move(
         return expression.type;
     }
 
+    if (variable->borrow_count_ > 0) {
+        error(
+            diagnostics::ownership_codes::move_borrowed,
+            diagnostics::Phase::Memory,
+            "cannot move '" + move_expression.name +
+                "' while it is borrowed",
+            move_expression.name_span,
+            "An immutable reference is still active. Let the borrow end "
+            "before transferring ownership."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
     if (variable->moved_) {
         error(
             diagnostics::ownership_codes::use_after_move,
@@ -414,6 +459,118 @@ ast::Type SemanticAnalyzer::check_move(
         expected,
         mismatch_code
     );
+}
+
+ast::Type SemanticAnalyzer::check_borrow(
+    ast::Expr& expression,
+    ast::BorrowExpr& borrow_expression,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    const auto variable = lookup_variable(borrow_expression.name);
+
+    if (!variable) {
+        error(
+            diagnostics::semantic_codes::undeclared_identifier,
+            diagnostics::Phase::Semantic,
+            "borrow of undeclared variable '" + borrow_expression.name + "'",
+            borrow_expression.name_span,
+            "Declare the variable before borrowing it."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (variable->moved_) {
+        error(
+            diagnostics::ownership_codes::use_after_move,
+            diagnostics::Phase::TypeChecking,
+            "borrow of moved value '" + borrow_expression.name + "'",
+            borrow_expression.name_span,
+            "A moved value is no longer available. Reinitialize the variable "
+            "before borrowing it."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (variable->type.kind != TypeKind::Str) {
+        error(
+            diagnostics::ownership_codes::invalid_borrow,
+            diagnostics::Phase::Memory,
+            "only string values can be borrowed, found '" +
+                std::string(types::type_name(variable->type.kind)) + "'",
+            borrow_expression.name_span,
+            "The current borrowing model supports immutable '&str' "
+            "references."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (variable->global_ && variable->mutable_) {
+        error(
+            diagnostics::ownership_codes::invalid_borrow,
+            diagnostics::Phase::Memory,
+            "cannot borrow mutable global '" + borrow_expression.name +
+                "' immutably",
+            borrow_expression.name_span,
+            "Mutable globals may be modified through another path. Copy the "
+            "global into a local before borrowing it."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (Symbol* owner = find_local_symbol(borrow_expression.name)) {
+        ++owner->borrow_count_;
+        temporary_borrow_owners_.push_back(borrow_expression.name);
+    }
+
+    return finish_expr(
+        expression,
+        types::make_type(TypeKind::StrRef),
+        expected,
+        mismatch_code
+    );
+}
+
+void SemanticAnalyzer::record_reference_binding(
+    std::string_view name,
+    const ast::Expr& initializer
+) {
+    Symbol* reference = find_local_symbol(name);
+
+    if (reference == nullptr ||
+        reference->type.kind != TypeKind::StrRef) {
+        return;
+    }
+
+    const auto* borrow = std::get_if<ast::BorrowExpr>(&initializer.node);
+
+    if (borrow == nullptr) {
+        return;
+    }
+
+    Symbol* owner = find_local_symbol(borrow->name);
+
+    if (owner == nullptr || owner->type.kind != TypeKind::Str) {
+        return;
+    }
+
+    ++owner->borrow_count_;
+    reference->borrowed_owner_ = borrow->name;
+}
+
+void SemanticAnalyzer::release_temporary_borrows() {
+    for (const std::string& owner_name : temporary_borrow_owners_) {
+        if (Symbol* owner = find_local_symbol(owner_name);
+            owner != nullptr && owner->borrow_count_ > 0) {
+            --owner->borrow_count_;
+        }
+    }
+
+    temporary_borrow_owners_.clear();
 }
 
 void SemanticAnalyzer::require_transfer(
@@ -454,6 +611,24 @@ void SemanticAnalyzer::check_ownership_reads(const ast::Expr& expression) {
                 expression.span,
                 "This read can execute after a previous loop iteration moved "
                 "the value. Reinitialize or restructure the loop."
+            );
+        }
+
+        return;
+    }
+
+    if (const auto* borrow_expression = std::get_if<ast::BorrowExpr>(
+            &expression.node)) {
+        const auto variable = lookup_variable(borrow_expression->name);
+
+        if (variable && variable->moved_) {
+            error(
+                diagnostics::ownership_codes::use_after_move,
+                diagnostics::Phase::TypeChecking,
+                "borrow of moved value '" + borrow_expression->name + "'",
+                expression.span,
+                "This borrow can execute after a previous loop iteration "
+                "moved the value. Reinitialize or restructure the loop."
             );
         }
 
@@ -547,9 +722,22 @@ void SemanticAnalyzer::push_scope() {
 }
 
 void SemanticAnalyzer::pop_scope() {
-    if (!scopes_.empty()) {
-        scopes_.pop_back();
+    if (scopes_.empty()) {
+        return;
     }
+
+    for (const Symbol& symbol : scopes_.back()) {
+        if (symbol.borrowed_owner_.empty()) {
+            continue;
+        }
+
+        if (Symbol* owner = find_local_symbol(symbol.borrowed_owner_);
+            owner != nullptr && owner->borrow_count_ > 0) {
+            --owner->borrow_count_;
+        }
+    }
+
+    scopes_.pop_back();
 }
 
 SemanticAnalyzer::ScopeSnapshot SemanticAnalyzer::snapshot_scopes() const {
@@ -629,7 +817,10 @@ bool SemanticAnalyzer::declare_local(
         std::string(name),
         type,
         span,
-        mutable_
+        mutable_,
+        false,
+        0,
+        {}
     });
 
     return true;
@@ -641,7 +832,8 @@ SemanticAnalyzer::lookup_variable(std::string_view name) const {
         for (const auto& symbol : *scope) {
             if (symbol.name == name) {
                 return VariableInfo{symbol.type, symbol.mutable_, symbol.span,
-                                     symbol.moved_, false};
+                                     symbol.moved_, false,
+                                     symbol.borrow_count_};
             }
         }
     }
@@ -659,7 +851,7 @@ SemanticAnalyzer::lookup_variable(std::string_view name) const {
     const ast::GlobalDecl& declaration = program_.globals[iterator->second];
 
     return VariableInfo{declaration.type, declaration.mutable_,
-                        declaration.name_span, false, true};
+                        declaration.name_span, false, true, 0};
 }
 
 void SemanticAnalyzer::check_block(ast::Block& block, bool create_scope) {
@@ -681,6 +873,7 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
         if (declaration->initializer) {
             check_expr(*declaration->initializer, &declaration->type);
             require_transfer(*declaration->initializer, "initializer");
+            release_temporary_borrows();
         }
 
         declare_local(
@@ -689,6 +882,14 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
             declaration->mutable_,
             declaration->name_span
         );
+
+        if (declaration->initializer) {
+            record_reference_binding(
+                declaration->name,
+                *declaration->initializer
+            );
+        }
+
         return;
     }
 
@@ -719,10 +920,31 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
                 assignment->name_span,
                 "Declare the variable with 'let mut' if it must be reassigned."
             );
+        } else if (variable->type.kind == TypeKind::StrRef) {
+            error(
+                diagnostics::ownership_codes::reference_assignment,
+                diagnostics::Phase::Memory,
+                "reference variable '" + assignment->name +
+                    "' cannot be reassigned",
+                assignment->name_span,
+                "Immutable borrows have a fixed lexical lifetime. Declare a "
+                "new reference binding instead."
+            );
+        } else if (variable->borrow_count_ > 0) {
+            error(
+                diagnostics::ownership_codes::assign_borrowed,
+                diagnostics::Phase::Memory,
+                "cannot assign to '" + assignment->name +
+                    "' while it is borrowed",
+                assignment->name_span,
+                "The value has an active immutable borrow. End the borrow "
+                "before modifying the owner."
+            );
         }
 
         if (assignment->value) {
             check_expr(*assignment->value, &variable->type);
+            release_temporary_borrows();
 
             if (const auto* move_expression =
                     std::get_if<ast::MoveExpr>(&assignment->value->node);
@@ -777,6 +999,21 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
                     &current_return_type_,
                     diagnostics::type_codes::invalid_return
                 );
+
+                release_temporary_borrows();
+
+                if (return_statement->value->type.kind == TypeKind::StrRef &&
+                    current_return_type_.kind != TypeKind::StrRef) {
+                    error(
+                        diagnostics::ownership_codes::reference_escape,
+                        diagnostics::Phase::Memory,
+                        "a reference cannot be returned from this function",
+                        return_statement->value->span,
+                        "The borrowed value may not outlive the function call. "
+                        "Return an owned value instead."
+                    );
+                }
+
                 require_transfer(*return_statement->value, "return");
             }
 
@@ -808,6 +1045,7 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
                 &bool_type,
                 diagnostics::type_codes::invalid_condition
             );
+            release_temporary_borrows();
         }
 
         const ScopeSnapshot before = snapshot_scopes();
@@ -848,6 +1086,7 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
                 &bool_type,
                 diagnostics::type_codes::invalid_condition
             );
+            release_temporary_borrows();
         }
 
         const ScopeSnapshot before = snapshot_scopes();
@@ -876,6 +1115,7 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
     if (auto* expression_statement = std::get_if<ast::ExprStmt>(&statement.node)) {
         if (expression_statement->expression) {
             check_expr(*expression_statement->expression);
+            release_temporary_borrows();
         }
 
         return;
@@ -938,6 +1178,27 @@ ast::Type SemanticAnalyzer::finish_expr(
     }
 
     if (actual != *expected) {
+        if (expected->kind == TypeKind::StrRef &&
+            actual.kind == TypeKind::Str &&
+            std::holds_alternative<ast::StringLiteralExpr>(expression.node)) {
+            expression.type = *expected;
+            return *expected;
+        }
+
+        if (expected->kind == TypeKind::StrRef &&
+            actual.kind == TypeKind::Str) {
+            error(
+                diagnostics::ownership_codes::requires_borrow,
+                diagnostics::Phase::Memory,
+                "expected '&str', found owned 'str'",
+                expression.span,
+                "Borrow the value explicitly with '&name' when passing it to "
+                "an immutable reference parameter."
+            );
+            expression.type = *expected;
+            return *expected;
+        }
+
         error(
             mismatch_code,
             diagnostics::Phase::TypeChecking,
@@ -998,6 +1259,16 @@ ast::Type SemanticAnalyzer::check_expr(
         return check_identifier(
             expression,
             *identifier,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* borrow_expression = std::get_if<ast::BorrowExpr>(
+            &expression.node)) {
+        return check_borrow(
+            expression,
+            *borrow_expression,
             expected,
             mismatch_code
         );
@@ -1188,6 +1459,21 @@ ast::Type SemanticAnalyzer::check_identifier(
     }
 
     return finish_expr(expression, variable->type, expected, mismatch_code);
+}
+
+bool SemanticAnalyzer::is_string_like(const ast::Expr& expression) const {
+    if (std::holds_alternative<ast::StringLiteralExpr>(expression.node) ||
+        std::holds_alternative<ast::BorrowExpr>(expression.node)) {
+        return true;
+    }
+
+    if (const auto* identifier = std::get_if<ast::IdentifierExpr>(
+            &expression.node)) {
+        const auto variable = lookup_variable(identifier->name);
+        return variable && is_string_kind(variable->type.kind);
+    }
+
+    return false;
 }
 
 SemanticAnalyzer::NumericPair SemanticAnalyzer::check_numeric_pair(
@@ -1604,6 +1890,52 @@ ast::Type SemanticAnalyzer::check_binary(
 
     if (op == lexer::TokenType::EqualEqual ||
         op == lexer::TokenType::BangEqual) {
+        if (is_string_like(*binary.left) ||
+            is_string_like(*binary.right)) {
+            const ast::Type left_type = check_expr(*binary.left);
+            const ast::Type right_type = check_expr(*binary.right);
+            const bool valid =
+                left_type.kind != TypeKind::Invalid &&
+                right_type.kind != TypeKind::Invalid &&
+                is_string_kind(left_type.kind) &&
+                is_string_kind(right_type.kind);
+
+            if (!valid) {
+                error(
+                    diagnostics::type_codes::invalid_operands,
+                    diagnostics::Phase::TypeChecking,
+                    "operator '" + operator_text(op) +
+                        "' requires compatible string operands",
+                    expression.span,
+                    "Owned 'str' values and immutable '&str' references can "
+                    "be compared for equality."
+                );
+            }
+
+            expression.type = valid ? types::make_type(TypeKind::Bool)
+                                    : types::make_type(TypeKind::Invalid);
+
+            if (valid && binary.left->constant.has_value() &&
+                binary.right->constant.has_value() &&
+                left_type.kind == TypeKind::Str) {
+                fold_comparison(
+                    expression,
+                    op,
+                    left_type.kind,
+                    binary.left->constant,
+                    binary.right->constant,
+                    true
+                );
+            }
+
+            return finish_expr(
+                expression,
+                expression.type,
+                expected,
+                mismatch_code
+            );
+        }
+
         const NumericPair pair = check_numeric_pair(
             *binary.left,
             *binary.right

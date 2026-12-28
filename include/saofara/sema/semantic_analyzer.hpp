@@ -31,6 +31,8 @@ private:
         support::SourceSpan span;
         bool mutable_ = false;
         bool moved_ = false;
+        std::size_t borrow_count_ = 0;
+        std::string borrowed_owner_;
     };
 
     struct VariableInfo {
@@ -39,6 +41,7 @@ private:
         support::SourceSpan span;
         bool moved_ = false;
         bool global_ = false;
+        std::size_t borrow_count_ = 0;
     };
 
     using ScopeSnapshot = std::vector<std::vector<Symbol>>;
@@ -59,6 +62,17 @@ private:
         const ast::Type* expected,
         std::string_view mismatch_code
     );
+    [[nodiscard]] ast::Type check_borrow(
+        ast::Expr& expression,
+        ast::BorrowExpr& borrow_expression,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    void record_reference_binding(
+        std::string_view name,
+        const ast::Expr& initializer
+    );
+    void release_temporary_borrows();
     void require_transfer(ast::Expr& expression, std::string_view context);
     void check_ownership_reads(const ast::Expr& expression);
     void validate_main();
@@ -105,6 +119,8 @@ private:
         ast::Expr& left,
         ast::Expr& right
     );
+
+    [[nodiscard]] bool is_string_like(const ast::Expr& expression) const;
 
     [[nodiscard]] ast::Type check_unary(
         ast::Expr& expression,
@@ -220,6 +236,7 @@ private:
 
     std::vector<diagnostics::Diagnostic> diagnostics_;
     std::vector<std::vector<Symbol>> scopes_;
+    std::vector<std::string> temporary_borrow_owners_;
 
     std::unordered_map<std::string, std::size_t> functions_;
     std::unordered_map<std::string, std::size_t> globals_;

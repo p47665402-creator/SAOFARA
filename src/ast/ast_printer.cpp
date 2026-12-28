@@ -239,6 +239,12 @@ private:
             return;
         }
 
+        if (const auto* borrow_expression = std::get_if<BorrowExpr>(
+                &expression.node)) {
+            line("borrow " + borrow_expression->name);
+            return;
+        }
+
         if (const auto* move_expression = std::get_if<MoveExpr>(
                 &expression.node)) {
             line("move " + move_expression->name);
