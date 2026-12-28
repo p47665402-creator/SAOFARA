@@ -690,11 +690,36 @@ void test_semantic_depth_limit() {
 } // namespace
 
 void test_postfix_numeric_cast_syntax() {
-    auto compilation = test_support::compile_source(R"(
+    const std::string source = R"(
 fn main() -> i32 {
     let value: i64 = (1 + 2) as i64;
     let narrowed: i32 = value as i32;
     return narrowed;
+}
+)";
+    saofara::lexer::Lexer lexer(source, "cast.sao");
+    auto tokens = lexer.tokenize();
+    require(lexer.diagnostics().empty(), "Cast source must lex without errors.");
+    saofara::parser::Parser parser(std::move(tokens), "cast.sao");
+    auto parsed = parser.parse();
+    require(parsed.has_value(), "Postfix cast syntax must parse.");
+    require(parser.diagnostics().empty(), "Cast syntax must not emit parser diagnostics.");
+
+    const Program& program = *parsed;
+    const auto& first = std::get<LetStmt>(statement(program, 0, 0).node);
+    const auto* cast = std::get_if<CastExpr>(&first.initializer->node);
+    require(cast != nullptr, "Cast expression node expected.");
+    require(cast->target_type.kind == saofara::types::TypeKind::I64,
+            "Cast target type must be retained in the AST.");
+    require(cast->operand != nullptr, "Cast operand must be retained.");
+    require(std::holds_alternative<BinaryExpr>(cast->operand->node),
+            "Parenthesized arithmetic expression must be the cast operand.");
+
+    const auto& second = std::get<LetStmt>(statement(program, 0, 1).node);
+    const auto* chained = std::get_if<CastExpr>(&second.initializer->node);
+    require(chained != nullptr, "Second cast expression expected.");
+    require(chained->target_type.kind == saofara::types::TypeKind::I32,
+            "Chained cast target type mismatch.");
 }
 )");
     require(!compilation.has_errors(), "Postfix cast syntax must parse and type-check for numeric values.");
