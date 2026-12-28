@@ -37,6 +37,14 @@ struct FloatConversionResult {
         return {false, 0.0, FloatConversionError::UnsupportedPlatform};
     }
 
+    const double f32_max = static_cast<double>(
+        std::numeric_limits<float>::max());
+
+    if (source == TypeKind::F32 && std::isfinite(value) &&
+        (value > f32_max || value < -f32_max)) {
+        return {false, 0.0, FloatConversionError::InvalidType};
+    }
+
     if (source == TypeKind::F32) {
         value = static_cast<double>(static_cast<float>(value));
     }
@@ -45,10 +53,12 @@ struct FloatConversionResult {
         return {true, value, FloatConversionError::None};
     }
 
-    const float narrowed = static_cast<float>(value);
-    if (std::isfinite(value) && !std::isfinite(narrowed)) {
+    if (std::isfinite(value) &&
+        (value > f32_max || value < -f32_max)) {
         return {false, 0.0, FloatConversionError::Overflow};
     }
+
+    const float narrowed = static_cast<float>(value);
 
     return {
         true,
