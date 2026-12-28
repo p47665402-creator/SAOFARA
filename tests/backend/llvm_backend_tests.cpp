@@ -35,7 +35,11 @@ saofara::ir::Module lower_valid(
     );
 
     if (compilation.has_errors() || !compilation.program) {
-        fail("Expected valid source: " + label);
+        std::string details;
+        for (const auto& diagnostic : compilation.diagnostics) {
+            details += " [" + diagnostic.code + "] " + diagnostic.message;
+        }
+        fail("Expected valid source: " + label + details);
     }
 
     saofara::ir::Lowerer lowerer(*compilation.program);
