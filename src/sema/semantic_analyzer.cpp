@@ -2190,6 +2190,10 @@ ast::Type SemanticAnalyzer::check_expr(
         );
     }
 
+    if (auto* cast = std::get_if<ast::CastExpr>(&expression.node)) {
+        return check_cast(expression, *cast, expected, mismatch_code);
+    }
+
     if (auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
         return check_unary(expression, *unary, expected, mismatch_code);
     }
@@ -2533,6 +2537,49 @@ void SemanticAnalyzer::resolve_integer_literal(
     expression.constant = ast::LiteralValue{};
     expression.constant.kind = ast::LiteralValue::Kind::UnsignedInteger;
     expression.constant.unsigned_integer = magnitude;
+}
+
+ast::Type SemanticAnalyzer::check_cast(
+    ast::Expr& expression,
+    ast::CastExpr& cast,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    if (!cast.operand) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const ast::Type source_type = check_expr(*cast.operand);
+
+    if (source_type.kind == TypeKind::Invalid) {
+        expression.type = source_type;
+        return expression.type;
+    }
+
+    if (!types::is_numeric(source_type.kind) ||
+        !types::is_numeric(cast.target_type.kind)) {
+        error(
+            diagnostics::type_codes::invalid_operands,
+            diagnostics::Phase::TypeChecking,
+            "numeric cast requires numeric source and target types, found '" +
+                types::format_type(source_type) + "' as '" +
+                types::format_type(cast.target_type) + "'",
+            expression.span,
+            "The 'as' operator converts only between the integer and "
+            "floating-point primitive types. Boolean, string, unit, "
+            "reference and aggregate values are not numeric."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    return finish_expr(
+        expression,
+        cast.target_type,
+        expected,
+        mismatch_code
+    );
 }
 
 ast::Type SemanticAnalyzer::check_unary(
