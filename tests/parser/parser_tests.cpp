@@ -721,24 +721,6 @@ fn main() -> i32 {
     require(chained->target_type.kind == saofara::types::TypeKind::I32,
             "Chained cast target type mismatch.");
 }
-)");
-    require(!compilation.has_errors(), "Postfix cast syntax must parse and type-check for numeric values.");
-    const Program& program = *compilation.program;
-    const auto& first = std::get<LetStmt>(statement(program, 0, 0).node);
-    const auto* cast = std::get_if<CastExpr>(&first.initializer->node);
-    require(cast != nullptr, "Cast expression node expected.");
-    require(cast->target_type.kind == saofara::types::TypeKind::I64,
-            "Cast target type must be retained in the AST.");
-    require(cast->operand != nullptr, "Cast operand must be retained.");
-    require(std::holds_alternative<BinaryExpr>(cast->operand->node),
-            "Parenthesized arithmetic expression must be the cast operand.");
-
-    const auto& second = std::get<LetStmt>(statement(program, 0, 1).node);
-    const auto* chained = std::get_if<CastExpr>(&second.initializer->node);
-    require(chained != nullptr, "Second cast expression expected.");
-    require(chained->target_type.kind == saofara::types::TypeKind::I32,
-            "Chained cast target type mismatch.");
-}
 
 int main() {
     test_empty_program();
