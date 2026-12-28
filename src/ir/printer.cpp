@@ -213,7 +213,7 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
                 }
                 output << value_name(instruction.operands[index]);
             }
-            output << ")\\n";
+            output << ")\n";
             break;
         case InstructionKind::Field:
             output << "  " << value_name(instruction.result)
