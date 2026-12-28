@@ -660,10 +660,14 @@ Value Interpreter::eval_cast(
             conversion_failed();
         }
 
+        const bool signed_target = types::is_signed_integer(target_kind);
+        if (!signed_target && source.floating < 0.0) {
+            conversion_failed();
+        }
+
         const long double truncated = std::trunc(
             static_cast<long double>(source.floating)
         );
-        const bool signed_target = types::is_signed_integer(target_kind);
         int width = 0;
 
         switch (target_kind) {
