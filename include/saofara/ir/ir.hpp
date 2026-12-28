@@ -197,6 +197,16 @@ struct Module {
         return nullptr;
     }
 
+    [[nodiscard]] Function* find_function(std::string_view name) {
+        for (auto& function : functions) {
+            if (function.name == name) {
+                return &function;
+            }
+        }
+
+        return nullptr;
+    }
+
     [[nodiscard]] const Function* find_function(std::string_view name) const {
         for (const auto& function : functions) {
             if (function.name == name) {
