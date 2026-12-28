@@ -653,18 +653,16 @@ ast::StmtPtr Parser::parse_let_statement() {
     const std::string name = parse_identifier("variable name");
     const lexer::Token name_token = previous();
 
-    consume(
-        lexer::TokenType::Colon,
-        "expected ':' after variable name",
-        "Local variable declarations require an explicit type."
-    );
+    ast::Type type{saofara::types::TypeKind::Invalid};
 
-    ast::Type type = parse_type();
+    if (match(lexer::TokenType::Colon)) {
+        type = parse_type();
+    }
 
     consume(
         lexer::TokenType::Equal,
-        "expected '=' after variable type",
-        "Every SAOFARA 0.1.0 variable must have an initializer."
+        "expected '=' after variable name or type annotation",
+        "Local variables may omit the type annotation; the initializer is then used for local type inference."
     );
 
     ast::ExprPtr initializer = parse_expression();
