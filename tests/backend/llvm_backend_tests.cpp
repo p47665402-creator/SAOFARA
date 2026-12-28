@@ -299,7 +299,7 @@ fn main() -> i32 {
 
     require(emitted.ok, "LLVM must emit payload-bearing enum construction");
     require(
-        emitted.text.find("%sao_enum_Shape = type { i32, i32, i32 }") !=
+        emitted.text.find("%sao_enum_Shape = type { i32, i32, i32, i32 }") !=
             std::string::npos,
         "LLVM enum layout must include every declared payload field"
     );
