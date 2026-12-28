@@ -306,6 +306,16 @@ private:
             return;
         }
 
+        if (const auto* cast = std::get_if<CastExpr>(&expression.node)) {
+            line("cast as " + std::string(types::format_type(cast->target_type)));
+            ++indent_;
+            if (cast->operand) {
+                print_expression(*cast->operand);
+            }
+            --indent_;
+            return;
+        }
+
         if (const auto* unary = std::get_if<UnaryExpr>(&expression.node)) {
             line(std::string("unary ") +
                  std::string(lexer::token_type_name(unary->op)));
