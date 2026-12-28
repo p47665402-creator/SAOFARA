@@ -1721,16 +1721,39 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
     DepthGuard guard(*this);
 
     if (auto* declaration = std::get_if<ast::LetStmt>(&statement.node)) {
-        resolve_declared_type(
-            declaration->type,
-            declaration->name_span,
-            true
-        );
+        const bool infer_type =
+            declaration->type.kind == TypeKind::Invalid;
+
+        if (!infer_type) {
+            resolve_declared_type(
+                declaration->type,
+                declaration->name_span,
+                true
+            );
+        }
 
         if (declaration->initializer) {
-            check_expr(*declaration->initializer, &declaration->type);
+            const ast::Type inferred_or_expected = infer_type
+                ? check_expr(*declaration->initializer)
+                : check_expr(*declaration->initializer, &declaration->type);
+
+            if (infer_type) {
+                declaration->type = inferred_or_expected;
+            }
+
             require_transfer(*declaration->initializer, "initializer");
             release_temporary_borrows();
+        }
+
+        if (declaration->type.kind == TypeKind::Invalid) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "cannot infer the type of local variable '" +
+                    declaration->name + "'",
+                declaration->name_span,
+                "Provide an explicit type annotation or initialize the variable with an expression whose type can be determined."
+            );
         }
 
         declare_local(
