@@ -702,6 +702,7 @@ ValueId Lowerer::lower_match(
     BlockId test_block = current_block_;
 
     for (const auto& arm : expression.arms) {
+        current_block_ = test_block;
         if (!arm.pattern || !arm.body || test_block == invalid_block) {
             error(
                 diagnostics::ir_codes::lowering_failure,
