@@ -718,6 +718,7 @@ Value Interpreter::eval_cast(
     }
 
     conversion_failed();
+    return Value::unit();
 }
 
 Value Interpreter::eval_unary(
