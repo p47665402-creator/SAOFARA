@@ -307,6 +307,31 @@ std::string dump_module(const Module& module) {
 
     output << '\n';
 
+    for (const auto& definition : module.enums) {
+        output << "enum " << definition.name << " {\n";
+
+        for (const auto& variant : definition.variants) {
+            output << "  " << variant.name;
+
+            if (!variant.payload_types.empty()) {
+                output << '(';
+                for (std::size_t index = 0;
+                     index < variant.payload_types.size();
+                     ++index) {
+                    if (index != 0) {
+                        output << ", ";
+                    }
+                    output << types::format_type(variant.payload_types[index]);
+                }
+                output << ')';
+            }
+
+            output << '\n';
+        }
+
+        output << "}\n\n";
+    }
+
     for (const auto& global : module.globals) {
         output << "global @" << global.name << " : "
                << types::format_type(global.type);
