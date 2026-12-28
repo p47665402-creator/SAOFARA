@@ -313,6 +313,20 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_numeric_tests
     )
 
+    # Floating-point conversion tests
+    add_executable(saofara_float_conversion_tests
+        tests/numeric/float_conversion_tests.cpp
+    )
+
+    target_link_libraries(saofara_float_conversion_tests
+        PRIVATE saofara_sema
+    )
+
+    add_test(
+        NAME saofara_float_conversion_tests
+        COMMAND saofara_float_conversion_tests
+    )
+
     # Interpreter unit tests
     add_executable(saofara_interpreter_tests
         tests/runtime/interpreter_tests.cpp
