@@ -352,6 +352,60 @@ fn main() -> i32 {
 )", "native/interpreter enum payloads and match");
 }
 
+void test_native_nested_enum_patterns() {
+    require_native_matches_interpreter(R"(
+enum Inner {
+    Some(i32),
+    None,
+}
+
+enum Outer {
+    Wrapped(Inner),
+    Empty,
+}
+
+fn nested_value(value: Outer) -> i32 {
+    return match value {
+        Outer::Wrapped(Inner::Some(number)) => number,
+        Outer::Wrapped(Inner::None) => 17,
+        Outer::Empty => -1,
+    };
+}
+
+fn main() -> i32 {
+    let some: Outer = Outer::Wrapped(Inner::Some(42));
+    let none: Outer = Outer::Wrapped(Inner::None);
+    let empty: Outer = Outer::Empty;
+    return nested_value(some) + nested_value(none) + nested_value(empty);
+}
+)", "native/interpreter nested enum patterns");
+
+    require_native_matches_interpreter(R"(
+enum Inner {
+    Some(i32),
+    None,
+}
+
+enum Outer {
+    Wrapped(Inner),
+    Empty,
+}
+
+fn nested_value(value: Outer) -> i32 {
+    return match value {
+        Outer::Wrapped(Inner::Some(number)) => number,
+        Outer::Wrapped(Inner::None) => 17,
+        Outer::Empty => -1,
+    };
+}
+
+fn main() -> i32 {
+    let value: Outer = Outer::Wrapped(Inner::None);
+    return nested_value(value);
+}
+)", "native/interpreter nested enum nonmatching payload");
+}
+
 void test_native_enum_globals() {
     require_native_matches_interpreter(R"(
 enum Status {
@@ -1001,6 +1055,7 @@ int main() {
     test_llvm_payload_enum_emission();
     test_native_enums_and_match();
     test_native_enum_globals();
+    test_native_nested_enum_patterns();
     test_native_arithmetic_and_calls();
     test_native_control_flow();
     test_native_globals();
