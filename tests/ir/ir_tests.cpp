@@ -300,6 +300,42 @@ fn main() -> i32 {
             "IR must contain the global initializer");
 }
 
+void test_enum_globals() {
+    const LoweredProgram program = lower_valid(R"(
+enum Status {
+    Waiting,
+    Ready(i32),
+}
+
+let mut current: Status = Status::Ready(40);
+
+fn current_value() -> i32 {
+    return match current {
+        Status::Waiting => 0,
+        Status::Ready(value) => value,
+    };
+}
+
+fn main() -> i32 {
+    let before: i32 = current_value();
+    current = Status::Ready(42);
+    return before + current_value();
+}
+)", "enum global validation");
+
+    require(program.module.globals.size() == 1,
+            "IR must preserve the enum global declaration");
+    require(program.module.globals.front().type.kind ==
+                saofara::types::TypeKind::Enum,
+            "IR enum global must retain its enum type");
+
+    const OptimizedProgram optimized =
+        optimize_valid(program, "enum global optimization");
+    require(optimized.module.globals.front().type.kind ==
+                saofara::types::TypeKind::Enum,
+            "Optimization must preserve enum global type");
+}
+
 void test_negative_literals() {
     const LoweredProgram program = lower_valid(R"(
 fn main() -> i32 {
@@ -1948,6 +1984,7 @@ int main() {
     test_while_phi();
     test_short_circuit_lowering();
     test_globals();
+    test_enum_globals();
     test_negative_literals();
     test_strings_and_floats();
     test_tuple_lowering();
