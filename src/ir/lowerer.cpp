@@ -1046,6 +1046,102 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         return value;
     }
 
+    if (const auto* variant = std::get_if<ast::EnumVariantExpr>(
+            &expression.node)) {
+        if (expression.type.kind != TypeKind::Enum ||
+            expression.type.enum_name != variant->enum_name) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "enum variant has no resolved enum type",
+                expression.span,
+                "IR lowering expects semantic analysis to resolve the enum type."
+            );
+            return invalid_value;
+        }
+
+        const auto definition = std::find_if(
+            module_.enums.begin(),
+            module_.enums.end(),
+            [&](const EnumDefinition& item) {
+                return item.name == variant->enum_name;
+            }
+        );
+        if (definition == module_.enums.end()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "enum declaration '" + variant->enum_name + "' was not found",
+                variant->enum_span,
+                "Every enum construction must reference a module declaration."
+            );
+            return invalid_value;
+        }
+
+        const auto selected = std::find_if(
+            definition->variants.begin(),
+            definition->variants.end(),
+            [&](const EnumVariant& item) {
+                return item.name == variant->variant;
+            }
+        );
+        if (selected == definition->variants.end()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "enum variant '" + variant->variant + "' was not found",
+                variant->variant_span,
+                "Every enum construction must reference a declared variant."
+            );
+            return invalid_value;
+        }
+
+        const std::size_t tag = static_cast<std::size_t>(
+            std::distance(definition->variants.begin(), selected)
+        );
+        if (selected->payload_types.size() != variant->arguments.size()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "enum variant payload arity does not match its declaration",
+                expression.span,
+                "The number of constructed payload values must match the variant signature."
+            );
+            return invalid_value;
+        }
+
+        std::vector<ValueId> payload;
+        payload.reserve(variant->arguments.size());
+        for (std::size_t index = 0; index < variant->arguments.size(); ++index) {
+            if (!variant->arguments[index]) {
+                return invalid_value;
+            }
+            const ValueId value = lower_expression(*variant->arguments[index], env);
+            if (value == invalid_value) {
+                return invalid_value;
+            }
+            if (function().value_type(value) != selected->payload_types[index]) {
+                error(
+                    diagnostics::ir_codes::lowering_failure,
+                    "enum variant payload type does not match its declaration",
+                    variant->arguments[index]->span,
+                    "Each payload operand must have the declared variant payload type."
+                );
+                return invalid_value;
+            }
+            payload.push_back(value);
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::EnumConstruct;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.symbol = variant->variant;
+        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.unsigned_integer = tag;
+        instruction.operands = std::move(payload);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
     if (const auto* access = std::get_if<ast::FieldAccessExpr>(
             &expression.node)) {
         if (!access->base) {
