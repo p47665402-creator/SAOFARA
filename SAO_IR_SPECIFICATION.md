@@ -250,16 +250,19 @@ out of scope until the allocation/drop model is implemented.
 names the variant, and its operands match the variant payload types in order.
 The instruction metadata records the variant's zero-based declaration index.
 
-`enum.tag` reads the active variant index and returns `i32`.
-`enum.payload` extracts one payload field from a specific variant. It is valid
-only on a control-flow path that has established the corresponding tag; the
-validator checks the enum definition, variant index, field index and result
-type, while the lowering pass guarantees the tag guard dominates the extract.
+`enum.tag` reads the active variant index and returns `u32`.
+`enum.payload` extracts one payload field from a named variant. Its symbol
+identifies the variant and its unsigned literal stores the zero-based payload
+field index. The validator checks the source enum, variant, field index and
+result type. The operation is checked at runtime: if the active tag does not
+match the named variant, execution traps before reading the payload. This
+explicit check keeps the instruction memory-safe even before match CFG
+dominance validation is implemented.
 
 ```text
 %shape = enum.construct Shape::Circle(%radius)
 %tag = enum.tag %shape
-%radius2 = enum.payload Shape::Circle[0] %shape
+%radius2 = enum.payload %shape, Shape::Circle[0] checked
 ```
 
 Pattern matching evaluates its scrutinee exactly once. Each variant arm is
