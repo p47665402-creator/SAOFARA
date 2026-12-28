@@ -422,6 +422,128 @@ void test_enum_syntax_errors() {
     }
 }
 
+void test_match_syntax() {
+    auto compilation = test_support::compile_source(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn area(shape: Shape) -> i32 {
+    return match shape {
+        Shape::Circle(r) => r,
+        Shape::Rect(w, h) => w + h,
+        Shape::Empty => 0,
+    };
+}
+
+fn fallback(shape: Shape) -> i32 {
+    return match shape {
+        Shape::Circle(r) => r,
+        other => 0,
+    };
+}
+
+fn wildcard(shape: Shape) -> i32 {
+    return match shape {
+        _ => 1,
+    };
+}
+)");
+
+    require(!compilation.has_errors(), "Match syntax must parse.");
+    const Program& program = *compilation.program;
+    require(program.functions.size() == 3, "Three functions expected.");
+
+    const auto& area_return =
+        std::get<ReturnStmt>(statement(program, 0, 0).node);
+    const auto* match_expression =
+        std::get_if<MatchExpr>(&area_return.value->node);
+    require(match_expression != nullptr, "Match expression expected.");
+    require(match_expression->scrutinee != nullptr,
+            "Match expression must carry a scrutinee.");
+    require(
+        std::holds_alternative<IdentifierExpr>(
+            match_expression->scrutinee->node),
+        "Match scrutinee must be an identifier."
+    );
+    require(match_expression->arms.size() == 3, "Three match arms expected.");
+
+    const auto* circle = match_expression->arms[0].pattern.get();
+    require(circle != nullptr, "First arm must carry a pattern.");
+    require(circle->kind == Pattern::Kind::Variant,
+            "First arm must be a variant pattern.");
+    require(circle->name == "Shape" && circle->variant == "Circle",
+            "First arm variant mismatch.");
+    require(circle->subpatterns.size() == 1,
+            "First arm must bind one payload.");
+    require(circle->subpatterns[0]->kind == Pattern::Kind::Binding,
+            "First arm payload must be a binding pattern.");
+    require(circle->subpatterns[0]->name == "r",
+            "First arm binding name mismatch.");
+    require(match_expression->arms[0].body != nullptr,
+            "First arm must carry a body expression.");
+
+    const auto* rect = match_expression->arms[1].pattern.get();
+    require(rect != nullptr && rect->variant == "Rect",
+            "Second arm variant mismatch.");
+    require(rect->subpatterns.size() == 2,
+            "Second arm must bind two payloads.");
+    require(rect->subpatterns[0]->name == "w" &&
+                rect->subpatterns[1]->name == "h",
+            "Second arm binding names mismatch.");
+
+    const auto* empty = match_expression->arms[2].pattern.get();
+    require(empty != nullptr && empty->kind == Pattern::Kind::Variant,
+            "Third arm must be a variant pattern.");
+    require(empty->variant == "Empty" && empty->subpatterns.empty(),
+            "Third arm must be a zero-payload variant pattern.");
+
+    const auto& fallback_return =
+        std::get<ReturnStmt>(statement(program, 1, 0).node);
+    const auto* fallback_match =
+        std::get_if<MatchExpr>(&fallback_return.value->node);
+    require(fallback_match != nullptr, "Fallback match expression expected.");
+    const auto* binding = fallback_match->arms[1].pattern.get();
+    require(binding != nullptr && binding->kind == Pattern::Kind::Binding,
+            "Catch-all arm must be a binding pattern.");
+    require(binding->name == "other", "Catch-all binding name mismatch.");
+
+    const auto& wildcard_return =
+        std::get<ReturnStmt>(statement(program, 2, 0).node);
+    const auto* wildcard_match =
+        std::get_if<MatchExpr>(&wildcard_return.value->node);
+    require(wildcard_match != nullptr, "Wildcard match expression expected.");
+    const auto* wildcard = wildcard_match->arms[0].pattern.get();
+    require(wildcard != nullptr && wildcard->kind == Pattern::Kind::Wildcard,
+            "Wildcard arm must be a wildcard pattern.");
+    require(wildcard->subpatterns.empty(),
+            "Wildcard arm must not bind payloads.");
+}
+
+void test_match_syntax_errors() {
+    for (const char* source : {
+        "enum Shape { Circle } fn main() { let s: Shape = Shape::Circle; "
+        "let v: i32 = match s { }; return; }",
+        "enum Shape { Circle } fn main() { let s: Shape = Shape::Circle; "
+        "let v: i32 = match s { Shape::Circle v }; return; }",
+        "enum Shape { Circle } fn main() { let s: Shape = Shape::Circle; "
+        "let v: i32 = match s { Shape::Circle => 1; return; }",
+        "enum Shape { Circle } fn main() { let s: Shape = Shape::Circle; "
+        "let v: i32 = match { Shape::Circle => 1 }; return; }",
+        "enum Shape { Circle } fn main() { let s: Shape = Shape::Circle; "
+        "let v: i32 = match s { Shape:: => 1 }; return; }",
+        "enum Shape { Circle(i32) } fn main() { let s: Shape = Shape::Circle(1); "
+        "let v: i32 = match s { Shape::Circle(r,) => r }; return; }",
+        "enum Shape { Circle } fn main() { let s: Shape = Shape::Circle; "
+        "let v: i32 = match s { _::Circle => 1 }; return; }",
+    }) {
+        auto compilation = test_support::compile_source(source);
+        require(compilation.has_errors(), "Malformed match syntax must fail.");
+    }
+}
+
 void test_array_syntax_errors() {
     for (const char* source : {
         "fn main() { let values: [i32; 0] = []; return; }",
@@ -581,6 +703,8 @@ int main() {
     test_array_syntax_errors();
     test_struct_syntax_errors();
     test_enum_syntax_errors();
+    test_match_syntax();
+    test_match_syntax_errors();
     test_syntax_error_diagnostics();
     test_hostile_nesting_limits();
     test_default_nesting_limit_prevents_stack_overflow();

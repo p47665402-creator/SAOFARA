@@ -444,6 +444,58 @@ private:
             --indent_;
             return;
         }
+
+        if (const auto* match_expression = std::get_if<MatchExpr>(
+                &expression.node)) {
+            line("match-expr");
+            ++indent_;
+
+            if (match_expression->scrutinee) {
+                print_expression(*match_expression->scrutinee);
+            }
+
+            for (const auto& arm : match_expression->arms) {
+                line("arm");
+                ++indent_;
+
+                if (arm.pattern) {
+                    print_pattern(*arm.pattern);
+                }
+
+                if (arm.body) {
+                    print_expression(*arm.body);
+                }
+
+                --indent_;
+            }
+
+            --indent_;
+            return;
+        }
+    }
+
+    void print_pattern(const Pattern& pattern) {
+        switch (pattern.kind) {
+            case Pattern::Kind::Wildcard:
+                line("pattern-wildcard");
+                return;
+            case Pattern::Kind::Binding:
+                line("pattern-binding " + pattern.name);
+                return;
+            case Pattern::Kind::Variant:
+                line("pattern-variant " + pattern.name + "::" +
+                     pattern.variant);
+                ++indent_;
+
+                for (const auto& subpattern : pattern.subpatterns) {
+                    if (subpattern) {
+                        print_pattern(*subpattern);
+                    }
+                }
+
+                --indent_;
+                return;
+        }
     }
 
 private:

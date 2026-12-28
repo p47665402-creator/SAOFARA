@@ -176,6 +176,7 @@ TokenType Lexer::identifier_type(
     if (identifier == "if") return TokenType::If;
     if (identifier == "else") return TokenType::Else;
     if (identifier == "while") return TokenType::While;
+    if (identifier == "match") return TokenType::Match;
     if (identifier == "true") return TokenType::True;
     if (identifier == "false") return TokenType::False;
     if (identifier == "move") return TokenType::Move;

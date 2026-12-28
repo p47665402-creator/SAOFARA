@@ -135,6 +135,9 @@ inline constexpr std::string_view invalid_operands = "SAO-TYPE-008";
 inline constexpr std::string_view invalid_call = "SAO-TYPE-009";
 inline constexpr std::string_view missing_return = "SAO-TYPE-010";
 inline constexpr std::string_view invalid_contract = "SAO-TYPE-011";
+inline constexpr std::string_view non_exhaustive_match = "SAO-TYPE-012";
+inline constexpr std::string_view unreachable_arm = "SAO-TYPE-013";
+inline constexpr std::string_view invalid_pattern = "SAO-TYPE-014";
 
 } // namespace type_codes
 

@@ -887,6 +887,147 @@ void test_entry_point_errors() {
     );
 }
 
+void test_match_types() {
+    expect_valid(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn area(shape: Shape) -> i32 {
+    return match shape {
+        Shape::Circle(r) => r,
+        Shape::Rect(w, h) => w + h,
+        Shape::Empty => 0,
+    };
+}
+
+fn label(shape: Shape) -> i32 {
+    return match shape {
+        Shape::Circle(r) => r + 1,
+        _ => 0,
+    };
+}
+
+fn catch_all(shape: Shape) -> i32 {
+    return match shape {
+        other => 0,
+    };
+}
+
+fn nested(inner: Inner) -> i32 {
+    return match inner {
+        Inner::Wrap(Shape::Circle(r)) => r,
+        Inner::Wrap(Shape::Rect(w, h)) => w + h,
+        Inner::Wrap(Shape::Empty) => 0,
+        Inner::Nothing => 1,
+    };
+}
+
+enum Inner {
+    Wrap(Shape),
+    Nothing,
+}
+
+fn main() -> i32 {
+    let shape: Shape = Shape::Circle(2);
+    let value: i32 = match shape {
+        Shape::Circle(r) => r,
+        Shape::Rect(w, h) => w * h,
+        Shape::Empty => 0,
+    };
+    match shape {
+        Shape::Circle(r) => r,
+        Shape::Rect(w, h) => w + h,
+        Shape::Empty => 0,
+    };
+    return area(shape) + label(shape) + catch_all(shape) + value;
+}
+)", "match expressions over enums");
+}
+
+void test_match_errors() {
+    expect_error(
+        "enum Shape { Circle(i32), Empty } "
+        "fn main() -> i32 { let s: Shape = Shape::Empty; "
+        "return match s { Shape::Circle(r) => r }; }",
+        "SAO-TYPE-012",
+        "non-exhaustive match"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32), Empty } "
+        "fn main() -> i32 { let s: Shape = Shape::Empty; "
+        "return match s { _ => 1, Shape::Empty => 0 }; }",
+        "SAO-TYPE-013",
+        "arm after a wildcard is unreachable"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32), Empty } "
+        "fn main() -> i32 { let s: Shape = Shape::Empty; "
+        "return match s { Shape::Empty => 0, Shape::Empty => 1, _ => 2 }; }",
+        "SAO-TYPE-013",
+        "duplicate variant arm is unreachable"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32), Empty } "
+        "fn main() -> i32 { let s: Shape = Shape::Empty; "
+        "return match s { Shape::Circle(r) => r, Shape::Empty => true }; }",
+        "SAO-TYPE-001",
+        "match arms must share one type"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1; "
+        "return match value { _ => 0 }; }",
+        "SAO-TYPE-014",
+        "match requires an enum value"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32), Empty } enum Other { Unit } "
+        "fn main() -> i32 { let s: Shape = Shape::Empty; "
+        "return match s { Other::Unit => 0, _ => 1 }; }",
+        "SAO-TYPE-014",
+        "pattern from a different enum"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32), Empty } "
+        "fn main() -> i32 { let s: Shape = Shape::Empty; "
+        "return match s { Shape::Tri(r) => r, _ => 0 }; }",
+        "SAO-TYPE-014",
+        "unknown variant in a pattern"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32), Empty } "
+        "fn main() -> i32 { let s: Shape = Shape::Empty; "
+        "return match s { Shape::Circle(r, w) => r, _ => 0 }; }",
+        "SAO-TYPE-009",
+        "variant pattern arity mismatch"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32), Rect(i32, i32) } "
+        "fn main() -> i32 { let s: Shape = Shape::Circle(1); "
+        "return match s { Shape::Rect(w, w) => w, _ => 0 }; }",
+        "SAO-SEM-002",
+        "duplicate binding in one pattern"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32), Empty } "
+        "fn main() -> i32 { let s: Shape = Shape::Empty; "
+        "return match s { Shape::Circle(r) => r, Shape::Empty => r }; }",
+        "SAO-SEM-001",
+        "binding is not visible in another arm"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -900,6 +1041,8 @@ int main() {
     test_struct_types();
     test_enum_types();
     test_enum_errors();
+    test_match_types();
+    test_match_errors();
     test_struct_errors();
     test_return_errors();
     test_entry_point_errors();

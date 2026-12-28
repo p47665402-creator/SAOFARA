@@ -35,6 +35,7 @@ enum class TokenType {
     If,
     Else,
     While,
+    Match,
     True,
     False,
     Move,
@@ -108,6 +109,7 @@ token_type_name(TokenType type) noexcept {
         case TokenType::If: return "If";
         case TokenType::Else: return "Else";
         case TokenType::While: return "While";
+        case TokenType::Match: return "Match";
         case TokenType::True: return "True";
         case TokenType::False: return "False";
         case TokenType::Move: return "Move";

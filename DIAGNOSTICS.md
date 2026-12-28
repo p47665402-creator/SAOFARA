@@ -312,6 +312,9 @@ SAO-TYPE-008| Invalid operand combination
 SAO-TYPE-009| Invalid function call
 SAO-TYPE-010| Missing return value
 SAO-TYPE-011| Invalid contract expression
+SAO-TYPE-012| Non-exhaustive match expression
+SAO-TYPE-013| Unreachable match arm
+SAO-TYPE-014| Invalid match pattern
 
 Struct diagnostics use the existing type and semantic identifiers:
 `SAO-TYPE-001` reports nominal struct mismatches and field value type mismatches,
@@ -319,6 +322,24 @@ while `SAO-TYPE-002` reports unknown struct types, unsupported or recursive
 fields, missing or unknown fields in literals, duplicate field initializers and
 field access on a non-struct value. Duplicate struct or field declarations use
 `SAO-SEM-002`.
+
+Enum and match diagnostics use these identifiers:
+
+- `SAO-TYPE-002` reports unknown enum types in annotations or constructions;
+- `SAO-TYPE-009` reports a variant construction or variant pattern whose
+  argument count differs from the declared payload count;
+- `SAO-TYPE-004` reports a payload argument whose type does not match;
+- `SAO-TYPE-001` reports an enum value used where another type is expected and
+  match arms whose result types differ;
+- `SAO-TYPE-012` reports a non-exhaustive match expression. The message lists
+  every variant of the matched enum that no arm covers;
+- `SAO-TYPE-013` reports an unreachable match arm: an arm after a catch-all
+  binding or wildcard arm, or a variant arm whose variant is already fully
+  covered by earlier arms;
+- `SAO-TYPE-014` reports an invalid match pattern: a match on a non-enum value,
+  a variant pattern naming another enum, or an unknown variant name;
+- `SAO-SEM-002` reports duplicate enum names, duplicate variant names and
+  duplicate pattern bindings within one arm.
 
 15.2 Numeric Diagnostics
 
@@ -426,7 +447,10 @@ SAO-NUM-004 with the runtime phase. Contract type errors use SAO-TYPE-011;
 contract runtime failures use SAO-RUN-005. The verifier reports violated
 contracts with SAO-VER-001 and reserves SAO-VER-002 for runtime-checked
 contracts. Ownership and borrow analysis emits SAO-OWN-001 through SAO-OWN-015
-during semantic analysis, before IR lowering. SAO-OWN-013 covers both
+during semantic analysis, before IR lowering. Match exhaustiveness and
+unreachable-arm diagnostics use SAO-TYPE-012 and SAO-TYPE-013 during type
+checking; match expressions are not lowered to SAO-IR, the interpreter or the
+native backend yet. SAO-OWN-013 covers both
 directions of mutable/immutable borrow conflicts, SAO-OWN-014 rejects `&mut` of
 a non-mutable owner and SAO-OWN-015 rejects `&mut` of a mutable global.
 JSON diagnostics serialize every diagnostic with its code, severity, phase,

@@ -248,6 +248,30 @@ private:
         std::string_view mismatch_code
     );
 
+    [[nodiscard]] ast::Type check_match(
+        ast::Expr& expression,
+        ast::MatchExpr& match_expression,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
+    [[nodiscard]] std::optional<std::size_t> check_pattern(
+        ast::Pattern& pattern,
+        const ast::Type& scrutinee_type,
+        bool& catch_all
+    );
+
+    [[nodiscard]] bool patterns_cover_enum(
+        const std::vector<const ast::Pattern*>& patterns,
+        const std::string& enum_name
+    ) const;
+
+    [[nodiscard]] bool pattern_column_covers_variant(
+        const std::vector<const ast::Pattern*>& patterns,
+        const std::string& enum_name,
+        std::size_t variant_index
+    ) const;
+
     [[nodiscard]] ast::Type check_integer_literal(
         ast::Expr& expression,
         ast::IntegerLiteralExpr& literal,
