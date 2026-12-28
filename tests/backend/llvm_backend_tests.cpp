@@ -295,8 +295,7 @@ fn make_shape() -> Shape {
 fn main() -> i32 {
     return 0;
 }
-)
-", "LLVM payload enum emission"));
+)", "LLVM payload enum emission"));
 
     require(emitted.ok, "LLVM must emit payload-bearing enum construction");
     require(
