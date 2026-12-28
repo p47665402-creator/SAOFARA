@@ -156,8 +156,9 @@ Variant patterns name the enum explicitly; unqualified variant names are not
 patterns. A trailing comma is allowed after the last arm. The arms must cover
 every variant of the matched enum, either directly or with a binding or wildcard
 arm, and an arm that can never be selected is rejected. Pattern matching is
-implemented through semantic analysis in version 0.1.1; lowering to SAO-IR, the
-interpreter and the native backend follow in a later step.
+implemented through semantic analysis, reference-interpreter execution,
+recursive SAO-IR lowering and the LLVM native backend. Payload extraction is
+guarded by variant-tag checks; nested patterns refine payloads recursively.
 
 `&str` is an immutable string reference and `&mut str` is an exclusive mutable
 string reference. References are accepted as parameter types, local binding
