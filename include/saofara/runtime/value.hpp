@@ -2,6 +2,7 @@
 #define SAOFARA_RUNTIME_VALUE_HPP
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -14,7 +15,8 @@ struct Value {
         SignedInteger,
         UnsignedInteger,
         Float,
-        String
+        String,
+        Reference
     };
 
     Kind kind = Kind::Unit;
@@ -23,6 +25,8 @@ struct Value {
     std::uint64_t unsigned_integer = 0;
     double floating = 0.0;
     std::string string;
+    std::shared_ptr<Value> reference;
+    bool mutable_reference = false;
 
     [[nodiscard]] static Value unit() {
         return Value{};
@@ -62,7 +66,26 @@ struct Value {
         result.string = std::move(value);
         return result;
     }
+
+    [[nodiscard]] static Value make_reference(
+        std::shared_ptr<Value> target,
+        bool mutable_reference
+    ) {
+        Value result;
+        result.kind = Kind::Reference;
+        result.reference = std::move(target);
+        result.mutable_reference = mutable_reference;
+        return result;
+    }
 };
+
+[[nodiscard]] inline Value dereference(Value value) {
+    while (value.kind == Value::Kind::Reference && value.reference) {
+        value = *value.reference;
+    }
+
+    return value;
+}
 
 } // namespace saofara::runtime
 

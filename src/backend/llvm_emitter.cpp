@@ -220,7 +220,8 @@ private:
             case TypeKind::F32: return "float";
             case TypeKind::F64: return "double";
             case TypeKind::Str:
-            case TypeKind::StrRef: return "ptr";
+            case TypeKind::StrRef:
+            case TypeKind::StrMutRef: return "ptr";
             case TypeKind::Invalid: return "void";
         }
 
@@ -665,6 +666,23 @@ private:
         return llvm_type(kind) + " " + operand(value);
     }
 
+    [[nodiscard]] std::string string_operand(
+        ValueId value,
+        TypeKind kind,
+        ValueId result,
+        std::string_view tag
+    ) {
+        if (kind != TypeKind::StrMutRef) {
+            return typed_operand(value, kind);
+        }
+
+        const std::string loaded =
+            "%sload" + std::to_string(result) + "." + std::string(tag);
+        out_ << "  " << loaded << " = load ptr, ptr "
+             << operand(value) << '\n';
+        return "ptr " + loaded;
+    }
+
     [[nodiscard]] std::string constant_operand(const Instruction& instruction) {
         const TypeKind kind = instruction.type.kind;
         const auto& literal = instruction.literal;
@@ -710,6 +728,7 @@ private:
                 }
                 return "@" + add_string(literal.string);
             case TypeKind::StrRef:
+            case TypeKind::StrMutRef:
                 fail("reference constant is not supported");
                 return {};
             case TypeKind::Unit:
@@ -966,11 +985,28 @@ private:
                         fail("unsupported boolean binary operator");
                         return;
                     }
-                } else if (operand_kind == TypeKind::Str ||
-                           operand_kind == TypeKind::StrRef) {
+                } else if (types::is_reference(operand_kind) ||
+                           operand_kind == TypeKind::Str) {
+                    const TypeKind left_kind =
+                        function.value_type(instruction.operands[0]).kind;
+                    const TypeKind right_kind =
+                        function.value_type(instruction.operands[1]).kind;
+                    const std::string left_string = string_operand(
+                        instruction.operands[0],
+                        left_kind,
+                        instruction.result,
+                        "l"
+                    );
+                    const std::string right_string = string_operand(
+                        instruction.operands[1],
+                        right_kind,
+                        instruction.result,
+                        "r"
+                    );
+
                     out_ << "  %cmp" << instruction.result
-                         << " = call i32 @strcmp(" << left << ", "
-                         << right_typed << ")\n";
+                         << " = call i32 @strcmp(" << left_string << ", "
+                         << right_string << ")\n";
 
                     if (instruction.op == TokenType::EqualEqual ||
                         instruction.op == TokenType::BangEqual) {
@@ -1095,6 +1131,33 @@ private:
                      << initialized_symbol(symbol) << '\n';
                 return;
             }
+            case InstructionKind::Alloca:
+                return;
+            case InstructionKind::LoadLocal: {
+                if (!instruction.has_result() ||
+                    instruction.operands.size() != 1) {
+                    fail("invalid local load");
+                    return;
+                }
+
+                out_ << "  " << reg(instruction.result)
+                     << " = load ptr, ptr "
+                     << operand(instruction.operands[0]) << '\n';
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::StoreLocal:
+            case InstructionKind::StoreIndirect: {
+                if (instruction.operands.size() != 2) {
+                    fail("invalid local store");
+                    return;
+                }
+
+                out_ << "  store ptr " << operand(instruction.operands[1])
+                     << ", ptr " << operand(instruction.operands[0])
+                     << '\n';
+                return;
+            }
         }
 
         fail("unknown instruction kind");
@@ -1105,6 +1168,25 @@ private:
         const BasicBlock& block
     ) {
         out_ << block_label(block.id) << ":\n";
+
+        if (block.id == function.entry) {
+            for (const BasicBlock& candidate : function.blocks) {
+                for (const Instruction& instruction : candidate.instructions) {
+                    if (instruction.kind != InstructionKind::Alloca) {
+                        continue;
+                    }
+
+                    if (!instruction.has_result()) {
+                        fail("alloca instruction has no result");
+                        return;
+                    }
+
+                    out_ << "  " << reg(instruction.result)
+                         << " = alloca ptr\n";
+                    operands_[instruction.result] = reg(instruction.result);
+                }
+            }
+        }
 
         for (const Instruction& instruction : block.instructions) {
             if (instruction.kind == InstructionKind::Phi) {

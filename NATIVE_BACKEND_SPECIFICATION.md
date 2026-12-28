@@ -175,5 +175,5 @@ enabled and `clang` is available.
 - Debug information, target selection flags, assembly output and linker
   customization are not exposed yet.
 - The verification engine covers contracts only. Immutable `&str` values are
-  emitted as string pointers; mutable references and explicit lifetime analysis
-  are later milestones.
+  emitted as string pointers. Mutable `&mut str` values use addressable local
+  slots and pointer stores. Explicit lifetime annotations are a later milestone.

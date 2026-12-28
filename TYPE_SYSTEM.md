@@ -65,10 +65,12 @@ Type| Width
 Type| Description
 "str"| String value; move-only
 "&str"| Immutable string reference; copyable
+"&mut str"| Exclusive mutable string reference; move-only
 
 4. Copyability
 
-"str" is move-only. All other primitive types, including `&str`, are copyable.
+"str" and `&mut str` are move-only. All other primitive types, including `&str`,
+are copyable.
 
 A copyable value may be read and assigned without transferring ownership.
 A move-only value has exactly one owner. Transferring a move-only value requires
@@ -104,19 +106,31 @@ the value as a normal read.
 until the end of its lexical scope. During that period, the owner cannot be
 moved or assigned. Multiple immutable borrows may coexist.
 
+`&mut str` is an exclusive mutable reference. The expression `&mut name`
+requires a mutable local string. While it is active, no other mutable or
+immutable borrow may exist and the owner cannot be moved or assigned. Assignment
+to a `&mut str` binding writes through the reference to the owner.
+
 Rules enforced by the semantic analyzer:
 
 - only `str` values can be borrowed;
+- mutable borrows require a mutable local owner and cannot target globals;
 - owned `str` values require an explicit `&` when passed to a `&str` parameter;
 - a string literal may initialize a `&str` value or argument because its storage
   has static lifetime;
 - `&str` values are copyable and can be passed or compared without `move`;
-- references cannot be returned, stored in globals or reassigned;
-- mutable globals cannot be borrowed immutably;
-- `&str` and `str` values may be compared with `==` and `!=`.
+- `&mut str` values are move-only and require `move` for transfer;
+- references cannot be returned, stored in globals or rebound;
+- mutable globals cannot be borrowed;
+- `str`, `&str` and `&mut str` values may be compared with `==` and `!=`.
 
-Borrows have no runtime representation. The interpreter reads the owner's value;
-SAO-IR emits `unary.borrow` and the native backend preserves the string pointer.
+Lifetimes are inferred from lexical scopes. References are non-escaping and
+there are no explicit lifetime annotations in version 0.1.0.
+
+Immutable borrows have no runtime representation beyond a pointer. Mutable
+borrows are represented by an addressable local slot: the interpreter stores a
+reference cell, SAO-IR emits `alloca.str`, `load.local`, `store.local` and
+`store.indirect`, and the native backend passes and dereferences pointers.
 
 5. Variable Typing
 
@@ -379,8 +393,7 @@ The following features are outside the scope of version 0.1.0:
 - Enumerations.
 - Algebraic data types.
 - Function types.
-- Mutable reference types (`&mut`).
-- Explicit lifetime analysis.
+- Explicit lifetime annotations.
 - Explicit numeric conversions.
 - Trait or interface systems.
 - Advanced compile-time evaluation.
@@ -403,11 +416,13 @@ type.
 `str` is move-only. The semantic analyzer enforces explicit `move`, rejects
 use-after-move and merges ownership state across branches and loops. Immutable
 string references (`&str`) are type-checked with lexical borrow scopes; they are
-copyable and do not transfer ownership.
+copyable and do not transfer ownership. Mutable string references (`&mut str`)
+are exclusive, move-only and write through to their owner. Lifetimes are
+inferred lexically and references cannot escape.
 
-The JSON type-information interface, mutable references, explicit lifetimes and
-the advanced extensions listed in section 18 are not implemented. All rules
-continue to be validated through compiler tests and regression tests.
+The JSON type-information interface, explicit lifetime annotations and the
+advanced extensions listed in section 18 are not implemented. All rules continue
+to be validated through compiler tests and regression tests.
 
 ---
 

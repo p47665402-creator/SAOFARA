@@ -78,10 +78,12 @@ f32
 f64
 str
 &str
+&mut str
 
-`&str` is an immutable string reference. It is accepted only as a parameter
-type, a local binding type or an expression type. References cannot be used as
-global types or return types in version 0.1.0.
+`&str` is an immutable string reference and `&mut str` is an exclusive mutable
+string reference. References are accepted as parameter types, local binding
+types or expression types. References cannot be used as global types or return
+types in version 0.1.0.
 
 3. Program Structure
 
@@ -322,22 +324,38 @@ String literals and function results are fresh values and do not require
 shared values and cannot be moved. Contracts observe values without changing
 ownership, so "move" is invalid inside "requires" and "ensures".
 
-10.2 Immutable String Borrows
+10.2 String Borrows
 
-The `&` prefix creates an immutable string borrow:
+The `&` prefix creates an immutable string borrow and `&mut` creates an
+exclusive mutable borrow:
 
-let owner: str = "sao";
+let mut owner: str = "sao";
 let view: &str = &owner;
+let editor: &mut str = &mut owner;
 
-A borrow is active until the end of its lexical scope. While a borrow is
-active, the owner cannot be moved or assigned. Multiple immutable borrows of
-the same owner may coexist. A `&str` parameter accepts either another `&str`
-value or a string literal; owned `str` values must be borrowed explicitly with
-`&name`.
+A borrow bound by `let` is active until the end of its lexical scope; a
+temporary borrow used as a call argument ends with the enclosing statement.
+While an immutable borrow is active, the owner cannot be moved or assigned, but
+other immutable borrows may coexist. A mutable borrow is exclusive: no other
+immutable or mutable borrow may exist. The owner cannot be moved or assigned
+while any borrow is active.
+
+Only a mutable local string can be borrowed mutably. Writes through a mutable
+reference use ordinary assignment to the reference binding:
+
+fn replace(target: &mut str) -> i32 {
+    target = "fara";
+    return 0;
+}
+
+`&mut str` values are move-only. Immutable `&str` values are copyable. A `&str`
+parameter accepts another `&str` value or a string literal; owned `str` values
+must be borrowed explicitly with `&name`. A `&mut str` argument must be created
+with `&mut name` or transferred with `move`.
 
 References cannot be returned from functions, stored in global variables or
-reassigned. Mutable references and explicit lifetime annotations are not part of
-version 0.1.0.
+reassigned. Explicit lifetime annotations are not part of version 0.1.0;
+lifetimes are inferred from lexical scopes and references are non-escaping.
 
 11. Example Program
 
@@ -362,7 +380,6 @@ The following features are not part of the initial grammar:
 - Structures and enumerations.
 - Generics.
 - Modules and imports.
-- Mutable references (`&mut`).
 - Explicit lifetime annotations.
 - Error-handling expressions.
 - Contract declarations.

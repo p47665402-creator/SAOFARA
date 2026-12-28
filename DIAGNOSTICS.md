@@ -373,6 +373,9 @@ SAO-OWN-009| Owned string requires an explicit borrow
 SAO-OWN-010| Invalid borrow target
 SAO-OWN-011| Reference escape through a return type or global
 SAO-OWN-012| Reference binding reassignment
+SAO-OWN-013| Conflicting immutable and mutable borrows
+SAO-OWN-014| Mutable borrow of an immutable owner
+SAO-OWN-015| Mutable borrow of a mutable global
 
 15.9 Verification Diagnostics
 
@@ -389,8 +392,10 @@ keeps SAO-NUM-005 reserved. Runtime integer traps reuse SAO-NUM-001 through
 SAO-NUM-004 with the runtime phase. Contract type errors use SAO-TYPE-011;
 contract runtime failures use SAO-RUN-005. The verifier reports violated
 contracts with SAO-VER-001 and reserves SAO-VER-002 for runtime-checked
-contracts. Ownership and borrow analysis emits SAO-OWN-001 through SAO-OWN-012
-during semantic analysis, before IR lowering.
+contracts. Ownership and borrow analysis emits SAO-OWN-001 through SAO-OWN-015
+during semantic analysis, before IR lowering. SAO-OWN-013 covers both
+directions of mutable/immutable borrow conflicts, SAO-OWN-014 rejects `&mut` of
+a non-mutable owner and SAO-OWN-015 rejects `&mut` of a mutable global.
 
 16. Testing Requirements
 

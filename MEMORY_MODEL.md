@@ -163,22 +163,30 @@ Other primitive types remain copyable.
 
 9. Borrowing and References
 
-Version 0.1.0 implements immutable string references. The expression `&owner`
-produces a `&str` borrow that remains active until the end of its lexical scope.
-Multiple immutable borrows may coexist.
+Version 0.1.0 implements immutable `&str` and exclusive mutable `&mut str`
+references. The expression `&owner` produces a shared borrow and `&mut owner`
+produces an exclusive borrow. Both remain active until the end of the lexical
+scope of the reference binding. Temporary borrows used as call arguments last
+until the enclosing statement completes.
 
 The compiler guarantees:
 
-- a borrowed owner cannot be moved or assigned while a borrow is active;
-- a reference cannot be returned, stored in a global or reassigned;
-- only strings can be borrowed;
-- mutable globals cannot be borrowed immutably;
-- `&str` and owned `str` values can be compared safely.
+- a borrowed owner cannot be moved or assigned while any borrow is active;
+- multiple immutable borrows may coexist;
+- a mutable borrow excludes every other borrow of the same owner;
+- only mutable local strings can be borrowed mutably;
+- references cannot be returned, stored in a global or rebound;
+- mutable globals cannot be borrowed;
+- `str`, `&str` and `&mut str` values can be compared safely.
 
-Borrows have no runtime representation: the interpreter reads the owner's value,
-SAO-IR records `unary.borrow`, and native code passes the string pointer.
-Mutable references (`&mut`) and explicit lifetime annotations remain future
-work.
+Immutable borrows pass the string pointer. Mutable borrows require the owner to
+have an addressable cell: the interpreter stores a reference cell, SAO-IR uses
+`alloca.str` plus `load.local`, `store.local` and `store.indirect`, and native
+code passes and dereferences pointers. Writes through `&mut str` update the
+owner's storage.
+
+Lifetimes are inferred from lexical scopes. References are non-escaping;
+explicit lifetime annotations are not part of version 0.1.0.
 
 ---
 
@@ -211,7 +219,9 @@ Ownership now crosses function boundaries explicitly. A `str` argument must be
 passed with `move`, and a `str` return value must be moved out of its local
 owner. A function returning `str` produces a fresh owned value for the caller.
 A `&str` argument borrows the caller's string for the duration of the call and
-cannot be returned. Mutable borrowing rules remain future work.
+cannot be returned. A `&mut str` argument is an exclusive borrow for the
+duration of the call and writes through to the caller's storage. `&mut str`
+parameters are move-only values inside the callee.
 
 ---
 
@@ -301,12 +311,14 @@ Performance optimizations must never invalidate memory safety guarantees.
 
 This document defines the initial memory model design for SAOFARA version 0.1.0.
 
-Initial move ownership checking for the move-only `str` type is implemented.
-It enforces explicit `move`, rejects use-after-move and merges ownership state
-across control flow. Immutable `&str` borrow checking is implemented with
-lexical scopes and prevents moving or assigning a borrowed owner. Mutable
-borrowing, explicit lifetime analysis, garbage collection and full memory
-verification are not implemented.
+Move ownership checking for the move-only `str` type is implemented. It
+enforces explicit `move`, rejects use-after-move and merges ownership state
+across control flow. Immutable and mutable string borrow checking is implemented
+with lexical scopes and exclusivity rules. Owners cannot be moved or assigned
+while borrowed, references cannot escape, and writes through `&mut str` are
+supported by the interpreter, SAO-IR and native backend. Explicit lifetime
+annotations, garbage collection and full formal memory verification are not
+implemented.
 
 ---
 
@@ -314,15 +326,14 @@ verification are not implemented.
 
 Future versions must define:
 
-1. Ownership rules beyond move-only primitive values and immutable string references.
+1. Ownership rules beyond move-only primitive values and string references.
 2. Drop and deterministic cleanup semantics.
-3. Mutable borrowing rules.
-4. Lifetime parameters.
-5. String representation.
-6. Allocation and cleanup semantics.
-7. Resource management.
-8. Memory safety verification.
-9. Concurrency memory guarantees.
+3. Lifetime parameters and explicit annotations.
+4. String representation.
+5. Allocation and cleanup semantics.
+6. Resource management.
+7. Memory safety verification.
+8. Concurrency memory guarantees.
 
 ---
 

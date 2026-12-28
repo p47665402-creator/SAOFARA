@@ -123,15 +123,17 @@ SAOFARA MUST support:
 
 Borrowing rules MUST be verified by the compiler.
 
-Version 0.1.0 implements immutable string references (`&str`) with lexical
-borrow scopes. Mutable references are not implemented.
+Version 0.1.0 implements immutable `&str` and exclusive mutable `&mut str`
+references with lexical borrow scopes.
 
-The implemented analyzer records every active borrow on its owner. It rejects a
-move or assignment while a borrow is active, rejects references that escape
-through a return type or a global initializer, rejects reference reassignment,
-rejects borrowing non-string values and rejects immutable borrows of mutable
-globals. String literals have static storage and may initialize `&str` values
-without a local owner.
+The implemented analyzer records active immutable and mutable borrows on each
+owner. It rejects a move or assignment while a borrow is active, rejects mutable
+or immutable borrows that conflict with an existing mutable borrow, rejects
+references that escape through a return type or a global initializer, rejects
+reference rebinding, rejects borrowing non-string values, rejects mutable
+borrows of immutable owners and rejects all borrows of mutable globals. String
+literals have static storage and may initialize `&str` values without a local
+owner.
 
 8. Immutable References
 
@@ -161,8 +163,11 @@ While a mutable reference is active:
 
 These rules MUST be enforced by the borrow checker.
 
-Mutable references (`&mut`) are reserved for a future version. Version 0.1.0
-rejects `&mut` at parse time.
+Implemented rule: `&mut name` creates an exclusive mutable borrow. It requires a
+mutable local owner. While active, no other immutable or mutable borrow may
+exist and the owner cannot be moved or assigned. Writes through the reference
+update the owner's storage. `&mut str` values are move-only and cannot be
+returned, stored in globals or rebound.
 
 10. Borrowing Exclusivity
 
@@ -174,9 +179,10 @@ SAOFARA MUST enforce the following access principle:
 
 The compiler MUST reject violations that can be established statically.
 
-Version 0.1.0 implements the immutable part of this principle: multiple
-immutable `&str` borrows are permitted, and ownership transfer or mutation is
-rejected while any borrow is active.
+Version 0.1.0 implements both parts of this principle for strings: multiple
+immutable `&str` borrows are permitted, one exclusive `&mut str` borrow is
+permitted, and conflicting borrows are rejected. Ownership transfer or mutation
+of the owner is rejected while any borrow is active.
 
 11. Lifetime Model
 
@@ -193,8 +199,9 @@ Lifetime annotations MAY be introduced where automatic lifetime inference is ins
 The exact annotation syntax is reserved for a future language specification.
 
 Version 0.1.0 enforces lexical variable and borrow lifetimes. A borrow ends at
-the closing brace of the block that declares it. Explicit lifetime annotations
-are not yet available.
+the closing brace of the block that declares it. A temporary borrow passed as a
+call argument ends when the enclosing statement completes. Explicit lifetime
+annotations are not yet available.
 
 12. Lifetime Inference
 
@@ -203,6 +210,14 @@ The compiler SHOULD infer lifetimes automatically whenever the result is unambig
 Explicit lifetime information SHOULD only be required when necessary.
 
 Inference MUST NOT weaken memory safety guarantees.
+
+Version 0.1.0 implements lexical lifetime inference. Every reference receives
+the lifetime of its lexical scope. Parameters are valid for the duration of the
+call. Branch and loop merges preserve the enclosing borrow state, and scoped
+reference bindings release their borrow on scope exit. References cannot escape,
+so no inferred lifetime can exceed its owner's lifetime. The language does not
+adopt explicit lifetime annotations in 0.1.0; that syntax remains a future
+language decision.
 
 If a lifetime cannot be proven valid, the compiler MUST reject the program or require a clearly defined safe alternative.
 
@@ -454,11 +469,12 @@ This document defines the initial memory safety design of SAOFARA.
 
 Move ownership analysis is implemented for the move-only `str` type, with
 automated tests for valid moves, use-after-move, missing transfers, branch and
-loop merging, moves from globals and contract moves. Immutable `&str` borrow
-checking is implemented with lexical scopes, including rejection of moves and
-assignments while borrowed, reference escape through returns or globals,
-reference reassignment and invalid borrow targets. Mutable references and
-explicit lifetime inference remain unimplemented.
+loop merging, moves from globals and contract moves. Immutable `&str` and
+mutable `&mut str` borrow checking is implemented with lexical scopes,
+including rejection of conflicting borrows, moves and assignments while
+borrowed, reference escape through returns or globals, reference rebinding and
+invalid borrow targets. Explicit lifetime annotations remain unimplemented;
+lifetimes are inferred lexically.
 
 Further implementation requires compiler source code, automated tests, and
 verification.

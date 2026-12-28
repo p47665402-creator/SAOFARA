@@ -21,8 +21,10 @@ SAO-IR uses the primitive SAOFARA types:
 - `u8`, `u16`, `u32`, `u64`
 - `f32`, `f64`
 - `str`
-- `&str`, an immutable string reference represented as a pointer
-- `unit`, only as a function return type or call type
+- `&str`, an immutable string reference represented as a pointer;
+- `&mut str`, an exclusive mutable string reference represented as a pointer to
+  an addressable `str` cell;
+- `unit`, only as a function return type or call type.
 
 `invalid` is not a valid IR type. Implicit conversions are not represented.
 
@@ -101,8 +103,9 @@ Consumes one operand.
 - `neg` is defined for signed integers and floating-point values and preserves
   the operand type;
 - `not` is defined for `bool` and produces `bool`;
-- `borrow` requires a `str` operand and produces `&str`. It is an immutable
-  borrow and has no runtime effect beyond preserving the string pointer.
+- `borrow` requires a `str` operand and produces `&str`. An immutable borrow
+  preserves the string pointer. Mutable references are not produced by `borrow`;
+  they are the addressable local slots created by `alloca.str`.
 
 ### 6.3 `binary`
 
@@ -124,9 +127,9 @@ Arithmetic:
 Comparisons:
 
 - `lt`, `le`, `gt`, `ge`: numeric operands, `bool` result;
-- `eq`, `ne`: numeric, `bool`, `str` or `&str` operands, `bool` result. A
-  `str` operand and a `&str` operand may be compared directly; both denote
-  string contents.
+- `eq`, `ne`: numeric, `bool`, `str`, `&str` or `&mut str` operands, `bool`
+  result. A `str` operand and either reference kind may be compared directly;
+  all denote string contents.
 
 Logical operations:
 
@@ -170,7 +173,28 @@ store @counter, %v0
 A store has no result. The value type must match the global type. Stores are
 treated as observable operations.
 
-### 6.7 `phi`
+### 6.7 `alloca`, `load.local`, `store.local`, `store.indirect`
+
+These instructions materialize the addressable storage needed by mutable
+references.
+
+```text
+%slot = alloca.str
+store.local %slot, %value
+%value2 = load.local %slot
+store.indirect %reference, %value3
+```
+
+- `alloca.str` produces a `&mut str` slot and has no operands;
+- `load.local` consumes one `&mut str` slot and produces the current `str`;
+- `store.local` consumes a `&mut str` slot and a `str` and updates local
+  storage;
+- `store.indirect` consumes a `&mut str` reference and a `str` and writes
+  through the reference to its owner.
+
+Local stores have no result and are observable operations.
+
+### 6.8 `phi`
 
 Merges one value per predecessor edge.
 
@@ -335,6 +359,11 @@ Validation diagnostics use `SAO-IR-002`.
 - identifiers become local SSA values or `load` instructions for globals;
 - `&name` becomes `unary.borrow` applied to the owner's SSA value, or to a
   global load for an immutable global;
+- `&mut name` requires `name` to have an `alloca.str` slot; the borrow produces
+  that slot directly, and writes through the mutable reference become
+  `store.indirect`;
+- locals that are mutably borrowed are read with `load.local` after a write so
+  the updated value flows through the SSA graph;
 - unary and binary operations become instructions;
 - calls become `call` instructions;
 - `requires` and `ensures` clauses become `contracttrap` terminators;

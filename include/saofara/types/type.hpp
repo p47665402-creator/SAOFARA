@@ -25,7 +25,8 @@ enum class TypeKind : std::uint8_t {
     F32,
     F64,
     Str,
-    StrRef
+    StrRef,
+    StrMutRef
 };
 
 struct Type {
@@ -62,6 +63,7 @@ struct Type {
         case TypeKind::F64: return "f64";
         case TypeKind::Str: return "str";
         case TypeKind::StrRef: return "&str";
+        case TypeKind::StrMutRef: return "&mut str";
     }
 
     return "invalid";
@@ -115,13 +117,17 @@ struct Type {
     return is_integer(kind) || is_float(kind);
 }
 
+[[nodiscard]] constexpr bool is_reference(TypeKind kind) noexcept {
+    return kind == TypeKind::StrRef || kind == TypeKind::StrMutRef;
+}
+
 [[nodiscard]] constexpr bool is_primitive(TypeKind kind) noexcept {
     return kind == TypeKind::Bool || is_numeric(kind) ||
-           kind == TypeKind::Str || kind == TypeKind::StrRef;
+           kind == TypeKind::Str || is_reference(kind);
 }
 
 [[nodiscard]] constexpr bool is_move_only(TypeKind kind) noexcept {
-    return kind == TypeKind::Str;
+    return kind == TypeKind::Str || kind == TypeKind::StrMutRef;
 }
 
 [[nodiscard]] constexpr bool is_copyable(TypeKind kind) noexcept {

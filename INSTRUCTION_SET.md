@@ -277,7 +277,9 @@ They must:
 - Be available throughout the function.
 - Remain immutable as parameter bindings in the initial design.
 
-Mutable local variables must be handled according to the future memory and variable-lowering specifications.
+Mutable local variables that are mutably borrowed are lowered to addressable
+slots as defined in `SAO_IR_SPECIFICATION.md`. Other memory and variable-lowering
+rules remain future work.
 
 ---
 
@@ -353,10 +355,11 @@ LLVM-specific implementation details must not become part of the SAO-IR instruct
 
 Instructions not defined by this specification must be rejected unless explicitly introduced by a future compatible specification.
 
-Memory operations, pointer operations and concurrency instructions are not
-defined in this initial instruction set. Immutable string borrows are
-represented by the `unary.borrow` operation defined in
-`SAO_IR_SPECIFICATION.md`; mutable ownership operations remain undefined.
+General pointer and concurrency instructions are not defined in this initial
+instruction set. Immutable string borrows are represented by the `unary.borrow`
+operation defined in `SAO_IR_SPECIFICATION.md`. The memory instructions needed
+for mutable string references (`alloca.str`, `load.local`, `store.local` and
+`store.indirect`) are defined in that specification as well.
 
 Their introduction requires separate semantic and validation rules.
 
@@ -410,9 +413,9 @@ Future specifications must define:
 1. Formal instruction schemas.
 2. Exact textual serialization.
 3. SSA value rules.
-4. Memory instructions.
-5. Ownership-related operations.
-6. Pointer semantics.
+4. Memory instructions beyond the string-reference subset.
+5. Ownership-related operations beyond lexical borrows.
+6. General pointer semantics.
 7. Exception and trap representation.
 8. Debug metadata.
 9. Intrinsic functions.

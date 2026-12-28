@@ -154,7 +154,8 @@ void Interpreter::execute_statement(const ast::Stmt& statement) {
             push_scope();
         }
 
-        scopes_.back()[declaration->name] = value;
+        scopes_.back()[declaration->name] =
+            std::make_shared<Value>(std::move(value));
         return;
     }
 
@@ -265,12 +266,19 @@ Value Interpreter::eval(ast::Expr& expression) {
 
     if (auto* borrow_expression = std::get_if<ast::BorrowExpr>(
             &expression.node)) {
+        if (auto cell = lookup_local_cell(borrow_expression->name)) {
+            return Value::make_reference(
+                std::move(cell),
+                borrow_expression->mutable_
+            );
+        }
+
         return lookup_variable(borrow_expression->name, expression.span);
     }
 
     if (auto* move_expression = std::get_if<ast::MoveExpr>(
             &expression.node)) {
-        return lookup_variable(move_expression->name, expression.span);
+        return lookup_raw_variable(move_expression->name, expression.span);
     }
 
     if (auto* identifier = std::get_if<ast::IdentifierExpr>(&expression.node)) {
@@ -392,8 +400,8 @@ Value Interpreter::eval_binary(
         return Value::make_bool(left.boolean || right.boolean);
     }
 
-    const Value left = eval(*binary.left);
-    const Value right = eval(*binary.right);
+    const Value left = dereference(eval(*binary.left));
+    const Value right = dereference(eval(*binary.right));
 
     if (binary.op == lexer::TokenType::Plus ||
         binary.op == lexer::TokenType::Minus ||
@@ -547,7 +555,7 @@ Value Interpreter::apply_comparison(
         less = left.floating < right.floating;
         greater = left.floating > right.floating;
     } else if (operand_kind == types::TypeKind::Str ||
-               operand_kind == types::TypeKind::StrRef) {
+               types::is_reference(operand_kind)) {
         equal = left.string == right.string;
     } else {
         fail(
@@ -627,7 +635,8 @@ Value Interpreter::call_function(
     push_scope();
 
     for (std::size_t index = 0; index < function.parameters.size(); ++index) {
-        scopes_.back()[function.parameters[index].name] = arguments[index];
+        scopes_.back()[function.parameters[index].name] =
+            std::make_shared<Value>(std::move(arguments[index]));
     }
 
     for (const auto& contract : function.contracts) {
@@ -676,7 +685,7 @@ Value Interpreter::call_function(
     }
 
     if (has_ensures) {
-        scopes_.back()["result"] = result;
+        scopes_.back()["result"] = std::make_shared<Value>(result);
 
         for (const auto& contract : function.contracts) {
             if (contract.kind != ast::ContractKind::Ensures ||
@@ -713,16 +722,24 @@ Value Interpreter::call_function(
     return result;
 }
 
-Value Interpreter::lookup_variable(
-    std::string_view name,
-    support::SourceSpan span
-) {
+std::shared_ptr<Value> Interpreter::lookup_local_cell(std::string_view name) {
     for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
         const auto iterator = scope->find(std::string(name));
 
         if (iterator != scope->end()) {
             return iterator->second;
         }
+    }
+
+    return nullptr;
+}
+
+Value Interpreter::lookup_raw_variable(
+    std::string_view name,
+    support::SourceSpan span
+) {
+    if (const auto cell = lookup_local_cell(name)) {
+        return *cell;
     }
 
     const auto iterator = global_index_.find(std::string(name));
@@ -752,18 +769,26 @@ Value Interpreter::lookup_variable(
     );
 }
 
+Value Interpreter::lookup_variable(
+    std::string_view name,
+    support::SourceSpan span
+) {
+    return dereference(lookup_raw_variable(name, span));
+}
+
 void Interpreter::assign_variable(
     std::string_view name,
     const Value& value,
     support::SourceSpan span
 ) {
-    for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
-        const auto iterator = scope->find(std::string(name));
-
-        if (iterator != scope->end()) {
-            iterator->second = value;
-            return;
+    if (const auto cell = lookup_local_cell(name)) {
+        if (cell->kind == Value::Kind::Reference && cell->reference) {
+            *cell->reference = value;
+        } else {
+            *cell = value;
         }
+
+        return;
     }
 
     const auto iterator = global_index_.find(std::string(name));

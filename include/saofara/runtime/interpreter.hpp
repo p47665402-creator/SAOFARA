@@ -87,6 +87,13 @@ private:
         std::string_view name,
         support::SourceSpan span
     );
+    [[nodiscard]] std::shared_ptr<Value> lookup_local_cell(
+        std::string_view name
+    );
+    [[nodiscard]] Value lookup_raw_variable(
+        std::string_view name,
+        support::SourceSpan span
+    );
     void assign_variable(
         std::string_view name,
         const Value& value,
@@ -134,7 +141,8 @@ private:
     std::unordered_map<std::string, std::size_t> global_index_;
     std::unordered_map<std::string, const ast::FunctionDecl*> functions_;
 
-    std::vector<std::unordered_map<std::string, Value>> scopes_;
+    std::vector<std::unordered_map<std::string, std::shared_ptr<Value>>>
+    scopes_;
 
     std::uint64_t steps_ = 0;
     std::size_t call_depth_ = 0;

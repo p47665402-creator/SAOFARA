@@ -126,6 +126,25 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
             output << "  store @" << instruction.symbol << ", "
                    << value_name(instruction.operands[0]) << '\n';
             break;
+        case InstructionKind::Alloca:
+            output << "  " << value_name(instruction.result)
+                   << " = alloca.str\n";
+            break;
+        case InstructionKind::LoadLocal:
+            output << "  " << value_name(instruction.result)
+                   << " = load.local "
+                   << value_name(instruction.operands[0]) << '\n';
+            break;
+        case InstructionKind::StoreLocal:
+            output << "  store.local "
+                   << value_name(instruction.operands[0]) << ", "
+                   << value_name(instruction.operands[1]) << '\n';
+            break;
+        case InstructionKind::StoreIndirect:
+            output << "  store.indirect "
+                   << value_name(instruction.operands[0]) << ", "
+                   << value_name(instruction.operands[1]) << '\n';
+            break;
         case InstructionKind::Phi:
             output << "  " << value_name(instruction.result) << " = phi";
 

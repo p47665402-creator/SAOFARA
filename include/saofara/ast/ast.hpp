@@ -66,6 +66,7 @@ struct IdentifierExpr {
 struct BorrowExpr {
     std::string name;
     SourceSpan name_span{};
+    bool mutable_ = false;
 };
 
 struct MoveExpr {

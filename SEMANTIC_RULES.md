@@ -263,7 +263,9 @@ Ownership violations use the `SAO-OWN-*` diagnostics defined in
 13.1 Immutable String Borrows
 
 `&name` creates an immutable `&str` reference to a local or immutable global
-string. The borrow remains active until the end of its lexical scope.
+string. A borrow bound by `let` remains active until the end of its lexical
+scope. A temporary borrow used as a call argument or expression statement ends
+when the enclosing statement completes.
 
 Rules:
 
@@ -280,6 +282,28 @@ Rules:
    (`SAO-OWN-011`) or reassigned (`SAO-OWN-012`).
 8. Mutable globals cannot be borrowed immutably.
 9. `&str` and `str` values can be compared with `==` and `!=`.
+
+13.2 Mutable String Borrows
+
+`&mut name` creates an exclusive `&mut str` reference to a mutable local
+string. The owner must be declared with `let mut`, and the reference is bound
+for the same lexical rules as an immutable borrow.
+
+Rules:
+
+1. The owner must be a mutable local. An immutable owner produces
+   `SAO-OWN-014`; a global produces `SAO-OWN-015`.
+2. No other immutable or mutable borrow of the owner may be active
+   (`SAO-OWN-013`).
+3. A borrowed owner cannot be moved (`SAO-OWN-007`) or assigned
+   (`SAO-OWN-008`).
+4. `view = expression` writes an owned `str` through the reference and updates
+   the owner; it does not rebind `view`.
+5. `&mut str` is move-only. Passing a reference to another function requires
+   `move`.
+6. References cannot be returned (`SAO-OWN-011`) or stored in globals
+   (`SAO-OWN-011`).
+7. At the end of the borrow scope the owner becomes mutable again.
 
 Borrow violations use the `SAO-OWN-*` diagnostics defined in `DIAGNOSTICS.md`.
 
@@ -362,7 +386,7 @@ The semantic analysis phase must verify:
 10. Required return paths.
 11. Copyability and explicit ownership transfer.
 12. Ownership state across branches and loops.
-13. Immutable borrow validity and lexical borrow scopes.
+13. Immutable and mutable borrow validity and lexical borrow scopes.
 
 The compiler must perform these checks before code generation.
 
@@ -373,9 +397,10 @@ The compiler must perform these checks before code generation.
 This document defines the initial semantic design of SAOFARA.
 
 Declaration, scope, mutability, signature, call, return-path, entry-point,
-move/ownership and immutable `&str` borrow rules for the 0.1.0 grammar are
-implemented in `include/saofara/sema` and `src/sema`. Mutable references and
-explicit lifetime annotations remain reserved for a future specification.
+move/ownership and `&str`/`&mut str` borrow rules for the 0.1.0 grammar are
+implemented in `include/saofara/sema` and `src/sema`. Explicit lifetime
+annotations remain reserved for a future specification; lifetimes are inferred
+from lexical scopes.
 
 All rules continue to be validated through compiler tests, semantic analysis
 tests and regression tests.

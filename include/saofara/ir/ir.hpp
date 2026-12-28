@@ -34,6 +34,10 @@ enum class InstructionKind {
     Call,
     LoadGlobal,
     StoreGlobal,
+    Alloca,
+    LoadLocal,
+    StoreLocal,
+    StoreIndirect,
     Phi
 };
 

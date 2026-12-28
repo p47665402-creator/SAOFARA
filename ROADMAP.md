@@ -34,9 +34,11 @@ Implemented and covered by CTest:
   reporting, interpreter enforcement and native enforcement;
 - move-only `str` ownership with explicit `move`, use-after-move rejection,
   copyability rules and ownership merging across branches and loops;
-- immutable `&str` references with lexical borrow checking, including
-  rejection of moves, assignments, reference reassignment and escaping
-  references;
+- immutable `&str` and exclusive mutable `&mut str` references with lexical
+  borrow checking, including rejection of conflicting borrows, moves,
+  assignments, reference rebinding and escaping references;
+- mutable writes through `&mut str` in the interpreter, SAO-IR and native
+  backend;
 - typed SAO-IR lowering, SSA locals, phi nodes, validation, printing and
   initial optimization;
 - textual LLVM backend behind `SAOFARA_ENABLE_LLVM`, native execution,
@@ -55,8 +57,8 @@ match its observable behavior.
 
 | Area | Available now | Still missing | Target |
 | --- | --- | --- | --- |
-| Memory safety | move-only `str`, immutable `&str` | `&mut`, aliasing rules, lifetime analysis, allocation, drop, unsafe blocks, raw pointers | M4, M10 |
-| Data types | primitives, `str`, `bool`, `unit`, `&str` | tuples, arrays, structs, enums, ADTs, pattern matching, function types | M6 |
+| Memory safety | move-only `str`, `&str`, `&mut str`, lexical lifetimes | explicit lifetimes, allocation, drop, unsafe blocks, raw pointers | M4, M10 |
+| Data types | primitives, `str`, `bool`, `unit`, `&str`, `&mut str` | tuples, arrays, structs, enums, ADTs, pattern matching, function types | M6 |
 | Abstraction | functions, contracts | generics, traits, inference, explicit conversions, compile-time evaluation | M7 |
 | Program structure | single translation unit | modules, imports, visibility, modular compilation, module cache | M8 |
 | Errors and effects | traps, contracts | error values, propagation, recovery, panic policy, effects, async | M9 |
@@ -100,8 +102,11 @@ interfaces stabilize.
 
 ### M4. Complete Borrowing and Lifetime Safety
 
-Status: partial. Immutable `&str` borrowing is implemented. Mutable references
-and explicit lifetime analysis remain.
+Status: done for the 0.1.0 string memory-safety subset. Immutable `&str` and
+exclusive mutable `&mut str` references are implemented with lexical lifetime
+inference, diagnostics, interpreter support, SAO-IR lowering and native code.
+Explicit lifetime annotations are not adopted; references are lexically scoped
+and non-escaping. Allocation, drop, unsafe code and raw pointers remain in M10.
 
 Goal: finish the memory-safety model promised for safe code.
 
@@ -535,34 +540,26 @@ These tracks run through every milestone.
 
 ## 7. Known Documentation Debt
 
-These items should be fixed as part of the M4 closure:
+The M4 status sections were reconciled in `GRAMMAR.md`, `TYPE_SYSTEM.md`,
+`MEMORY_MODEL.md`, `MEMORY_SAFETY_SPECIFICATION.md`,
+`SAO_IR_SPECIFICATION.md`, `DIAGNOSTICS.md`, `PROJECT_STRUCTURE.md`,
+`TESTING_SPECIFICATION.md`, `INSTRUCTION_SET.md` and `AGENTS.md`.
 
-- `PROJECT_STRUCTURE.md` still states that borrowing is not implemented.
-- `TESTING_SPECIFICATION.md` still lists borrow-checking tests as future work.
-- Status sections across subsystem specifications must consistently use the
-  same vocabulary: implemented, partial, planned or decision required.
+Remaining debt: status sections across subsystem specifications must keep using
+the same vocabulary: implemented, partial, planned or decision required.
 
 ## 8. Immediate Backlog
 
 Ordered by dependency and risk:
 
-1. Write the `&mut` and lifetime design decisions, including annotation syntax,
-   aliasing rules and reference interaction with drop.
-2. Refactor borrow state into scoped borrow records suitable for exclusivity
-   analysis.
-3. Extend semantic analysis, IR, validator, interpreter, LLVM backend and
-   diagnostics for `&mut`.
-4. Add negative tests for conflicting borrows, lifetime escapes, dangling
-   references and moves while mutably borrowed.
-5. Reconcile stale documentation status sections.
-6. Define the JSON diagnostic schema and add `--diagnostics-format=json` with
+1. Define the JSON diagnostic schema and add `--diagnostics-format=json` with
    schema fixtures.
-7. Add golden SAO-IR fixtures for every 0.1.0 grammar construct and remaining
+2. Add golden SAO-IR fixtures for every 0.1.0 grammar construct and remaining
    dominance/phi edge cases.
-8. Add property-based tests for the type checker and ownership state merging.
-9. Establish the 1.0 conformance corpus structure before adding composite types.
-10. Define the first standard-library module interfaces only after M6-M10
-    ownership and allocation rules are settled.
+3. Add property-based tests for the type checker and ownership state merging.
+4. Establish the 1.0 conformance corpus structure before adding composite types.
+5. Define the first standard-library module interfaces only after M6-M10
+   ownership and allocation rules are settled.
 
 ## 9. Definition Of Done
 
@@ -582,7 +579,7 @@ A milestone is done only when:
 
 Until their milestones are reached:
 
-- `&mut` and explicit lifetimes before M4 is complete;
+- explicit lifetime annotations and allocation before their milestones;
 - composite types before M6;
 - generics and traits before M7;
 - modules before M8;

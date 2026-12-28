@@ -82,8 +82,8 @@ Its planned features include:
 
 - Safe memory management by default.
 - Ownership.
-- Immutable borrowing (`&str` implemented).
-- Mutable borrowing and lifetime analysis.
+- Immutable and mutable borrowing (`&str` and `&mut str` implemented).
+- Lexical lifetime inference; explicit lifetime annotations are planned.
 - Explicit unsafe blocks.
 - Controlled low-level memory access.
 - No mandatory garbage collector.
@@ -248,11 +248,12 @@ The native backend is implemented through textual LLVM IR and a host `clang`.
 Function contracts are proved when constant and enforced at runtime otherwise.
 Initial ownership analysis is implemented for the move-only `str` type:
 explicit `move`, use-after-move rejection and ownership-state merging across
-control flow. Immutable string references (`&str`) are implemented with lexical
-borrow checking: an owner cannot be moved or assigned while borrowed, and
-references cannot escape through returns or globals. Mutable references,
-explicit lifetime analysis, a production runtime, the standard library and a
-complete formal verification system are not currently claimed to exist.
+control flow. Immutable `&str` and exclusive mutable `&mut str` references are
+implemented with lexical borrow checking: owners cannot be moved or assigned
+while borrowed, conflicting borrows are rejected, and references cannot escape
+through returns or globals. Explicit lifetime annotations, allocation, drop, a
+production runtime, the standard library and a complete formal verification
+system are not currently claimed to exist.
 
 17. Core Mission
 

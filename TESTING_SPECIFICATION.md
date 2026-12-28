@@ -828,11 +828,18 @@ Implemented components:
 - GitHub Actions continuous integration.
 - ASan/UBSan and `-Werror` build checks.
 
+Implemented for the 0.1.0 memory-safety subset:
+
+- mutable-borrow, conflicting-borrow, lexical-lifetime and escaping-reference
+  tests in the ownership and CLI suites;
+- interpreter, SAO-IR and native differential coverage for accepted `&mut str`
+  programs.
+
 Not yet implemented:
 
 - Property-based testing framework.
 - Fuzzing infrastructure.
-- Mutable-borrow, lifetime and dangling-reference tests.
+- Allocation, drop, use-after-free, double-free and dangling-pointer tests.
 - Security test suite.
 - Performance benchmark suite.
 - AI-generated code evaluation framework.

@@ -139,6 +139,12 @@ void Lowerer::lower_function(const ast::FunctionDecl& declaration) {
     current_block_ = invalid_block;
     current_declaration_ = &declaration;
 
+    mutable_borrow_names_.clear();
+
+    if (declaration.body) {
+        collect_mutable_borrow_names(*declaration.body);
+    }
+
     Env env;
 
     for (const auto& parameter : declaration.parameters) {
@@ -146,7 +152,7 @@ void Lowerer::lower_function(const ast::FunctionDecl& declaration) {
         function().parameters.push_back(
             Parameter{value, parameter.name, parameter.type}
         );
-        env[parameter.name] = value;
+        env[parameter.name] = Binding{value, invalid_value, parameter.type};
     }
 
     (void)start_block("entry");
@@ -252,7 +258,7 @@ void Lowerer::lower_block(
 ) {
     struct SavedBinding {
         std::string name;
-        std::optional<ValueId> previous;
+        std::optional<Binding> previous;
     };
 
     std::vector<SavedBinding> saved;
@@ -270,7 +276,7 @@ void Lowerer::lower_block(
                 declaration->name,
                 iterator == env.end()
                     ? std::nullopt
-                    : std::optional<ValueId>(iterator->second)
+                    : std::optional<Binding>(iterator->second)
             });
         }
     }
@@ -308,10 +314,25 @@ void Lowerer::lower_statement(const ast::Stmt& statement, Env& env) {
 
         const ValueId value = lower_expression(*declaration->initializer, env);
 
-        if (value != invalid_value) {
-            env[declaration->name] = value;
+        if (value == invalid_value) {
+            return;
         }
 
+        Binding binding{value, invalid_value, declaration->type};
+
+        if (mutable_borrow_names_.find(declaration->name) !=
+            mutable_borrow_names_.end()) {
+            binding.slot = create_value(types::make_type(TypeKind::StrMutRef));
+            Instruction alloca;
+            alloca.kind = InstructionKind::Alloca;
+            alloca.type = types::make_type(TypeKind::StrMutRef);
+            alloca.result = binding.slot;
+            alloca.span = declaration->initializer->span;
+            emit(std::move(alloca));
+            emit_store_local(binding.slot, value, declaration->initializer->span);
+        }
+
+        env[declaration->name] = binding;
         return;
     }
 
@@ -325,7 +346,20 @@ void Lowerer::lower_statement(const ast::Stmt& statement, Env& env) {
         const auto local = env.find(assignment->name);
 
         if (local != env.end()) {
-            local->second = value;
+            if (local->second.type.kind == TypeKind::StrMutRef) {
+                Instruction store;
+                store.kind = InstructionKind::StoreIndirect;
+                store.type = types::make_type(TypeKind::Str);
+                store.operands = {local->second.value, value};
+                store.span = statement.span;
+                emit(std::move(store));
+            } else if (local->second.slot != invalid_value) {
+                emit_store_local(local->second.slot, value, statement.span);
+                local->second.value = value;
+            } else {
+                local->second.value = value;
+            }
+
             return;
         }
 
@@ -459,35 +493,67 @@ void Lowerer::lower_if(const ast::IfStmt& statement, Env& env) {
     if (then_end != invalid_block && else_end != invalid_block) {
         Env merged;
 
-        for (const auto& [name, then_value] : then_env) {
-            const auto other = else_env.find(name);
+        for (const auto& [name, outer] : env) {
+            const auto then_binding = then_env.find(name);
+            const auto else_binding = else_env.find(name);
 
-            if (other == else_env.end()) {
+            if (then_binding == then_env.end() ||
+                else_binding == else_env.end()) {
+                merged[name] = outer;
                 continue;
             }
 
-            if (then_value == other->second) {
-                merged[name] = then_value;
+            if (then_binding->second.slot != invalid_value &&
+                then_binding->second.slot == else_binding->second.slot) {
+                merged[name] = Binding{
+                    invalid_value,
+                    then_binding->second.slot,
+                    then_binding->second.type
+                };
                 continue;
             }
 
-            const Type value_type = function().value_type(then_value);
+            if (then_binding->second.value == else_binding->second.value &&
+                then_binding->second.value != invalid_value) {
+                merged[name] = then_binding->second;
+                continue;
+            }
+
+            const Type value_type =
+                function().value_type(then_binding->second.value);
             const ValueId phi = emit_phi(
                 value_type,
                 {
-                    PhiIncoming{then_value, then_end},
-                    PhiIncoming{other->second, else_end}
+                    PhiIncoming{then_binding->second.value, then_end},
+                    PhiIncoming{else_binding->second.value, else_end}
                 },
                 statement.condition->span
             );
-            merged[name] = phi;
+            merged[name] =
+                Binding{phi, invalid_value, then_binding->second.type};
         }
 
         env = std::move(merged);
     } else if (then_end != invalid_block) {
-        env = std::move(then_env);
+        Env merged;
+
+        for (const auto& [name, outer] : env) {
+            const auto updated = then_env.find(name);
+            merged[name] =
+                updated == then_env.end() ? outer : updated->second;
+        }
+
+        env = std::move(merged);
     } else {
-        env = std::move(else_env);
+        Env merged;
+
+        for (const auto& [name, outer] : env) {
+            const auto updated = else_env.find(name);
+            merged[name] =
+                updated == else_env.end() ? outer : updated->second;
+        }
+
+        env = std::move(merged);
     }
 }
 
@@ -515,13 +581,17 @@ void Lowerer::lower_while(const ast::WhileStmt& statement, Env& env) {
     Env header_env = env;
     std::map<std::string, ValueId> phis;
 
-    for (const auto& [name, value] : env) {
+    for (const auto& [name, binding] : env) {
+        if (binding.slot != invalid_value) {
+            continue;
+        }
+
         const ValueId phi = emit_phi(
-            function().value_type(value),
-            {PhiIncoming{value, preheader}},
+            function().value_type(binding.value),
+            {PhiIncoming{binding.value, preheader}},
             statement.condition->span
         );
-        header_env[name] = phi;
+        header_env[name] = Binding{phi, invalid_value, binding.type};
         phis[name] = phi;
     }
 
@@ -547,7 +617,7 @@ void Lowerer::lower_while(const ast::WhileStmt& statement, Env& env) {
             const auto iterator = body_env.find(name);
             const ValueId incoming = iterator == body_env.end()
                 ? phi
-                : iterator->second;
+                : iterator->second.value;
 
             for (auto& instruction : function().blocks[header].instructions) {
                 if (instruction.result == phi) {
@@ -587,7 +657,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             return invalid_value;
         }
 
-        if (expression.type.kind == TypeKind::StrRef) {
+        if (types::is_reference(expression.type.kind)) {
             const ValueId operand = create_value(types::make_type(TypeKind::Str));
             Instruction constant;
             constant.kind = InstructionKind::Constant;
@@ -614,13 +684,31 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
 
     if (const auto* borrow_expression = std::get_if<ast::BorrowExpr>(
             &expression.node)) {
-        ValueId operand = invalid_value;
         const auto local = env.find(borrow_expression->name);
 
         if (local != env.end()) {
-            operand = local->second;
-        } else if (globals_.find(borrow_expression->name) != globals_.end()) {
-            operand = create_value(types::make_type(TypeKind::Str));
+            if (borrow_expression->mutable_) {
+                return materialize_binding(local->second, expression.span);
+            }
+
+            const ValueId operand = read_binding(
+                local->second,
+                expression.span
+            );
+            const ValueId value = create_value(expression.type);
+            Instruction instruction;
+            instruction.kind = InstructionKind::Unary;
+            instruction.type = expression.type;
+            instruction.result = value;
+            instruction.op = lexer::TokenType::Amp;
+            instruction.operands.push_back(operand);
+            instruction.span = expression.span;
+            emit(std::move(instruction));
+            return value;
+        }
+
+        if (globals_.find(borrow_expression->name) != globals_.end()) {
+            const ValueId operand = create_value(types::make_type(TypeKind::Str));
             Instruction load;
             load.kind = InstructionKind::LoadGlobal;
             load.type = types::make_type(TypeKind::Str);
@@ -628,27 +716,27 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             load.symbol = borrow_expression->name;
             load.span = expression.span;
             emit(std::move(load));
-        } else {
-            error(
-                diagnostics::ir_codes::lowering_failure,
-                "borrowed variable '" + borrow_expression->name +
-                    "' was not resolved",
-                expression.span,
-                "IR lowering expects semantic analysis to resolve every name."
-            );
-            return invalid_value;
+
+            const ValueId value = create_value(expression.type);
+            Instruction instruction;
+            instruction.kind = InstructionKind::Unary;
+            instruction.type = expression.type;
+            instruction.result = value;
+            instruction.op = lexer::TokenType::Amp;
+            instruction.operands.push_back(operand);
+            instruction.span = expression.span;
+            emit(std::move(instruction));
+            return value;
         }
 
-        const ValueId value = create_value(expression.type);
-        Instruction instruction;
-        instruction.kind = InstructionKind::Unary;
-        instruction.type = expression.type;
-        instruction.result = value;
-        instruction.op = lexer::TokenType::Amp;
-        instruction.operands.push_back(operand);
-        instruction.span = expression.span;
-        emit(std::move(instruction));
-        return value;
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "borrowed variable '" + borrow_expression->name +
+                "' was not resolved",
+            expression.span,
+            "IR lowering expects semantic analysis to resolve every name."
+        );
+        return invalid_value;
     }
 
     if (const auto* move_expression = std::get_if<ast::MoveExpr>(
@@ -656,7 +744,11 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         const auto local = env.find(move_expression->name);
 
         if (local != env.end()) {
-            return local->second;
+            if (local->second.type.kind == TypeKind::StrMutRef) {
+                return local->second.value;
+            }
+
+            return read_binding(local->second, expression.span);
         }
 
         error(
@@ -673,7 +765,11 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         const auto local = env.find(identifier->name);
 
         if (local != env.end()) {
-            return local->second;
+            if (local->second.type.kind == TypeKind::StrMutRef) {
+                return local->second.value;
+            }
+
+            return read_binding(local->second, expression.span);
         }
 
         if (globals_.find(identifier->name) == globals_.end()) {
@@ -979,7 +1075,11 @@ void Lowerer::lower_checked_return(
     Env result_env = env;
 
     if (value != invalid_value) {
-        result_env["result"] = value;
+        result_env["result"] = Binding{
+            value,
+            invalid_value,
+            current_declaration_->return_type
+        };
     }
 
     for (const auto& contract : current_declaration_->contracts) {
@@ -997,6 +1097,174 @@ void Lowerer::lower_checked_return(
     }
 
     emit_return(value, span);
+}
+
+ValueId Lowerer::read_binding(
+    const Binding& binding,
+    support::SourceSpan span
+) {
+    if (binding.slot != invalid_value) {
+        return emit_load_local(binding.slot, binding.type, span);
+    }
+
+    return binding.value;
+}
+
+ValueId Lowerer::materialize_binding(
+    Binding& binding,
+    support::SourceSpan span
+) {
+    if (binding.slot != invalid_value) {
+        return binding.slot;
+    }
+
+    binding.slot = create_value(types::make_type(TypeKind::StrMutRef));
+    Instruction alloca;
+    alloca.kind = InstructionKind::Alloca;
+    alloca.type = types::make_type(TypeKind::StrMutRef);
+    alloca.result = binding.slot;
+    alloca.span = span;
+    emit(std::move(alloca));
+    emit_store_local(binding.slot, binding.value, span);
+    return binding.slot;
+}
+
+ValueId Lowerer::emit_load_local(
+    ValueId slot,
+    Type type,
+    support::SourceSpan span
+) {
+    const ValueId value = create_value(type);
+    Instruction load;
+    load.kind = InstructionKind::LoadLocal;
+    load.type = type;
+    load.result = value;
+    load.operands.push_back(slot);
+    load.span = span;
+    emit(std::move(load));
+    return value;
+}
+
+void Lowerer::emit_store_local(
+    ValueId slot,
+    ValueId value,
+    support::SourceSpan span
+) {
+    Instruction store;
+    store.kind = InstructionKind::StoreLocal;
+    store.type = types::make_type(TypeKind::Str);
+    store.operands = {slot, value};
+    store.span = span;
+    emit(std::move(store));
+}
+
+void Lowerer::collect_mutable_borrow_names(const ast::Block& block) {
+    for (const auto& statement : block.statements) {
+        if (statement) {
+            collect_mutable_borrow_names(*statement);
+        }
+    }
+}
+
+void Lowerer::collect_mutable_borrow_names(const ast::Stmt& statement) {
+    if (const auto* declaration = std::get_if<ast::LetStmt>(&statement.node)) {
+        if (declaration->initializer) {
+            collect_mutable_borrow_names(*declaration->initializer);
+        }
+        return;
+    }
+
+    if (const auto* assignment = std::get_if<ast::AssignStmt>(&statement.node)) {
+        if (assignment->value) {
+            collect_mutable_borrow_names(*assignment->value);
+        }
+        return;
+    }
+
+    if (const auto* return_statement =
+            std::get_if<ast::ReturnStmt>(&statement.node)) {
+        if (return_statement->value) {
+            collect_mutable_borrow_names(*return_statement->value);
+        }
+        return;
+    }
+
+    if (const auto* if_statement = std::get_if<ast::IfStmt>(&statement.node)) {
+        if (if_statement->condition) {
+            collect_mutable_borrow_names(*if_statement->condition);
+        }
+
+        if (if_statement->then_block) {
+            collect_mutable_borrow_names(*if_statement->then_block);
+        }
+
+        if (if_statement->else_block) {
+            collect_mutable_borrow_names(*if_statement->else_block);
+        }
+        return;
+    }
+
+    if (const auto* while_statement = std::get_if<ast::WhileStmt>(
+            &statement.node)) {
+        if (while_statement->condition) {
+            collect_mutable_borrow_names(*while_statement->condition);
+        }
+
+        if (while_statement->body) {
+            collect_mutable_borrow_names(*while_statement->body);
+        }
+        return;
+    }
+
+    if (const auto* expression_statement = std::get_if<ast::ExprStmt>(
+            &statement.node)) {
+        if (expression_statement->expression) {
+            collect_mutable_borrow_names(*expression_statement->expression);
+        }
+        return;
+    }
+
+    if (const auto* block_statement = std::get_if<ast::BlockStmt>(
+            &statement.node)) {
+        if (block_statement->block) {
+            collect_mutable_borrow_names(*block_statement->block);
+        }
+    }
+}
+
+void Lowerer::collect_mutable_borrow_names(const ast::Expr& expression) {
+    if (const auto* borrow = std::get_if<ast::BorrowExpr>(&expression.node)) {
+        if (borrow->mutable_) {
+            mutable_borrow_names_.insert(borrow->name);
+        }
+        return;
+    }
+
+    if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
+        if (unary->operand) {
+            collect_mutable_borrow_names(*unary->operand);
+        }
+        return;
+    }
+
+    if (const auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
+        if (binary->left) {
+            collect_mutable_borrow_names(*binary->left);
+        }
+
+        if (binary->right) {
+            collect_mutable_borrow_names(*binary->right);
+        }
+        return;
+    }
+
+    if (const auto* call = std::get_if<ast::CallExpr>(&expression.node)) {
+        for (const auto& argument : call->arguments) {
+            if (argument) {
+                collect_mutable_borrow_names(*argument);
+            }
+        }
+    }
 }
 
 std::string Lowerer::next_block_name(std::string_view prefix) {

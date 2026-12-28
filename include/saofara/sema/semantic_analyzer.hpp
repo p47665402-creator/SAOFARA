@@ -25,14 +25,26 @@ public:
     diagnostics() const noexcept;
 
 private:
+    enum class BorrowKind {
+        Immutable,
+        Mutable
+    };
+
     struct Symbol {
         std::string name;
         ast::Type type;
         support::SourceSpan span;
+        std::size_t id_ = 0;
         bool mutable_ = false;
         bool moved_ = false;
-        std::size_t borrow_count_ = 0;
-        std::string borrowed_owner_;
+        std::size_t immutable_borrows_ = 0;
+        bool mutable_borrow_ = false;
+        std::size_t borrowed_owner_id_ = 0;
+        BorrowKind borrowed_kind_ = BorrowKind::Immutable;
+
+        [[nodiscard]] bool has_borrows() const noexcept {
+            return immutable_borrows_ > 0 || mutable_borrow_;
+        }
     };
 
     struct VariableInfo {
@@ -41,7 +53,17 @@ private:
         support::SourceSpan span;
         bool moved_ = false;
         bool global_ = false;
-        std::size_t borrow_count_ = 0;
+        std::size_t immutable_borrows_ = 0;
+        bool mutable_borrow_ = false;
+
+        [[nodiscard]] bool has_borrows() const noexcept {
+            return immutable_borrows_ > 0 || mutable_borrow_;
+        }
+    };
+
+    struct TemporaryBorrow {
+        std::size_t owner_id = 0;
+        BorrowKind kind = BorrowKind::Immutable;
     };
 
     using ScopeSnapshot = std::vector<std::vector<Symbol>>;
@@ -72,6 +94,8 @@ private:
         std::string_view name,
         const ast::Expr& initializer
     );
+    void add_borrow(Symbol& owner, BorrowKind kind);
+    void release_borrow(std::size_t owner_id, BorrowKind kind);
     void release_temporary_borrows();
     void require_transfer(ast::Expr& expression, std::string_view context);
     void check_ownership_reads(const ast::Expr& expression);
@@ -236,7 +260,8 @@ private:
 
     std::vector<diagnostics::Diagnostic> diagnostics_;
     std::vector<std::vector<Symbol>> scopes_;
-    std::vector<std::string> temporary_borrow_owners_;
+    std::vector<TemporaryBorrow> temporary_borrows_;
+    std::size_t next_symbol_id_ = 1;
 
     std::unordered_map<std::string, std::size_t> functions_;
     std::unordered_map<std::string, std::size_t> globals_;

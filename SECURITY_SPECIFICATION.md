@@ -319,8 +319,9 @@ Potential verification targets include:
 - Type correctness.
 - Memory safety conditions.
 - Ownership invariants.
-- Immutable borrowing rules (implemented).
-- Mutable borrowing and lifetime constraints (future).
+- Immutable and mutable borrowing rules (implemented).
+- Lexical lifetime constraints (implemented); explicit lifetime annotations are
+  future work.
 - Control-flow validity.
 - SSA consistency.
 - Required unsafe boundaries.

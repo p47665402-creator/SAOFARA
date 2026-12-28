@@ -15,7 +15,7 @@ namespace saofara::ir {
 namespace {
 
 [[nodiscard]] bool is_string_kind(TypeKind kind) noexcept {
-    return kind == TypeKind::Str || kind == TypeKind::StrRef;
+    return kind == TypeKind::Str || types::is_reference(kind);
 }
 
 class Validator {
@@ -586,10 +586,11 @@ private:
                             if (operand.kind != TypeKind::Str ||
                                 instruction.type.kind != TypeKind::StrRef) {
                                 error(
-                                    "borrow requires a str operand and produces &str",
+                                    "borrow requires a str operand and produces "
+                                    "an '&str'",
                                     instruction.span,
-                                    "The only borrowing instruction currently "
-                                    "supported is an immutable string borrow."
+                                    "Mutable references are produced by "
+                                    "'alloca.str' slots, not by unary borrow."
                                 );
                             }
                         } else {
@@ -887,6 +888,65 @@ private:
                                 "type",
                                 instruction.span,
                                 "Stores must preserve the declared global type."
+                            );
+                        }
+                        break;
+                    }
+                    case InstructionKind::Alloca: {
+                        if (!instruction.has_result() ||
+                            instruction.type.kind != TypeKind::StrMutRef) {
+                            error(
+                                "alloca must define a mutable string slot",
+                                instruction.span,
+                                "Addressable locals are represented as "
+                                "'&mut str' slots."
+                            );
+                        }
+
+                        if (!instruction.operands.empty()) {
+                            error(
+                                "alloca has unexpected operands",
+                                instruction.span,
+                                "Alloca instructions do not consume values."
+                            );
+                        }
+                        break;
+                    }
+                    case InstructionKind::LoadLocal: {
+                        if (!instruction.has_result() ||
+                            instruction.type.kind != TypeKind::Str ||
+                            instruction.operands.size() != 1 ||
+                            function.value_type(instruction.operands[0]).kind !=
+                                TypeKind::StrMutRef) {
+                            error(
+                                "invalid local load",
+                                instruction.span,
+                                "A local load consumes one '&mut str' slot and "
+                                "produces a 'str' value."
+                            );
+                        }
+                        break;
+                    }
+                    case InstructionKind::StoreLocal:
+                    case InstructionKind::StoreIndirect: {
+                        if (instruction.has_result()) {
+                            error(
+                                "local store defines a result",
+                                instruction.span,
+                                "Stores do not produce a value."
+                            );
+                        }
+
+                        if (instruction.operands.size() != 2 ||
+                            function.value_type(instruction.operands[0]).kind !=
+                                TypeKind::StrMutRef ||
+                            function.value_type(instruction.operands[1]).kind !=
+                                TypeKind::Str) {
+                            error(
+                                "invalid local store",
+                                instruction.span,
+                                "A local store consumes a '&mut str' target and "
+                                "a 'str' value."
                             );
                         }
                         break;

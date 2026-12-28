@@ -1,0 +1,67 @@
+fn replace(target: &mut str) -> i32 {
+    target = "fara";
+
+    if target != "fara" {
+        return 1;
+    }
+
+    return 0;
+}
+
+fn forward(target: &mut str) -> i32 {
+    return replace(move target);
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+
+    forward(&mut owner);
+
+    {
+        let view: &mut str = &mut owner;
+        view = "fara";
+
+        if view != "fara" {
+            return 1;
+        }
+    }
+
+    {
+        let scoped: &mut str = &mut owner;
+        scoped = "sao";
+    }
+
+    owner = "fara";
+
+    let choice: &mut str = &mut owner;
+
+    if true {
+        choice = "fara";
+    } else {
+        choice = "sao";
+    }
+
+    if choice != "fara" {
+        return 1;
+    }
+
+    let mut index: i32 = 0;
+
+    while index < 3 {
+        let mut local: str = "sao";
+        let editor: &mut str = &mut local;
+        editor = "fara";
+
+        if local != "fara" {
+            return 1;
+        }
+
+        index = index + 1;
+    }
+
+    if owner == "fara" {
+        return 0;
+    }
+
+    return 1;
+}

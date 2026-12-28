@@ -32,13 +32,14 @@ elimination. The textual LLVM backend emits checked native code through a host
 `clang` when `SAOFARA_ENABLE_LLVM=ON`. Function contracts (`requires`,
 `ensures`) are parsed, type-checked, classified by the verifier and enforced by
 both execution paths. Ownership checking is implemented for move-only `str`, and
-immutable string references (`&str`) are supported. Borrows are checked with
-lexical lifetimes: moving or assigning a borrowed owner is rejected, references
-cannot escape through returns or globals, and reference bindings cannot be
-reassigned. Mutable references, explicit lifetime annotations, modules, the
-standard library, the package manager and the JSON diagnostic protocol are not
-implemented. The
-milestone plan is in `ROADMAP.md`; the backend contract is in
+both immutable `&str` and exclusive mutable `&mut str` references are supported.
+Borrows are checked with lexical lifetimes: moving or assigning a borrowed owner
+is rejected, conflicting borrows are rejected, references cannot escape through
+returns or globals, and reference bindings cannot be reassigned. Writes through
+`&mut str` work in the interpreter, SAO-IR and native backend. Explicit lifetime
+annotations, allocation, drop, modules, the standard library, the package
+manager and the JSON diagnostic protocol are not implemented. The milestone plan
+is in `ROADMAP.md`; the backend contract is in
 `NATIVE_BACKEND_SPECIFICATION.md` and the contract model is in
 `VERIFICATION_SPECIFICATION.md`.
 
@@ -80,10 +81,16 @@ build/saofara --dump-ir-opt FILE
 - `str` is move-only. Explicit `move` transfers ownership. Moves are required
   for initializers, assignments, arguments and returns; globals and contracts
   cannot move. Control-flow ownership state is merged conservatively.
-- `&str` is an immutable borrow. `&name` borrows a string for its lexical
-  scope. Borrowed owners cannot be moved or assigned; references cannot be
-  returned, stored in globals or reassigned. String literals coerce to `&str`.
-  Mutable references and explicit lifetime annotations remain future work.
+- `&str` is an immutable borrow and `&mut str` is an exclusive mutable borrow.
+  Borrows last for the lexical scope of their binding or until the enclosing
+  statement of a temporary call argument completes. Borrowed owners cannot be
+  moved or assigned; references cannot be returned, stored in globals or rebound.
+  Multiple `&str` borrows may coexist, while `&mut str` excludes all other
+  borrows and writes through to the owner. String literals coerce to `&str`.
+  Lifetimes are inferred lexically; explicit annotations remain future work.
+- Mutable borrows require an addressable owner slot. SAO-IR represents locals
+  that are mutably borrowed with `alloca.str`, `load.local`, `store.local` and
+  `store.indirect`; the interpreter uses shared reference cells.
 - `if`/`else`, `while`, `return`, expression statements and assignment statements.
 - Integer literals default to `i32`; floating-point literals default to `f64`.
 - Checked integer arithmetic at compile time and runtime. Traps use `SAO-NUM-*`.
@@ -105,7 +112,7 @@ Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
 - `SAO-SEM-001..003`
 - `SAO-TYPE-001..011`
 - `SAO-NUM-001..007`
-- `SAO-OWN-001..012`
+- `SAO-OWN-001..015`
 - `SAO-RUN-001..005`
 - `SAO-VER-001..002`
 - `SAO-IR-001..003`

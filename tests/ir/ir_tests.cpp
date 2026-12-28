@@ -614,6 +614,71 @@ void test_invalid_modules() {
         module.functions.push_back(std::move(function));
         expect_invalid(std::move(module), "unreachable block");
     }
+
+    {
+        saofara::ir::Module module;
+        module.source_name = "invalid-local-store.sao";
+
+        saofara::ir::Function function;
+        function.name = "main";
+        function.return_type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        const saofara::ir::BlockId entry = function.add_block("entry");
+        const saofara::ir::ValueId slot = function.add_value(
+            saofara::types::make_type(saofara::types::TypeKind::StrMutRef)
+        );
+        const saofara::ir::ValueId value = function.add_value(
+            saofara::types::make_type(saofara::types::TypeKind::I32)
+        );
+        const saofara::ir::ValueId result = function.add_value(
+            saofara::types::make_type(saofara::types::TypeKind::I32)
+        );
+
+        saofara::ir::Instruction alloca;
+        alloca.kind = saofara::ir::InstructionKind::Alloca;
+        alloca.type = saofara::types::make_type(
+            saofara::types::TypeKind::StrMutRef
+        );
+        alloca.result = slot;
+        function.blocks[entry].instructions.push_back(std::move(alloca));
+
+        saofara::ir::Instruction constant;
+        constant.kind = saofara::ir::InstructionKind::Constant;
+        constant.type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        constant.result = value;
+        constant.literal.kind =
+            saofara::ast::LiteralValue::Kind::SignedInteger;
+        constant.literal.signed_integer = 0;
+        function.blocks[entry].instructions.push_back(std::move(constant));
+
+        saofara::ir::Instruction store;
+        store.kind = saofara::ir::InstructionKind::StoreLocal;
+        store.operands = {value, value};
+        function.blocks[entry].instructions.push_back(std::move(store));
+
+        saofara::ir::Instruction result_constant;
+        result_constant.kind = saofara::ir::InstructionKind::Constant;
+        result_constant.type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        result_constant.result = result;
+        result_constant.literal.kind =
+            saofara::ast::LiteralValue::Kind::SignedInteger;
+        result_constant.literal.signed_integer = 0;
+        function.blocks[entry].instructions.push_back(
+            std::move(result_constant)
+        );
+
+        function.blocks[entry].terminator.kind =
+            saofara::ir::TerminatorKind::Return;
+        function.blocks[entry].terminator.value = result;
+        module.functions.push_back(std::move(function));
+
+        expect_invalid(std::move(module), "invalid local store");
+    }
 }
 
 void test_constant_folding_and_dce() {
@@ -1051,6 +1116,159 @@ fn main() -> i32 {
             "optimization must preserve borrow instructions");
 }
 
+void test_mutable_borrow_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+fn replace(target: &mut str) -> i32 {
+    target = "fara";
+
+    if target != "fara" {
+        return 1;
+    }
+
+    return 0;
+}
+
+fn forward(target: &mut str) -> i32 {
+    return replace(move target);
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    forward(&mut owner);
+
+    {
+        let view: &mut str = &mut owner;
+        view = "fara";
+
+        if view != "fara" {
+            return 1;
+        }
+    }
+
+    {
+        let scoped: &mut str = &mut owner;
+        scoped = "sao";
+    }
+
+    owner = "fara";
+
+    let choice: &mut str = &mut owner;
+
+    if true {
+        choice = "fara";
+    } else {
+        choice = "sao";
+    }
+
+    if choice != "fara" {
+        return 1;
+    }
+
+    let mut index: i32 = 0;
+
+    while index < 3 {
+        let mut local: str = "sao";
+        let editor: &mut str = &mut local;
+        editor = "fara";
+
+        if local != "fara" {
+            return 1;
+        }
+
+        index = index + 1;
+    }
+
+    if owner == "fara" {
+        return 0;
+    }
+
+    return 1;
+}
+)", "mutable borrow lowering");
+
+    require(program.text.find("alloca.str") != std::string::npos,
+            "mutable borrows must allocate an addressable slot");
+    require(program.text.find("store.local") != std::string::npos,
+            "mutable borrow declarations must initialize their slot");
+    require(program.text.find("store.indirect") != std::string::npos,
+            "writes through mutable references must use store.indirect");
+    require(program.text.find("load.local") != std::string::npos,
+            "reads after mutable writes must load from the slot");
+
+    require_optimizer_preserves(R"(
+fn replace(target: &mut str) -> i32 {
+    target = "fara";
+    return 0;
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    replace(&mut owner);
+
+    if owner == "fara" {
+        return 0;
+    }
+
+    return 1;
+}
+)", "mutable borrow preservation");
+
+    require_optimizer_preserves(R"(
+fn write(target: &mut str) -> i32 {
+    target = "fara";
+    return 0;
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let mut index: i32 = 0;
+
+    while index < 2 {
+        write(&mut owner);
+        index = index + 1;
+    }
+
+    if index == 2 {
+        write(&mut owner);
+    } else {
+        write(&mut owner);
+    }
+
+    if owner == "fara" {
+        return 0;
+    }
+
+    return 1;
+}
+)", "mutable borrow slot preservation");
+}
+
+void test_branch_shadowing() {
+    require_optimizer_preserves(R"(
+fn main() -> i32 {
+    let value: i32 = 1;
+
+    if true {
+        let value: i32 = 2;
+        if value != 2 {
+            return 9;
+        }
+    } else {
+        let value: i32 = 3;
+        if value != 3 {
+            return 9;
+        }
+    }
+
+    if value == 1 {
+        return 0;
+    }
+
+    return 1;
+}
+)", "branch-local shadowing");
+}
+
 } // namespace
 
 int main() {
@@ -1076,6 +1294,8 @@ int main() {
     test_move_lowering();
     test_optimizer_float_folding();
     test_borrow_lowering();
+    test_mutable_borrow_lowering();
+    test_branch_shadowing();
 
     std::cout << "[PASS] SAO-IR tests\n";
     return EXIT_SUCCESS;

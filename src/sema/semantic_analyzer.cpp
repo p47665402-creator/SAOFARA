@@ -113,7 +113,7 @@ using types::TypeKind;
 }
 
 [[nodiscard]] bool is_string_kind(TypeKind kind) noexcept {
-    return kind == TypeKind::Str || kind == TypeKind::StrRef;
+    return kind == TypeKind::Str || types::is_reference(kind);
 }
 
 [[nodiscard]] bool is_literal_like(const ast::Expr& expression) {
@@ -228,7 +228,7 @@ void SemanticAnalyzer::check_global(
     checking_global_ = true;
     visible_globals_ = index;
 
-    if (declaration.type.kind == TypeKind::StrRef) {
+    if (types::is_reference(declaration.type.kind)) {
         error(
             diagnostics::ownership_codes::reference_escape,
             diagnostics::Phase::Memory,
@@ -250,7 +250,7 @@ void SemanticAnalyzer::check_global(
 }
 
 void SemanticAnalyzer::check_function(ast::FunctionDecl& function) {
-    if (function.return_type.kind == TypeKind::StrRef) {
+    if (types::is_reference(function.return_type.kind)) {
         error(
             diagnostics::ownership_codes::reference_escape,
             diagnostics::Phase::Memory,
@@ -422,15 +422,15 @@ ast::Type SemanticAnalyzer::check_move(
         return expression.type;
     }
 
-    if (variable->borrow_count_ > 0) {
+    if (variable->has_borrows()) {
         error(
             diagnostics::ownership_codes::move_borrowed,
             diagnostics::Phase::Memory,
             "cannot move '" + move_expression.name +
                 "' while it is borrowed",
             move_expression.name_span,
-            "An immutable reference is still active. Let the borrow end "
-            "before transferring ownership."
+            "A reference is still active. Let the borrow end before "
+            "transferring ownership."
         );
         expression.type = types::make_type(TypeKind::Invalid);
         return expression.type;
@@ -501,8 +501,64 @@ ast::Type SemanticAnalyzer::check_borrow(
             "only string values can be borrowed, found '" +
                 std::string(types::type_name(variable->type.kind)) + "'",
             borrow_expression.name_span,
-            "The current borrowing model supports immutable '&str' "
-            "references."
+            "The current borrowing model supports immutable '&str' and "
+            "mutable '&mut str' references to local strings."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const BorrowKind kind = borrow_expression.mutable_
+        ? BorrowKind::Mutable
+        : BorrowKind::Immutable;
+
+    if (kind == BorrowKind::Mutable) {
+        if (variable->global_) {
+            error(
+                diagnostics::ownership_codes::mutable_borrow_global,
+                diagnostics::Phase::Memory,
+                "cannot mutably borrow global '" +
+                    borrow_expression.name + "'",
+                borrow_expression.name_span,
+                "Mutable global access has no single owner. Copy the global "
+                "into a local before borrowing it mutably."
+            );
+            expression.type = types::make_type(TypeKind::Invalid);
+            return expression.type;
+        }
+
+        if (!variable->mutable_) {
+            error(
+                diagnostics::ownership_codes::mutable_borrow_immutable,
+                diagnostics::Phase::Memory,
+                "cannot mutably borrow immutable variable '" +
+                    borrow_expression.name + "'",
+                borrow_expression.name_span,
+                "Declare the owner with 'let mut' before taking '&mut'."
+            );
+            expression.type = types::make_type(TypeKind::Invalid);
+            return expression.type;
+        }
+    }
+
+    if (variable->mutable_borrow_ ||
+        (kind == BorrowKind::Mutable && variable->immutable_borrows_ > 0)) {
+        const std::string active = variable->mutable_borrow_
+            ? "a mutable borrow"
+            : "an immutable borrow";
+        error(
+            diagnostics::ownership_codes::borrow_conflict,
+            diagnostics::Phase::Memory,
+            "cannot borrow '" + borrow_expression.name +
+                "' as " +
+                (kind == BorrowKind::Mutable ? "mutable" : "immutable") +
+                " while " + active + " is active",
+            borrow_expression.name_span,
+            kind == BorrowKind::Mutable
+                ? "A mutable borrow must be exclusive. End other borrows "
+                  "before taking '&mut'."
+                : "A mutable borrow suppresses shared access. End the "
+                  "mutable borrow before taking '&'."
         );
         expression.type = types::make_type(TypeKind::Invalid);
         return expression.type;
@@ -523,13 +579,16 @@ ast::Type SemanticAnalyzer::check_borrow(
     }
 
     if (Symbol* owner = find_local_symbol(borrow_expression.name)) {
-        ++owner->borrow_count_;
-        temporary_borrow_owners_.push_back(borrow_expression.name);
+        add_borrow(*owner, kind);
+        temporary_borrows_.push_back(TemporaryBorrow{owner->id_, kind});
     }
 
     return finish_expr(
         expression,
-        types::make_type(TypeKind::StrRef),
+        types::make_type(
+            kind == BorrowKind::Mutable ? TypeKind::StrMutRef
+                                        : TypeKind::StrRef
+        ),
         expected,
         mismatch_code
     );
@@ -542,7 +601,7 @@ void SemanticAnalyzer::record_reference_binding(
     Symbol* reference = find_local_symbol(name);
 
     if (reference == nullptr ||
-        reference->type.kind != TypeKind::StrRef) {
+        !types::is_reference(reference->type.kind)) {
         return;
     }
 
@@ -558,32 +617,64 @@ void SemanticAnalyzer::record_reference_binding(
         return;
     }
 
-    ++owner->borrow_count_;
-    reference->borrowed_owner_ = borrow->name;
+    const BorrowKind kind = reference->type.kind == TypeKind::StrMutRef
+        ? BorrowKind::Mutable
+        : BorrowKind::Immutable;
+
+    add_borrow(*owner, kind);
+    reference->borrowed_owner_id_ = owner->id_;
+    reference->borrowed_kind_ = kind;
+}
+
+void SemanticAnalyzer::add_borrow(Symbol& owner, BorrowKind kind) {
+    if (kind == BorrowKind::Mutable) {
+        owner.mutable_borrow_ = true;
+    } else {
+        ++owner.immutable_borrows_;
+    }
+}
+
+void SemanticAnalyzer::release_borrow(
+    std::size_t owner_id,
+    BorrowKind kind
+) {
+    for (auto& scope : scopes_) {
+        for (Symbol& symbol : scope) {
+            if (symbol.id_ != owner_id) {
+                continue;
+            }
+
+            if (kind == BorrowKind::Mutable) {
+                symbol.mutable_borrow_ = false;
+            } else if (symbol.immutable_borrows_ > 0) {
+                --symbol.immutable_borrows_;
+            }
+
+            return;
+        }
+    }
 }
 
 void SemanticAnalyzer::release_temporary_borrows() {
-    for (const std::string& owner_name : temporary_borrow_owners_) {
-        if (Symbol* owner = find_local_symbol(owner_name);
-            owner != nullptr && owner->borrow_count_ > 0) {
-            --owner->borrow_count_;
-        }
+    for (const TemporaryBorrow& borrow : temporary_borrows_) {
+        release_borrow(borrow.owner_id, borrow.kind);
     }
 
-    temporary_borrow_owners_.clear();
+    temporary_borrows_.clear();
 }
 
 void SemanticAnalyzer::require_transfer(
     ast::Expr& expression,
     std::string_view context
 ) {
-    if (expression.type.kind != TypeKind::Str) {
+    if (!types::is_move_only(expression.type.kind)) {
         return;
     }
 
     if (std::holds_alternative<ast::MoveExpr>(expression.node) ||
         std::holds_alternative<ast::StringLiteralExpr>(expression.node) ||
-        std::holds_alternative<ast::CallExpr>(expression.node)) {
+        std::holds_alternative<ast::CallExpr>(expression.node) ||
+        std::holds_alternative<ast::BorrowExpr>(expression.node)) {
         return;
     }
 
@@ -593,8 +684,9 @@ void SemanticAnalyzer::require_transfer(
         "non-copyable value used without 'move' in " +
             std::string(context),
         expression.span,
-        "'str' values are move-only. Write 'move name' to transfer ownership "
-        "explicitly."
+        "'" + std::string(types::type_name(expression.type.kind)) +
+            "' values are move-only. Write 'move name' to transfer ownership "
+            "explicitly."
     );
 }
 
@@ -727,13 +819,8 @@ void SemanticAnalyzer::pop_scope() {
     }
 
     for (const Symbol& symbol : scopes_.back()) {
-        if (symbol.borrowed_owner_.empty()) {
-            continue;
-        }
-
-        if (Symbol* owner = find_local_symbol(symbol.borrowed_owner_);
-            owner != nullptr && owner->borrow_count_ > 0) {
-            --owner->borrow_count_;
+        if (symbol.borrowed_owner_id_ != 0) {
+            release_borrow(symbol.borrowed_owner_id_, symbol.borrowed_kind_);
         }
     }
 
@@ -817,10 +904,13 @@ bool SemanticAnalyzer::declare_local(
         std::string(name),
         type,
         span,
+        next_symbol_id_++,
         mutable_,
         false,
         0,
-        {}
+        false,
+        0,
+        BorrowKind::Immutable
     });
 
     return true;
@@ -833,7 +923,8 @@ SemanticAnalyzer::lookup_variable(std::string_view name) const {
             if (symbol.name == name) {
                 return VariableInfo{symbol.type, symbol.mutable_, symbol.span,
                                      symbol.moved_, false,
-                                     symbol.borrow_count_};
+                                     symbol.immutable_borrows_,
+                                     symbol.mutable_borrow_};
             }
         }
     }
@@ -851,7 +942,7 @@ SemanticAnalyzer::lookup_variable(std::string_view name) const {
     const ast::GlobalDecl& declaration = program_.globals[iterator->second];
 
     return VariableInfo{declaration.type, declaration.mutable_,
-                        declaration.name_span, false, true, 0};
+                        declaration.name_span, false, true, 0, false};
 }
 
 void SemanticAnalyzer::check_block(ast::Block& block, bool create_scope) {
@@ -912,7 +1003,31 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
             return;
         }
 
-        if (!variable->mutable_) {
+        const bool writes_through_reference =
+            variable->type.kind == TypeKind::StrMutRef;
+
+        if (variable->type.kind == TypeKind::StrRef) {
+            error(
+                diagnostics::ownership_codes::reference_assignment,
+                diagnostics::Phase::Memory,
+                "immutable reference variable '" + assignment->name +
+                    "' cannot be reassigned",
+                assignment->name_span,
+                "Immutable borrows have a fixed lexical lifetime. Declare a "
+                "new reference binding instead."
+            );
+        } else if (writes_through_reference) {
+            if (variable->moved_) {
+                error(
+                    diagnostics::ownership_codes::use_after_move,
+                    diagnostics::Phase::TypeChecking,
+                    "use of moved mutable reference '" + assignment->name + "'",
+                    assignment->name_span,
+                    "A mutable reference can be transferred only once. "
+                    "Reacquire the reference before writing through it."
+                );
+            }
+        } else if (!variable->mutable_) {
             error(
                 diagnostics::type_codes::immutable_assignment,
                 diagnostics::Phase::TypeChecking,
@@ -920,30 +1035,24 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
                 assignment->name_span,
                 "Declare the variable with 'let mut' if it must be reassigned."
             );
-        } else if (variable->type.kind == TypeKind::StrRef) {
-            error(
-                diagnostics::ownership_codes::reference_assignment,
-                diagnostics::Phase::Memory,
-                "reference variable '" + assignment->name +
-                    "' cannot be reassigned",
-                assignment->name_span,
-                "Immutable borrows have a fixed lexical lifetime. Declare a "
-                "new reference binding instead."
-            );
-        } else if (variable->borrow_count_ > 0) {
+        } else if (variable->has_borrows()) {
             error(
                 diagnostics::ownership_codes::assign_borrowed,
                 diagnostics::Phase::Memory,
                 "cannot assign to '" + assignment->name +
                     "' while it is borrowed",
                 assignment->name_span,
-                "The value has an active immutable borrow. End the borrow "
-                "before modifying the owner."
+                "The value has an active reference. End the borrow before "
+                "modifying the owner."
             );
         }
 
         if (assignment->value) {
-            check_expr(*assignment->value, &variable->type);
+            const ast::Type expected = writes_through_reference
+                ? types::make_type(TypeKind::Str)
+                : variable->type;
+
+            check_expr(*assignment->value, &expected);
             release_temporary_borrows();
 
             if (const auto* move_expression =
@@ -962,7 +1071,7 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
                 require_transfer(*assignment->value, "assignment");
             }
 
-            if (variable->mutable_) {
+            if (variable->mutable_ && !writes_through_reference) {
                 mark_available(assignment->name);
             }
         }
@@ -1002,8 +1111,9 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
 
                 release_temporary_borrows();
 
-                if (return_statement->value->type.kind == TypeKind::StrRef &&
-                    current_return_type_.kind != TypeKind::StrRef) {
+                if (types::is_reference(return_statement->value->type.kind) &&
+                    current_return_type_.kind !=
+                        return_statement->value->type.kind) {
                     error(
                         diagnostics::ownership_codes::reference_escape,
                         diagnostics::Phase::Memory,

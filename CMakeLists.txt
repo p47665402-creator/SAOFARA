@@ -414,6 +414,34 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_file.cmake
         )
 
+        add_test(
+            NAME saofara_cli_borrow_mut_ast
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_mut.sao
+                -DPATTERN=borrow mut owner
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ast.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_borrow_mut_run
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_mut.sao
+                -DEXPECTED=0
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_exit.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_borrow_mut_error
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_mut_invalid.sao
+                -DEXPECTED=1
+                -DCODE=SAO-OWN-013
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_file.cmake
+        )
+
         if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)
             add_test(
                 NAME saofara_cli_emit_llvm
@@ -430,6 +458,24 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                     -DSAOFARA=$<TARGET_FILE:saofara>
                     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
                     -DEXPECTED=42
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_borrow_mut_llvm
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_mut.sao
+                    -DPATTERN=store ptr
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/emit_llvm.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_borrow_mut_native
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_mut.sao
+                    -DEXPECTED=0
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
             )
 

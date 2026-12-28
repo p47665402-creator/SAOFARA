@@ -90,10 +90,12 @@ The runtime architecture MUST provide a clear interface for:
 - Allocation failure handling.
 
 Ownership rules are enforced before runtime. The initial implementation checks
-move-only `str` transfers and immutable `&str` borrow scopes during semantic
-analysis. A `&str` value is observed as the referenced string; the runtime does
-not create or free storage for a borrow. The runtime MUST remain consistent with
-the memory-safety specification as mutable references and lifetimes are added.
+move-only `str` transfers and `&str`/`&mut str` borrow scopes during semantic
+analysis. A `&str` value is observed as the referenced string; a `&mut str`
+value is observed as a shared reference cell so writes update the owner. The
+runtime does not create or free storage for a borrow. The runtime MUST remain
+consistent with the memory-safety specification as allocation, drop and
+explicit lifetimes are added.
 
 8. Stack Management
 

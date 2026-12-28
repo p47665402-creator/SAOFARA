@@ -1,0 +1,6 @@
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let first: &mut str = &mut owner;
+    let second: &mut str = &mut owner;
+    return 0;
+}

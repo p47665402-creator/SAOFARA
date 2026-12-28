@@ -95,8 +95,9 @@ validate the front end and the numeric, scope and control-flow rules. The
 textual LLVM backend and its native differential tests are implemented. The
 contract verifier classifies each `requires`/`ensures` clause as proved,
 runtime-checked or violated. Ownership analysis for the move-only `str` type and
-immutable `&str` borrow checking are implemented in the semantic analyzer.
-Mutable references and explicit lifetime analysis are not implemented.
+`&str`/`&mut str` borrow checking are implemented in the semantic analyzer.
+Explicit lifetime annotations are not implemented; lifetimes are lexically
+inferred.
 
 ---
 
@@ -230,15 +231,16 @@ Implemented ownership responsibilities:
 - Use-after-move detection.
 - Ownership-state merging across branches and loops.
 - Rejection of moves from globals and inside contracts.
-- Immutable `&str` borrow scopes, including rejection of moves and assignments
-  while borrowed and escaping references.
+- Immutable `&str` and exclusive `&mut str` borrow scopes, including rejection
+  of conflicting borrows, moves and assignments while borrowed, and escaping
+  references.
+- Writes through `&mut str` in the interpreter, SAO-IR and native backend.
 
 Its planned responsibilities include:
 
 - Memory safety checks.
-- Mutable borrow validation.
-- Lifetime analysis.
-- Resource safety checks.
+- Explicit lifetime annotations.
+- Resource safety checks beyond lexical borrows.
 - Control-flow verification.
 - Detection of invalid operations.
 
@@ -458,9 +460,9 @@ tree-walking interpreter are implemented in C++20. They have unit tests, CLI int
 tests, differential interpreter tests, native differential tests and stable
 diagnostics.
 
-Mutable references, explicit lifetime analysis, modules, the standard library
-and the package manager are not implemented. Immutable `&str` borrowing is
-implemented and checked in the semantic analyzer.
+Explicit lifetime annotations, modules, the standard library and the package
+manager are not implemented. Immutable `&str` and mutable `&mut str` borrowing
+are implemented and checked in the semantic analyzer.
 
 All remaining components require independent technical specifications,
 implementation and validation.

@@ -19,6 +19,8 @@ using ast::LiteralValue;
     switch (instruction.kind) {
         case InstructionKind::Constant:
         case InstructionKind::Phi:
+        case InstructionKind::Alloca:
+        case InstructionKind::LoadLocal:
             return true;
         case InstructionKind::Unary:
             if (instruction.op == lexer::TokenType::Bang) {
@@ -36,6 +38,8 @@ using ast::LiteralValue;
         case InstructionKind::Call:
         case InstructionKind::LoadGlobal:
         case InstructionKind::StoreGlobal:
+        case InstructionKind::StoreLocal:
+        case InstructionKind::StoreIndirect:
             return false;
     }
 

@@ -114,9 +114,11 @@ explicit `move`:
 "consume(move text);"
 
 A string literal or a function result is a fresh owned value and can be passed
-without `move`. A parameter declared as `&str` receives an immutable borrow.
-Owned strings require an explicit borrow (`&text`); string literals may be
-passed directly. The borrow lasts for the call and cannot be returned.
+without `move`. A parameter declared as `&str` receives an immutable borrow;
+a parameter declared as `&mut str` receives an exclusive mutable borrow and may
+write through it. Owned strings require an explicit borrow (`&text` or
+`&mut text`); string literals may be passed directly to `&str` parameters. The
+borrow lasts for the call and cannot be returned.
 
 7. Return Types
 
@@ -143,8 +145,8 @@ function returning an owned string parameter must use `move`:
 
 "fn take(value: str) -> str { return move value; }"
 
-A function MUST NOT declare a `&str` return type. References are restricted to
-locals and parameters so they cannot outlive their owner.
+A function MUST NOT declare a `&str` or `&mut str` return type. References are
+restricted to locals and parameters so they cannot outlive their owner.
 
 7.1 Contracts
 

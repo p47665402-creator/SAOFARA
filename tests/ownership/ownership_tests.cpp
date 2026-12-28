@@ -631,6 +631,279 @@ fn main() -> i32 {
 )", 0, "borrow ends with its lexical scope");
 }
 
+void test_mutable_borrows() {
+    expect_exit(R"(
+fn replace(target: &mut str) -> i32 {
+    target = "fara";
+    return 0;
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+
+    {
+        let view: &mut str = &mut owner;
+        view = "fara";
+    }
+
+    if owner != "fara" {
+        return 1;
+    }
+
+    replace(&mut owner);
+
+    if owner == "fara" {
+        return 0;
+    }
+
+    return 1;
+}
+)", 0, "mutable references write through locals and calls");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let mut index: i32 = 0;
+
+    while index < 2 {
+        let view: &mut str = &mut owner;
+        view = "loop";
+        index = index + 1;
+    }
+
+    if owner != "loop" {
+        return 1;
+    }
+
+    if index == 0 {
+        let view: &mut str = &mut owner;
+        view = "then";
+    } else {
+        let view: &mut str = &mut owner;
+        view = "else";
+    }
+
+    if owner == "else" {
+        return 0;
+    }
+
+    return 1;
+}
+)", 0, "mutable borrows work across loops and branches");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+
+    {
+        let view: &mut str = &mut owner;
+        view = "fara";
+    }
+
+    owner = "post";
+
+    if owner == "post" {
+        return 0;
+    }
+
+    return 1;
+}
+)", 0, "mutable borrow ends with its lexical scope");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+
+    {
+        let view: &mut str = &mut owner;
+        let owner: str = "shadow";
+
+        if owner != "shadow" {
+            return 1;
+        }
+    }
+
+    owner = "post";
+
+    if owner == "post" {
+        return 0;
+    }
+
+    return 1;
+}
+)", 0, "a shadowed name does not keep the owner borrowed");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+
+    {
+        let view: &str = &owner;
+        let owner: str = "shadow";
+
+        if owner != "shadow" {
+            return 1;
+        }
+    }
+
+    owner = "post";
+
+    if owner == "post" {
+        return 0;
+    }
+
+    return 1;
+}
+)", 0, "a shared borrow ends despite name shadowing");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let first: &mut str = &mut owner;
+    let second: &mut str = &mut owner;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::borrow_conflict,
+        "two mutable borrows cannot alias");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let view: &str = &owner;
+    let other: &mut str = &mut owner;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::borrow_conflict,
+        "a mutable borrow conflicts with an immutable borrow");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let view: &mut str = &mut owner;
+    let other: &str = &owner;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::borrow_conflict,
+        "an immutable borrow conflicts with a mutable borrow");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let view: &mut str = &mut owner;
+    let moved: str = move owner;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::move_borrowed,
+        "a mutable borrow blocks moving the owner");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let view: &mut str = &mut owner;
+    owner = "fara";
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::assign_borrowed,
+        "a mutable borrow blocks assigning the owner");
+
+    expect_exit(R"(
+fn write(target: &mut str) -> i32 {
+    target = "one";
+    target = "two";
+    return 0;
+}
+
+fn forward(target: &mut str) -> i32 {
+    return write(move target);
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    forward(&mut owner);
+
+    if owner == "two" {
+        return 0;
+    }
+
+    return 1;
+}
+)", 0, "a mutable reference can be written and forwarded repeatedly");
+
+    expect_invalid(R"(
+fn take(target: &mut str) -> i32 {
+    return 0;
+}
+
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let view: &mut str = &mut owner;
+    return take(view);
+}
+)", saofara::diagnostics::ownership_codes::requires_move,
+        "mutable references are move-only");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let owner: str = "sao";
+    let view: &mut str = &mut owner;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::mutable_borrow_immutable,
+        "only mutable owners can be borrowed mutably");
+
+    expect_invalid(R"(
+let mut global: str = "global";
+
+fn main() -> i32 {
+    let view: &mut str = &mut global;
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::mutable_borrow_global,
+        "mutable globals cannot be borrowed mutably");
+
+    expect_invalid(R"(
+fn borrow_mut(value: &mut str) -> &mut str {
+    return value;
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::reference_escape,
+        "mutable references cannot escape through a return type");
+
+    expect_invalid(R"(
+let global: str = "global";
+let view: &mut str = &mut global;
+
+fn main() -> i32 {
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::reference_escape,
+        "mutable references cannot be stored in globals");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let owner: str = "sao";
+    let view: &mut str = &owner;
+    return 0;
+}
+)", saofara::diagnostics::type_codes::mismatch,
+        "a mutable reference requires an explicit mutable borrow");
+
+    expect_invalid(R"(
+fn main() -> i32 {
+    let mut owner: str = "sao";
+    let first: &mut str = &mut owner;
+    let second: &mut str = move first;
+    second = "fara";
+    first = "again";
+    return 0;
+}
+)", saofara::diagnostics::ownership_codes::use_after_move,
+        "a moved mutable reference cannot be written");
+}
+
 } // namespace
 
 int main() {
@@ -641,6 +914,7 @@ int main() {
     test_invalid_moves();
     test_control_flow_use_after_move();
     test_immutable_borrows();
+    test_mutable_borrows();
 
     std::cout << "[PASS] SAOFARA ownership tests\n";
     return EXIT_SUCCESS;

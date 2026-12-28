@@ -676,15 +676,17 @@ ast::ExprPtr Parser::parse_multiplicative() {
 ast::ExprPtr Parser::parse_unary() {
     if (match(lexer::TokenType::Amp)) {
         const lexer::Token keyword = previous();
+        const bool mutable_borrow = match(lexer::TokenType::Mut);
         const lexer::Token& name = consume(
             lexer::TokenType::Identifier,
             "expected variable name after '&'",
-            "Immutable borrowing has the form '&name'."
+            "Borrowing has the form '&name' or '&mut name'."
         );
 
         ast::BorrowExpr borrow_expression;
         borrow_expression.name = name.lexeme;
         borrow_expression.name_span = name.span;
+        borrow_expression.mutable_ = mutable_borrow;
 
         return std::make_unique<ast::Expr>(
             ast::Expr{
@@ -841,23 +843,28 @@ ast::ExprPtr Parser::parse_primary() {
 ast::Type Parser::parse_type() {
     if (match(lexer::TokenType::Amp)) {
         const lexer::Token ampersand = previous();
+        const bool mutable_reference = match(lexer::TokenType::Mut);
         const lexer::Token& pointee = consume(
             lexer::TokenType::Identifier,
             "expected 'str' after '&'",
-            "The only reference type currently supported is '&str'."
+            "The only reference types currently supported are '&str' and "
+            "'&mut str'."
         );
 
         if (pointee.lexeme != "str") {
             fail(
                 diagnostics::parse_codes::expected_type,
-                "unsupported reference type '&" + pointee.lexeme + "'",
+                "unsupported reference type '&" +
+                    std::string(mutable_reference ? "mut " : "") +
+                    pointee.lexeme + "'",
                 support::SourceSpan{ampersand.span.start, pointee.span.end},
-                "Immutable string references are written '&str'."
+                "String references are written '&str' or '&mut str'."
             );
         }
 
         return ast::Type{
-            types::TypeKind::StrRef,
+            mutable_reference ? types::TypeKind::StrMutRef
+                              : types::TypeKind::StrRef,
             support::SourceSpan{ampersand.span.start, pointee.span.end}
         };
     }
@@ -869,7 +876,7 @@ ast::Type Parser::parse_type() {
                 describe(current()),
             current().span,
             "SAOFARA 0.1.0 supports bool, i8, i16, i32, i64, u8, u16, u32, "
-            "u64, f32, f64, str and &str."
+            "u64, f32, f64, str, &str and &mut str."
         );
     }
 

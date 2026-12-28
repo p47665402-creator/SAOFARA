@@ -6,6 +6,7 @@
 #include "saofara/ir/ir.hpp"
 
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -25,7 +26,13 @@ public:
     [[nodiscard]] LoweringResult lower();
 
 private:
-    using Env = std::map<std::string, ValueId>;
+    struct Binding {
+        ValueId value = invalid_value;
+        ValueId slot = invalid_value;
+        Type type{TypeKind::Invalid};
+    };
+
+    using Env = std::map<std::string, Binding>;
 
     const ast::Program& program_;
     Module module_;
@@ -33,6 +40,7 @@ private:
 
     std::map<std::string, const ast::FunctionDecl*> functions_;
     std::map<std::string, const ast::GlobalDecl*> globals_;
+    std::set<std::string> mutable_borrow_names_;
 
     FunctionId current_function_ = 0;
     BlockId current_block_ = invalid_block;
@@ -64,6 +72,27 @@ private:
         const ast::BinaryExpr& binary,
         Env& env,
         bool is_and
+    );
+    void collect_mutable_borrow_names(const ast::Block& block);
+    void collect_mutable_borrow_names(const ast::Stmt& statement);
+    void collect_mutable_borrow_names(const ast::Expr& expression);
+    [[nodiscard]] ValueId read_binding(
+        const Binding& binding,
+        support::SourceSpan span
+    );
+    [[nodiscard]] ValueId materialize_binding(
+        Binding& binding,
+        support::SourceSpan span
+    );
+    [[nodiscard]] ValueId emit_load_local(
+        ValueId slot,
+        Type type,
+        support::SourceSpan span
+    );
+    void emit_store_local(
+        ValueId slot,
+        ValueId value,
+        support::SourceSpan span
     );
 
     [[nodiscard]] ValueId emit_constant(

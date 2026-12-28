@@ -241,7 +241,9 @@ private:
 
         if (const auto* borrow_expression = std::get_if<BorrowExpr>(
                 &expression.node)) {
-            line("borrow " + borrow_expression->name);
+            line(std::string("borrow ") +
+                 (borrow_expression->mutable_ ? "mut " : "") +
+                 borrow_expression->name);
             return;
         }
 

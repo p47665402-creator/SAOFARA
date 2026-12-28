@@ -29,6 +29,7 @@ struct Value {
         Unsigned,
         Float,
         String,
+        Reference,
         Unit
     };
 
@@ -38,6 +39,7 @@ struct Value {
     std::uint64_t unsigned_value = 0;
     double floating = 0.0;
     std::string string;
+    std::uint64_t cell = 0;
 
     static Value make_bool(bool value) {
         Value result;
@@ -71,6 +73,13 @@ struct Value {
         Value result;
         result.kind = Kind::String;
         result.string = std::move(value);
+        return result;
+    }
+
+    static Value make_reference(std::uint64_t cell) {
+        Value result;
+        result.kind = Kind::Reference;
+        result.cell = cell;
         return result;
     }
 
@@ -131,6 +140,8 @@ private:
     const saofara::ir::Module& module_;
     std::map<std::string, Value> globals_;
     std::map<std::string, bool> initialized_;
+    std::map<std::uint64_t, Value> memory_;
+    std::uint64_t next_cell_ = 1;
     std::string error_;
     std::size_t steps_ = 0;
     std::size_t call_depth_ = 0;
@@ -339,6 +350,13 @@ private:
                 return evaluate_load(instruction);
             case saofara::ir::InstructionKind::StoreGlobal:
                 return evaluate_store(instruction, values);
+            case saofara::ir::InstructionKind::Alloca:
+                return Value::make_reference(next_cell_++);
+            case saofara::ir::InstructionKind::LoadLocal:
+                return evaluate_load_local(instruction, values);
+            case saofara::ir::InstructionKind::StoreLocal:
+            case saofara::ir::InstructionKind::StoreIndirect:
+                return evaluate_store_local(instruction, values);
             case saofara::ir::InstructionKind::Phi:
                 fail("phi reached the generic evaluator");
                 return std::nullopt;
@@ -509,19 +527,28 @@ private:
             const bool equal = instruction.op ==
                 saofara::lexer::TokenType::EqualEqual;
 
-            if (left->second.kind == Value::Kind::Bool &&
-                right->second.kind == Value::Kind::Bool) {
+            const std::optional<Value> left_value =
+                dereference(left->second);
+            const std::optional<Value> right_value =
+                dereference(right->second);
+
+            if (!left_value.has_value() || !right_value.has_value()) {
+                return std::nullopt;
+            }
+
+            if (left_value->kind == Value::Kind::Bool &&
+                right_value->kind == Value::Kind::Bool) {
                 return Value::make_bool(
-                    equal ? left->second.boolean == right->second.boolean
-                          : left->second.boolean != right->second.boolean
+                    equal ? left_value->boolean == right_value->boolean
+                          : left_value->boolean != right_value->boolean
                 );
             }
 
-            if (left->second.kind == Value::Kind::String &&
-                right->second.kind == Value::Kind::String) {
+            if (left_value->kind == Value::Kind::String &&
+                right_value->kind == Value::Kind::String) {
                 return Value::make_bool(
-                    equal ? left->second.string == right->second.string
-                          : left->second.string != right->second.string
+                    equal ? left_value->string == right_value->string
+                          : left_value->string != right_value->string
                 );
             }
         }
@@ -785,6 +812,75 @@ private:
         globals_[instruction.symbol] = value->second;
         initialized_[instruction.symbol] = true;
         return Value::make_unit();
+    }
+
+    [[nodiscard]] std::optional<Value> evaluate_load_local(
+        const saofara::ir::Instruction& instruction,
+        const std::map<saofara::ir::ValueId, Value>& values
+    ) {
+        if (instruction.operands.size() != 1) {
+            fail("local load has the wrong operand count");
+            return std::nullopt;
+        }
+
+        const auto slot = values.find(instruction.operands[0]);
+
+        if (slot == values.end() ||
+            slot->second.kind != Value::Kind::Reference) {
+            fail("local load requires a reference slot");
+            return std::nullopt;
+        }
+
+        const auto value = memory_.find(slot->second.cell);
+
+        if (value == memory_.end()) {
+            fail("load of an uninitialized local");
+            return std::nullopt;
+        }
+
+        return value->second;
+    }
+
+    [[nodiscard]] std::optional<Value> evaluate_store_local(
+        const saofara::ir::Instruction& instruction,
+        const std::map<saofara::ir::ValueId, Value>& values
+    ) {
+        if (instruction.operands.size() != 2) {
+            fail("local store has the wrong operand count");
+            return std::nullopt;
+        }
+
+        const auto slot = values.find(instruction.operands[0]);
+        const auto value = values.find(instruction.operands[1]);
+
+        if (slot == values.end() ||
+            slot->second.kind != Value::Kind::Reference) {
+            fail("local store requires a reference slot");
+            return std::nullopt;
+        }
+
+        if (value == values.end()) {
+            fail("local store value is undefined");
+            return std::nullopt;
+        }
+
+        memory_[slot->second.cell] = value->second;
+        return Value::make_unit();
+    }
+
+    [[nodiscard]] std::optional<Value> dereference(const Value& value) {
+        if (value.kind != Value::Kind::Reference) {
+            return value;
+        }
+
+        const auto stored = memory_.find(value.cell);
+
+        if (stored == memory_.end()) {
+            fail("reference points to uninitialized storage");
+            return std::nullopt;
+        }
+
+        return stored->second;
     }
 
     [[nodiscard]] static std::optional<saofara::types::IntegerValue> to_integer(

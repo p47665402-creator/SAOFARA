@@ -26,11 +26,14 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
   ownership-state merging across branches and loops;
 - immutable string references (`&str`) with lexical borrow checking: no move or
   assignment while borrowed, no escaping references and no reference globals;
+- exclusive mutable string references (`&mut str`) with conflicting-borrow
+  rejection and writes through the reference in the interpreter, SAO-IR and
+  native backend;
 - CLI commands for checking, verifying, running, token dumping, AST dumping,
   IR dumping, optimized IR dumping and native compilation.
 
-Not implemented yet: mutable references, explicit lifetime annotations,
-modules, standard library, package manager and the JSON diagnostic protocol. See [`ROADMAP.md`](ROADMAP.md) for the
+Not implemented yet: explicit lifetime annotations, allocation, drop, modules,
+standard library, package manager and the JSON diagnostic protocol. See [`ROADMAP.md`](ROADMAP.md) for the
 milestone plan, [`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md)
 for the backend contract and
 [`VERIFICATION_SPECIFICATION.md`](VERIFICATION_SPECIFICATION.md) for contracts
@@ -122,11 +125,13 @@ Implemented rules:
   returned value inside postconditions.
 - `str` is move-only. Explicit `move` transfers ownership; use-after-move,
   implicit copies, moves from globals and moves inside contracts are rejected.
-- `&str` is an immutable borrow of a string. Take a borrow with `&name`, pass
-  it to `&str` parameters and compare it with owned strings or literals. A
-  borrowed owner cannot be moved or assigned until every borrow leaves scope.
-  References cannot be returned, stored in globals or reassigned. String
-  literals can initialize `&str` values because they have static storage.
+- `&str` is an immutable borrow of a string and `&mut str` is an exclusive
+  mutable borrow. Take a borrow with `&name` or `&mut name`, pass it to matching
+  parameters and compare it with owned strings or literals. While a borrow is
+  active, the owner cannot be moved or assigned, and a mutable borrow excludes
+  every other borrow. Writes through a `&mut str` update the owner. References
+  cannot be returned, stored in globals or rebound. String literals can
+  initialize `&str` values because they have static storage.
 - Top-level global variables, nested blocks and lexical shadowing.
 - `if`/`else`, `while`, `return`, expression statements, assignment statements
   and block statements.
@@ -157,7 +162,7 @@ phase and an explanation. The implemented registries are:
 - `SAO-TYPE-001..011`: type checking, return checking and contract validity;
 - `SAO-NUM-001..007`: numeric validation;
 - `SAO-RUN-001..005`: runtime failures, including contract violations;
-- `SAO-OWN-001..012`: ownership transfer, borrow checking and reference safety;
+- `SAO-OWN-001..015`: ownership transfer, borrow checking and reference safety;
 - `SAO-VER-001..002`: contract verification status and violations;
 - `SAO-IR-001..003`: IR lowering and validation failures.
 
@@ -193,9 +198,9 @@ tests/cli                   CLI integration fixtures and CMake checks
    dead blocks and dead-instruction elimination implemented and checked against
    the interpreter.
 3. Textual LLVM backend behind `SAOFARA_ENABLE_LLVM`: implemented.
-4. Contracts and verification engine: contract slice, `str` ownership and
-   immutable `&str` borrow checking implemented; mutable references and
-   lifetimes remain.
+4. Contracts and verification engine: contract slice, `str` ownership, and
+   immutable `&str` and mutable `&mut str` borrow checking implemented;
+   explicit lifetime annotations remain.
 5. Modules, standard library, package manager and AI agent protocol.
 
 The detailed milestone plan, exit criteria and non-goals are in

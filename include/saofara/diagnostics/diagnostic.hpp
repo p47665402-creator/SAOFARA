@@ -169,6 +169,9 @@ inline constexpr std::string_view requires_borrow = "SAO-OWN-009";
 inline constexpr std::string_view invalid_borrow = "SAO-OWN-010";
 inline constexpr std::string_view reference_escape = "SAO-OWN-011";
 inline constexpr std::string_view reference_assignment = "SAO-OWN-012";
+inline constexpr std::string_view borrow_conflict = "SAO-OWN-013";
+inline constexpr std::string_view mutable_borrow_immutable = "SAO-OWN-014";
+inline constexpr std::string_view mutable_borrow_global = "SAO-OWN-015";
 
 } // namespace ownership_codes
 
