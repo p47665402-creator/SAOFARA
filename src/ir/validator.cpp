@@ -312,11 +312,15 @@ private:
                 );
             }
 
-            if (!types::is_primitive(global.type.kind)) {
+            const bool valid_global_type =
+                types::is_primitive(global.type.kind) ||
+                (global.type.kind == TypeKind::Enum &&
+                 valid_type(global.type));
+            if (!valid_global_type) {
                 error(
                     "global '" + global.name + "' has an invalid type",
                     global.span,
-                    "IR globals must use a primitive SAOFARA type."
+                    "IR globals must use a primitive type or a declared enum type."
                 );
             }
         }
