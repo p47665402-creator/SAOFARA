@@ -185,7 +185,15 @@ Mutable variables use "let mut".
 
 let mut counter: i32 = 0;
 
-Variable declarations require an explicit type in version 0.1.0.
+Local variable declarations may include an explicit type annotation or infer the type from the initializer:
+
+let count = 20;
+let mut total: i64 = count;
+
+An omitted local annotation is inferred from the initializer after expression
+checking. Numeric literals without an expected type use the existing defaults
+("i32" for integers and "f64" for floating-point literals). Global declarations
+and function parameters still require explicit types.
 
 5. Functions
 
