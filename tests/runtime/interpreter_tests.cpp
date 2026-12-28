@@ -273,7 +273,7 @@ fn main() -> i32 { return widen(42); }
 
     expect_exit(R"(
 fn narrow(value: i32) -> i8 { return value as i8; }
-fn main() -> i32 { return narrow(42); }
+fn main() -> i32 { return narrow(42) as i32; }
 )", 42, "runtime checked integer narrowing");
 
     expect_exit(R"(
@@ -305,12 +305,12 @@ fn main() -> i32 {
 
     expect_runtime_error(R"(
 fn convert(value: i32) -> u32 { return value as u32; }
-fn main() -> i32 { return convert(-1); }
+fn main() -> i32 { return convert(-1) as i32; }
 )", "SAO-NUM-008", "negative signed-to-unsigned conversion");
 
     expect_runtime_error(R"(
 fn convert(value: i32) -> i8 { return value as i8; }
-fn main() -> i32 { return convert(128); }
+fn main() -> i32 { return convert(128) as i32; }
 )", "SAO-NUM-008", "runtime integer narrowing overflow");
 
     expect_runtime_error(R"(
@@ -320,7 +320,7 @@ fn main() -> i32 { return convert(2147483648.0); }
 
     expect_runtime_error(R"(
 fn convert(value: f64) -> u32 { return value as u32; }
-fn main() -> i32 { return convert(-0.5); }
+fn main() -> i32 { return convert(-0.5) as i32; }
 )", "SAO-NUM-008", "negative float-to-unsigned conversion");
 
     expect_runtime_error(R"(
@@ -328,7 +328,7 @@ fn convert(value: f64) -> i64 { return value as i64; }
 fn main() -> i32 {
     let zero: f64 = 0.0;
     let nan: f64 = zero / zero;
-    return convert(nan);
+    return convert(nan) as i32;
 }
 )", "SAO-NUM-008", "NaN-to-integer conversion");
 
