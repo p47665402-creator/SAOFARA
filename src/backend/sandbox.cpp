@@ -930,19 +930,30 @@ SandboxResult run_sandboxed_posix(
     const SandboxCapabilities& capabilities
 ) {
     SandboxResult result;
-    set_sandbox_metadata(result, capabilities, policy);
+    SandboxPolicy effective_policy = policy;
+
+    if (effective_policy.mode == SandboxMode::BestEffort) {
+        if (!capabilities.filesystem_restriction) {
+            effective_policy.restrict_filesystem = false;
+        }
+        if (!capabilities.syscall_filter) {
+            effective_policy.filter_syscalls = false;
+        }
+    }
+
+    set_sandbox_metadata(result, capabilities, effective_policy);
 
     if (arguments.empty()) {
         result.error = "cannot start an empty command";
         return result;
     }
 
-    if (policy.timeout <= 0ms) {
+    if (effective_policy.timeout <= 0ms) {
         result.error = "process timeout must be positive";
         return result;
     }
 
-    if (policy.mode == SandboxMode::Required &&
+    if (effective_policy.mode == SandboxMode::Required &&
         !capabilities.mandatory_satisfied) {
         result.error =
             "required native sandbox is unavailable: " +
@@ -986,9 +997,9 @@ SandboxResult run_sandboxed_posix(
         (void)close(error_pipe[0]);
 
 #if defined(__linux__)
-        child_setup(arguments, policy, error_pipe[1]);
+        child_setup(arguments, effective_policy, error_pipe[1]);
 #else
-        child_setup_posix(arguments, policy, error_pipe[1]);
+        child_setup_posix(arguments, effective_policy, error_pipe[1]);
 #endif
     }
 
@@ -1041,7 +1052,8 @@ SandboxResult run_sandboxed_posix(
         return result;
     }
 
-    const auto deadline = std::chrono::steady_clock::now() + policy.timeout;
+    const auto deadline =
+        std::chrono::steady_clock::now() + effective_policy.timeout;
 
     while (true) {
         int status = 0;
@@ -1076,7 +1088,7 @@ SandboxResult run_sandboxed_posix(
             signal_process_group(process, SIGTERM);
 
             const auto grace_deadline =
-                now + policy.termination_grace;
+                now + effective_policy.termination_grace;
             bool exited = false;
 
             while (std::chrono::steady_clock::now() < grace_deadline) {
@@ -1109,7 +1121,7 @@ SandboxResult run_sandboxed_posix(
             timed_out_result.timed_out = true;
             timed_out_result.error =
                 "process timed out after " +
-                std::to_string(policy.timeout.count()) + " ms";
+                std::to_string(effective_policy.timeout.count()) + " ms";
             return timed_out_result;
         }
 

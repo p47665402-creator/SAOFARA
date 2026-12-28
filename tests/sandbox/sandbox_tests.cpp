@@ -161,7 +161,11 @@ void test_capabilities() {
 
 void test_normal_exit_and_timeout() {
     TemporaryDirectory directory;
-    const auto policy = default_policy(directory.path());
+    auto policy = default_policy(directory.path());
+    const auto capabilities = saofara::backend::probe_sandbox();
+    if (!capabilities.mandatory_satisfied) {
+        policy.mode = saofara::backend::SandboxMode::BestEffort;
+    }
 
     const auto normal = run_child(policy, {"exit"});
     require_exit(normal, 0, "normal child");
@@ -181,6 +185,10 @@ void test_memory_limit() {
 
     TemporaryDirectory directory;
     auto policy = default_policy(directory.path());
+    const auto capabilities = saofara::backend::probe_sandbox();
+    if (!capabilities.mandatory_satisfied) {
+        policy.mode = saofara::backend::SandboxMode::BestEffort;
+    }
     policy.memory_limit_bytes = 32ULL * 1024ULL * 1024ULL;
 
     const auto result = run_child(policy, {"memory"});

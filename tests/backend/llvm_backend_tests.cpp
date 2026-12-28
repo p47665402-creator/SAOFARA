@@ -62,13 +62,26 @@ saofara::ir::Module lower_valid(
     return std::move(optimized.module);
 }
 
+saofara::backend::NativeExecutionOptions portable_native_options() {
+    saofara::backend::NativeExecutionOptions options;
+#if defined(__linux__)
+    if (!saofara::backend::probe_sandbox().mandatory_satisfied) {
+        options.sandbox_mode = saofara::backend::SandboxMode::BestEffort;
+    }
+#endif
+    return options;
+}
+
 void require_native_exit(
     std::string_view source,
     int expected,
     const std::string& label
 ) {
     const saofara::backend::NativeResult result =
-        saofara::backend::run_native(lower_valid(source, label));
+        saofara::backend::run_native(
+            lower_valid(source, label),
+            portable_native_options()
+        );
 
     if (!result.ok) {
         fail("Native execution failed for " + label + ": " + result.error);
@@ -113,7 +126,10 @@ void require_native_matches_interpreter(
         test_support::run(*compilation.program, label);
     const int expected = interpreted.ok ? interpreted.exit_code : 1;
     const saofara::backend::NativeResult native =
-        saofara::backend::run_native(lower_valid(source, label));
+        saofara::backend::run_native(
+            lower_valid(source, label),
+            portable_native_options()
+        );
 
     if (!native.ok) {
         fail("Native execution failed for " + label + ": " + native.error);
@@ -722,7 +738,8 @@ fn main() -> i32 {
 }
 
 void test_native_timeout() {
-    saofara::backend::NativeExecutionOptions options;
+    saofara::backend::NativeExecutionOptions options =
+        portable_native_options();
     options.timeout = std::chrono::milliseconds(100);
     options.termination_grace = std::chrono::milliseconds(50);
     options.cpu_time_limit = std::chrono::seconds(2);
@@ -750,7 +767,8 @@ fn main() -> i32 {
 
 void test_native_memory_limit() {
 #if defined(__linux__)
-    saofara::backend::NativeExecutionOptions options;
+    saofara::backend::NativeExecutionOptions options =
+        portable_native_options();
     options.memory_limit_bytes = 1ULL * 1024ULL * 1024ULL;
 
     const saofara::backend::NativeResult result =
