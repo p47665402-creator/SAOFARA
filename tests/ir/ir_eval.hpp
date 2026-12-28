@@ -30,6 +30,7 @@ struct Value {
         Float,
         String,
         Reference,
+        Enum,
         Unit
     };
 
@@ -40,6 +41,10 @@ struct Value {
     double floating = 0.0;
     std::string string;
     std::uint64_t cell = 0;
+    std::string enum_name;
+    std::string enum_variant;
+    std::uint64_t enum_tag = 0;
+    std::vector<Value> enum_payload;
 
     static Value make_bool(bool value) {
         Value result;
@@ -80,6 +85,21 @@ struct Value {
         Value result;
         result.kind = Kind::Reference;
         result.cell = cell;
+        return result;
+    }
+
+    static Value make_enum(
+        std::string name,
+        std::string variant,
+        std::uint64_t tag,
+        std::vector<Value> payload
+    ) {
+        Value result;
+        result.kind = Kind::Enum;
+        result.enum_name = std::move(name);
+        result.enum_variant = std::move(variant);
+        result.enum_tag = tag;
+        result.enum_payload = std::move(payload);
         return result;
     }
 
@@ -357,16 +377,19 @@ private:
             case saofara::ir::InstructionKind::StoreLocal:
             case saofara::ir::InstructionKind::StoreIndirect:
                 return evaluate_store_local(instruction, values);
+            case saofara::ir::InstructionKind::EnumConstruct:
+                return evaluate_enum_construct(instruction, values);
+            case saofara::ir::InstructionKind::EnumTag:
+                return evaluate_enum_tag(instruction, values);
+            case saofara::ir::InstructionKind::EnumPayload:
+                return evaluate_enum_payload(instruction, values);
             case saofara::ir::InstructionKind::Tuple:
             case saofara::ir::InstructionKind::Extract:
             case saofara::ir::InstructionKind::Array:
             case saofara::ir::InstructionKind::ArrayGet:
             case saofara::ir::InstructionKind::Struct:
             case saofara::ir::InstructionKind::Field:
-            case saofara::ir::InstructionKind::EnumConstruct:
-            case saofara::ir::InstructionKind::EnumTag:
-            case saofara::ir::InstructionKind::EnumPayload:
-                fail("aggregate instructions are not supported by this evaluator");
+                fail("aggregate instruction is not supported by this evaluator");
                 return std::nullopt;
             case saofara::ir::InstructionKind::Phi:
                 fail("phi reached the generic evaluator");
@@ -375,6 +398,123 @@ private:
 
         fail("unknown instruction");
         return std::nullopt;
+    }
+
+    [[nodiscard]] const saofara::ir::EnumDefinition* find_enum(
+        const std::string& name
+    ) const {
+        for (const auto& definition : module_.enums) {
+            if (definition.name == name) {
+                return &definition;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] std::optional<Value> evaluate_enum_construct(
+        const saofara::ir::Instruction& instruction,
+        const std::map<saofara::ir::ValueId, Value>& values
+    ) {
+        if (instruction.type.kind != saofara::types::TypeKind::Enum ||
+            instruction.literal.kind !=
+                saofara::ast::LiteralValue::Kind::UnsignedInteger) {
+            fail("enum construction has an invalid runtime representation");
+            return std::nullopt;
+        }
+        const auto* definition = find_enum(instruction.type.enum_name);
+        const std::uint64_t tag = instruction.literal.unsigned_integer;
+        if (definition == nullptr || tag >= definition->variants.size()) {
+            fail("enum construction references an unknown variant");
+            return std::nullopt;
+        }
+        const auto& variant = definition->variants[static_cast<std::size_t>(tag)];
+        if (variant.name != instruction.symbol ||
+            variant.payload_types.size() != instruction.operands.size()) {
+            fail("enum construction does not match its declared variant");
+            return std::nullopt;
+        }
+        std::vector<Value> payload;
+        payload.reserve(instruction.operands.size());
+        for (const auto operand : instruction.operands) {
+            const auto value = values.find(operand);
+            if (value == values.end()) {
+                fail("enum construction uses an undefined payload value");
+                return std::nullopt;
+            }
+            payload.push_back(value->second);
+        }
+        return Value::make_enum(
+            instruction.type.enum_name,
+            variant.name,
+            tag,
+            std::move(payload)
+        );
+    }
+
+    [[nodiscard]] std::optional<Value> evaluate_enum_tag(
+        const saofara::ir::Instruction& instruction,
+        const std::map<saofara::ir::ValueId, Value>& values
+    ) {
+        if (instruction.operands.size() != 1) {
+            fail("enum.tag has the wrong operand count");
+            return std::nullopt;
+        }
+        const auto value = values.find(instruction.operands[0]);
+        if (value == values.end() || value->second.kind != Value::Kind::Enum) {
+            fail("enum.tag requires an enum runtime value");
+            return std::nullopt;
+        }
+        if (find_enum(value->second.enum_name) == nullptr) {
+            fail("enum.tag references unknown enum metadata");
+            return std::nullopt;
+        }
+        return Value::make_unsigned(value->second.enum_tag);
+    }
+
+    [[nodiscard]] std::optional<Value> evaluate_enum_payload(
+        const saofara::ir::Instruction& instruction,
+        const std::map<saofara::ir::ValueId, Value>& values
+    ) {
+        if (instruction.operands.size() != 1 ||
+            instruction.literal.kind !=
+                saofara::ast::LiteralValue::Kind::UnsignedInteger) {
+            fail("enum.payload has an invalid runtime shape");
+            return std::nullopt;
+        }
+        const auto value = values.find(instruction.operands[0]);
+        if (value == values.end() || value->second.kind != Value::Kind::Enum) {
+            fail("enum.payload requires an enum runtime value");
+            return std::nullopt;
+        }
+        const auto* definition = find_enum(value->second.enum_name);
+        if (definition == nullptr) {
+            fail("enum.payload references unknown enum metadata");
+            return std::nullopt;
+        }
+        const auto variant = std::find_if(
+            definition->variants.begin(),
+            definition->variants.end(),
+            [&](const saofara::ir::EnumVariant& item) {
+                return item.name == instruction.symbol;
+            }
+        );
+        const std::uint64_t index = instruction.literal.unsigned_integer;
+        if (variant == definition->variants.end() ||
+            index >= variant->payload_types.size()) {
+            fail("enum.payload references an invalid variant field");
+            return std::nullopt;
+        }
+        if (value->second.enum_variant != instruction.symbol ||
+            value->second.enum_tag != static_cast<std::uint64_t>(
+                std::distance(definition->variants.begin(), variant))) {
+            fail("enum.payload tag mismatch");
+            return std::nullopt;
+        }
+        if (index >= value->second.enum_payload.size()) {
+            fail("enum.payload field is absent from the runtime payload");
+            return std::nullopt;
+        }
+        return value->second.enum_payload[static_cast<std::size_t>(index)];
     }
 
     [[nodiscard]] std::optional<Value> literal_value(
