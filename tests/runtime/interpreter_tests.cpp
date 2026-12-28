@@ -731,6 +731,46 @@ fn main() -> i32 {
 )", 42, "struct contracts and structs inside tuples");
 }
 
+void test_enums_and_match_runtime() {
+    expect_exit(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn area_code(shape: Shape) -> i32 {
+    return match shape {
+        Shape::Circle(radius) => radius * radius,
+        Shape::Rect(width, height) => width + height,
+        Shape::Empty => 0,
+    };
+}
+
+fn main() -> i32 {
+    let circle: Shape = Shape::Circle(6);
+    let rect: Shape = Shape::Rect(20, 22);
+    let empty: Shape = Shape::Empty;
+    return area_code(circle) + area_code(rect) + area_code(empty);
+}
+)", 78, "enum payload construction and exhaustive match");
+
+    expect_exit(R"(
+enum Inner {
+    Wrapped(i32),
+    None,
+}
+
+fn main() -> i32 {
+    let value: Inner = Inner::Wrapped(42);
+    return match value {
+        Inner::Wrapped(number) => number,
+        Inner::None => 0,
+    };
+}
+)", 42, "enum binding pattern runtime");
+}
+
 void test_contracts() {
     expect_exit(R"(
 fn checked(x: i32) -> i32
@@ -790,6 +830,7 @@ int main() {
     test_tuples();
     test_arrays();
     test_structs();
+    test_enums_and_match_runtime();
     test_contracts();
 
     std::cout << "[PASS] interpreter tests\n";
