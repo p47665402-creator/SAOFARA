@@ -1006,6 +1006,24 @@ ast::ExprPtr Parser::parse_primary() {
     ast::ExprPtr expression = parse_atom();
 
     while (true) {
+        if (match(lexer::TokenType::As)) {
+            const lexer::Token as_token = previous();
+            ast::Type target_type = parse_type();
+            ast::CastExpr cast;
+            cast.operand = std::move(expression);
+            cast.target_type = std::move(target_type);
+            cast.as_span = as_token.span;
+            const support::SourceSpan base_span = cast.operand->span;
+            const support::SourceSpan target_span = previous().span;
+            expression = make_expr(
+                ast::Expr{
+                    support::SourceSpan{base_span.start, target_span.end},
+                    std::move(cast)
+                }
+            );
+            continue;
+        }
+
         if (match(lexer::TokenType::Dot)) {
             if (check(lexer::TokenType::Identifier)) {
                 const lexer::Token field = advance();
