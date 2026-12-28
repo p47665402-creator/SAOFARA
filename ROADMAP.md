@@ -205,7 +205,9 @@ instruction corpus. Focused lowering tests cover unit, single-payload and
 multi-payload variants. `enum.tag` and checked `enum.payload` instructions are
 now defined, validated against enum metadata, printed, exported by the protocol,
 and included in fuzz generation. Payload extraction traps on a runtime tag
-mismatch. IR evaluation, match CFG lowering, LLVM representation and
+mismatch. The focused IR test evaluator now executes enum construction, tag reads and
+checked payload extraction, and traps on a mismatched runtime tag. Match CFG
+lowering, production runtime integration, LLVM representation and
 native/interpreter differential tests remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
