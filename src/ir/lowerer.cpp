@@ -676,24 +676,6 @@ ValueId Lowerer::lower_match(
         return invalid_value;
     }
 
-    const Type enum_type = expression.scrutinee->type;
-    const auto definition = std::find_if(
-        module_.enums.begin(),
-        module_.enums.end(),
-        [&](const EnumDefinition& item) {
-            return item.name == enum_type.enum_name;
-        }
-    );
-    if (definition == module_.enums.end()) {
-        error(
-            diagnostics::ir_codes::lowering_failure,
-            "match enum declaration was not found",
-            expression.scrutinee->span,
-            "Every match scrutinee must reference a declared enum."
-        );
-        return invalid_value;
-    }
-
     struct ArmResult {
         BlockId block = invalid_block;
         ValueId value = invalid_value;
@@ -702,7 +684,6 @@ ValueId Lowerer::lower_match(
     BlockId test_block = current_block_;
 
     for (const auto& arm : expression.arms) {
-        current_block_ = test_block;
         if (!arm.pattern || !arm.body || test_block == invalid_block) {
             error(
                 diagnostics::ir_codes::lowering_failure,
@@ -713,22 +694,59 @@ ValueId Lowerer::lower_match(
             return invalid_value;
         }
 
-        const ast::Pattern& pattern = *arm.pattern;
-        ValueId condition = invalid_value;
+        const BlockId arm_block = function().add_block(
+            next_block_name("match.arm")
+        );
+        const BlockId next_test = function().add_block(
+            next_block_name("match.next")
+        );
+        Env arm_env = env;
 
-        if (pattern.kind == ast::Pattern::Kind::Wildcard ||
-            pattern.kind == ast::Pattern::Kind::Binding) {
-            condition = emit_bool_constant(true, pattern.span);
-        } else {
-            if (pattern.name != enum_type.enum_name ||
-                pattern.type.kind != TypeKind::Enum) {
+        auto lower_pattern = [&](auto&& self,
+                                 const ast::Pattern& pattern,
+                                 ValueId value,
+                                 BlockId success,
+                                 BlockId failure) -> bool {
+            if (pattern.kind == ast::Pattern::Kind::Wildcard) {
+                current_block_ = block() == nullptr ? invalid_block : current_block_;
+                emit_branch(success, pattern.span);
+                return true;
+            }
+
+            if (pattern.kind == ast::Pattern::Kind::Binding) {
+                arm_env[pattern.name] = Binding{
+                    value, invalid_value, pattern.type
+                };
+                emit_branch(success, pattern.span);
+                return true;
+            }
+
+            if (pattern.type.kind != TypeKind::Enum ||
+                pattern.name != pattern.type.enum_name) {
                 error(
                     diagnostics::ir_codes::lowering_failure,
-                    "match pattern enum does not match its scrutinee",
+                    "match pattern enum does not match its value",
                     pattern.span,
-                    "A variant pattern must refer to the scrutinee enum."
+                    "A nested variant pattern must match the enum type of its payload."
                 );
-                return invalid_value;
+                return false;
+            }
+
+            const auto definition = std::find_if(
+                module_.enums.begin(),
+                module_.enums.end(),
+                [&](const EnumDefinition& item) {
+                    return item.name == pattern.type.enum_name;
+                }
+            );
+            if (definition == module_.enums.end()) {
+                error(
+                    diagnostics::ir_codes::lowering_failure,
+                    "match enum declaration was not found",
+                    pattern.span,
+                    "Every variant pattern must reference a declared enum."
+                );
+                return false;
             }
 
             const auto variant = std::find_if(
@@ -745,7 +763,7 @@ ValueId Lowerer::lower_match(
                     pattern.variant_span,
                     "Every variant pattern must reference a declared enum variant."
                 );
-                return invalid_value;
+                return false;
             }
             if (variant->payload_types.size() != pattern.subpatterns.size()) {
                 error(
@@ -754,7 +772,7 @@ ValueId Lowerer::lower_match(
                     pattern.span,
                     "A variant pattern must contain one subpattern per payload field."
                 );
-                return invalid_value;
+                return false;
             }
 
             const ValueId tag = create_value(types::make_type(TypeKind::U32));
@@ -762,7 +780,7 @@ ValueId Lowerer::lower_match(
             read_tag.kind = InstructionKind::EnumTag;
             read_tag.type = types::make_type(TypeKind::U32);
             read_tag.result = tag;
-            read_tag.operands.push_back(scrutinee);
+            read_tag.operands.push_back(value);
             read_tag.span = pattern.span;
             emit(std::move(read_tag));
 
@@ -781,66 +799,81 @@ ValueId Lowerer::lower_match(
             tag_constant.span = pattern.span;
             emit(std::move(tag_constant));
 
-            condition = emit_binary(
+            const ValueId condition = emit_binary(
                 lexer::TokenType::EqualEqual,
                 tag,
                 expected_tag,
                 types::make_type(TypeKind::Bool),
                 pattern.span
             );
-        }
+            const BlockId payload_block = function().add_block(
+                next_block_name("match.payload")
+            );
+            emit_conditional_branch(
+                condition, payload_block, failure, pattern.span
+            );
+            current_block_ = payload_block;
 
-        const BlockId arm_block = function().add_block(
-            next_block_name("match.arm")
-        );
-        const BlockId next_test = function().add_block(
-            next_block_name("match.next")
-        );
+            if (pattern.subpatterns.empty()) {
+                emit_branch(success, pattern.span);
+                return true;
+            }
+
+            for (std::size_t index = 0;
+                 index < pattern.subpatterns.size();
+                 ++index) {
+                if (!pattern.subpatterns[index]) {
+                    error(
+                        diagnostics::ir_codes::lowering_failure,
+                        "match pattern contains an empty subpattern",
+                        pattern.span,
+                        "Every payload position must contain a valid pattern."
+                    );
+                    return false;
+                }
+
+                const ast::Pattern& subpattern = *pattern.subpatterns[index];
+                const BlockId continuation = index + 1 == pattern.subpatterns.size()
+                    ? success
+                    : function().add_block(next_block_name("match.payload.next"));
+
+                if (subpattern.kind == ast::Pattern::Kind::Wildcard) {
+                    emit_branch(continuation, subpattern.span);
+                } else {
+                    const ValueId payload = create_value(subpattern.type);
+                    Instruction extract;
+                    extract.kind = InstructionKind::EnumPayload;
+                    extract.type = subpattern.type;
+                    extract.result = payload;
+                    extract.operands.push_back(value);
+                    extract.symbol = pattern.variant;
+                    extract.literal.kind =
+                        ast::LiteralValue::Kind::UnsignedInteger;
+                    extract.literal.unsigned_integer = index;
+                    extract.span = subpattern.span;
+                    emit(std::move(extract));
+
+                    if (!self(self, subpattern, payload, continuation, failure)) {
+                        return false;
+                    }
+                }
+                current_block_ = continuation;
+            }
+            return true;
+        };
+
         current_block_ = test_block;
-        emit_conditional_branch(condition, arm_block, next_test, pattern.span);
+        if (!lower_pattern(
+                lower_pattern,
+                *arm.pattern,
+                scrutinee,
+                arm_block,
+                next_test
+            )) {
+            return invalid_value;
+        }
 
         current_block_ = arm_block;
-        Env arm_env = env;
-
-        if (pattern.kind == ast::Pattern::Kind::Binding) {
-            arm_env[pattern.name] = Binding{
-                scrutinee, invalid_value, pattern.type
-            };
-        } else if (pattern.kind == ast::Pattern::Kind::Variant) {
-            for (std::size_t index = 0; index < pattern.subpatterns.size(); ++index) {
-                const ast::Pattern& subpattern = *pattern.subpatterns[index];
-                if (subpattern.kind == ast::Pattern::Kind::Wildcard) {
-                    continue;
-                }
-                if (subpattern.kind != ast::Pattern::Kind::Binding) {
-                    error(
-                        diagnostics::ir_codes::unsupported_construct,
-                        "nested enum pattern lowering is not implemented yet",
-                        subpattern.span,
-                        "Nested patterns are accepted by semantic analysis but "
-                        "require recursive short-circuit pattern lowering."
-                    );
-                    return invalid_value;
-                }
-
-                const ValueId payload = create_value(subpattern.type);
-                Instruction extract;
-                extract.kind = InstructionKind::EnumPayload;
-                extract.type = subpattern.type;
-                extract.result = payload;
-                extract.operands.push_back(scrutinee);
-                extract.symbol = pattern.variant;
-                extract.literal.kind =
-                    ast::LiteralValue::Kind::UnsignedInteger;
-                extract.literal.unsigned_integer = index;
-                extract.span = subpattern.span;
-                emit(std::move(extract));
-                arm_env[subpattern.name] = Binding{
-                    payload, invalid_value, subpattern.type
-                };
-            }
-        }
-
         const ValueId arm_value = lower_expression(*arm.body, arm_env);
         if (arm.body->type.kind != TypeKind::Unit &&
             arm_value == invalid_value) {
