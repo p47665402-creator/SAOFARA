@@ -4,6 +4,7 @@
 #include "saofara/ir/ir.hpp"
 #include "saofara/types/numeric.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
