@@ -4,7 +4,7 @@ Document: Project Structure
 Version: 0.1.0
 Status: Initial Design
 Project: SAOFARA Programming Language
-Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, move ownership checking, immutable and mutable borrow checking, contracts and verification, SAO-IR, optimizer, LLVM backend, reference interpreter)
+Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, move ownership checking, immutable and mutable borrow checking, contracts and verification, SAO-IR, optimizer, LLVM backend, reference interpreter, JSON/JSONL compiler protocol)
 Target Language: C++20
 Planned Build System: CMake
 Planned Compiler Backend: LLVM
@@ -17,7 +17,7 @@ This document defines the proposed directory structure and organization of the S
 
 It establishes a maintainable foundation for implementing the SAOFARA compiler and its supporting tools.
 
-This document describes the intended project organization. The lexer, parser, AST, semantic analyzer, type checker, move-ownership checker, immutable `&str` and mutable `&mut str` borrow checker, typed SAO-IR, IR validator, IR printer, optimizer, contract verifier, textual LLVM backend, reference interpreter and the check/verify/run/dump/native CLI commands are implemented. Explicit lifetime annotations, modules, the standard library and the package manager are not implemented.
+This document describes the intended project organization. The lexer, parser, AST, semantic analyzer, type checker, move-ownership checker, immutable `&str` and mutable `&mut str` borrow checker, typed SAO-IR, IR validator, IR printer, optimizer, contract verifier, textual LLVM backend, reference interpreter, the check/verify/run/inspect/capabilities/dump/native CLI commands and the versioned machine-readable compiler protocol are implemented. Explicit lifetime annotations, modules, the standard library, the package manager and source formatting are not implemented.
 
 2. Design Principles
 
@@ -66,6 +66,7 @@ SAOFARA/
 ├── include/
 ├── src/
 ├── tests/
+├── schema/
 ├── examples/
 ├── tools/
 ├── scripts/
@@ -84,6 +85,8 @@ The "docs/" directory should contain developer documentation and architectural r
 Proposed structure:
 
 docs/
+├── agent/
+│   └── protocol.md
 ├── architecture/
 ├── compiler/
 ├── language/
@@ -115,6 +118,7 @@ include/
     ├── backend/
     ├── diagnostics/
     ├── runtime/
+    ├── protocol/
     └── support/
 
 Headers should expose only the interfaces required by their consumers.
@@ -139,6 +143,7 @@ src/
 ├── backend/
 ├── diagnostics/
 ├── runtime/
+├── protocol/
 └── support/
 
 Each subsystem should have a clearly defined responsibility.
@@ -370,6 +375,7 @@ tests/
 ├── verification/
 ├── ir/
 ├── backend/
+├── protocol/
 ├── diagnostics/
 ├── regression/
 └── CMakeLists.txt
@@ -644,23 +650,26 @@ Implemented elements:
 - Primitive types and checked integer arithmetic.
 - Move ownership checking for the move-only `str` type, including explicit
   `move`, use-after-move rejection and control-flow ownership merging.
+- Immutable `&str` and exclusive mutable `&mut str` borrow checking.
 - Function contracts, constant proof-status reporting and runtime enforcement.
 - Reference tree-walking interpreter with runtime traps.
 - Diagnostics with stable SAO-LEX, SAO-PARSE, SAO-SEM, SAO-TYPE, SAO-NUM,
-  SAO-OWN, SAO-RUN, SAO-VER and SAO-IR identifiers.
+  SAO-OWN, SAO-RUN, SAO-VER, SAO-IR and SAO-AGENT identifiers.
 - Typed SAO-IR lowering with SSA locals, phi nodes, global initialization,
-  CFG/type/dominance validation, textual printing and an optimizer.
-- CLI commands: check, verify, run, --dump-tokens, --dump-ast, --dump-ir and
-  --dump-ir-opt.
+  CFG/type/dominance validation, textual printing, JSON export and an optimizer.
+- Textual LLVM backend with native object and executable emission.
+- Versioned JSON/JSONL protocol, program inspection and JSONL request transport.
+- CLI commands: check, verify, run, inspect, capabilities, --dump-tokens,
+  --dump-ast, --dump-ir, --dump-ir-opt and native emission commands.
 - Automated build and test workflow.
-- Lexer, parser, semantic, ownership, verification, interpreter, IR and CLI
-  integration tests.
+- Lexer, parser, semantic, ownership, verification, interpreter, IR, protocol,
+  backend and CLI integration tests.
 
 Planned elements:
 
 - Explicit lifetime annotations, allocation and drop.
 - Modules, standard library and package manager.
-- JSON diagnostic protocol and AI-native tooling.
+- Source formatter, patch validation and source maps.
 - Remaining project directories and tools.
 
 This specification defines the proposed repository organization. Only the elements listed as implemented are present.

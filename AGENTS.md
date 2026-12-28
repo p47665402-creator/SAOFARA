@@ -23,6 +23,9 @@ with SSA locals and phi nodes, and a reference tree-walking runtime for the
 - contract verification: `include/saofara/verify`, `src/verify`
 - textual LLVM backend with checked integer helpers, traps and native output:
   `include/saofara/backend`, `src/backend`
+- machine-readable protocol with JSON/JSONL diagnostics, inspection,
+  structured IR export and JSONL transport:
+  `include/saofara/protocol`, `src/protocol`
 - AST printer: `include/saofara/ast/ast_printer.hpp`, `src/ast`
 - CLI: `src/main.cpp`
 
@@ -36,10 +39,13 @@ both immutable `&str` and exclusive mutable `&mut str` references are supported.
 Borrows are checked with lexical lifetimes: moving or assigning a borrowed owner
 is rejected, conflicting borrows are rejected, references cannot escape through
 returns or globals, and reference bindings cannot be reassigned. Writes through
-`&mut str` work in the interpreter, SAO-IR and native backend. Explicit lifetime
-annotations, allocation, drop, modules, the standard library, the package
-manager and the JSON diagnostic protocol are not implemented. The milestone plan
-is in `ROADMAP.md`; the backend contract is in
+`&mut str` work in the interpreter, SAO-IR and native backend. The compiler
+exports a versioned machine-readable protocol: JSON and JSONL diagnostics,
+program inspection, structured SAO-IR JSON and a local JSONL request transport.
+Explicit lifetime annotations, allocation, drop, modules, the standard library,
+the package manager and source formatting are not implemented. The protocol
+implementation reference is `docs/agent/protocol.md`; the milestone plan is in
+`ROADMAP.md`; the backend contract is in
 `NATIVE_BACKEND_SPECIFICATION.md` and the contract model is in
 `VERIFICATION_SPECIFICATION.md`.
 
@@ -63,6 +69,12 @@ build/saofara --dump-tokens FILE
 build/saofara --dump-ast FILE
 build/saofara --dump-ir FILE
 build/saofara --dump-ir-opt FILE
+build/saofara inspect FILE
+build/saofara capabilities
+build/saofara check FILE --diagnostics-format=json
+build/saofara check FILE --diagnostics-format=jsonl
+build/saofara --dump-ir FILE --ir-format=json
+build/saofara --protocol=jsonl
 ```
 
 `run` returns the `i32` value returned by `main` as the process exit status.
@@ -116,6 +128,7 @@ Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
 - `SAO-RUN-001..005`
 - `SAO-VER-001..002`
 - `SAO-IR-001..003`
+- `SAO-AGENT-001..007`
 
 Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 
@@ -129,6 +142,8 @@ Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 - `tests/ir/ir_tests.cpp`
 - `tests/verify/verifier_tests.cpp`
 - `tests/ir/ir_eval.hpp` evaluates IR for differential optimizer tests
+- `tests/protocol/protocol_tests.cpp` tests JSON, protocol, inspection and IR export
+- `tests/protocol/requests.jsonl` and `responses.jsonl` lock down the JSONL protocol
 - `tests/backend/llvm_backend_tests.cpp` emits and runs native code
 - `tests/cli/*.sao` plus CMake driver scripts
 - `tests/support/test_support.hpp` compiles a source string through lexer, parser

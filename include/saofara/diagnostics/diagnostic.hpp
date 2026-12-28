@@ -190,6 +190,18 @@ inline constexpr std::string_view unsupported_construct = "SAO-IR-003";
 
 } // namespace ir_codes
 
+namespace agent_codes {
+
+inline constexpr std::string_view invalid_request = "SAO-AGENT-001";
+inline constexpr std::string_view unsupported_protocol = "SAO-AGENT-002";
+inline constexpr std::string_view invalid_json = "SAO-AGENT-003";
+inline constexpr std::string_view unsupported_operation = "SAO-AGENT-004";
+inline constexpr std::string_view format_not_supported = "SAO-AGENT-005";
+inline constexpr std::string_view source_unavailable = "SAO-AGENT-006";
+inline constexpr std::string_view internal_error = "SAO-AGENT-007";
+
+} // namespace agent_codes
+
 } // namespace saofara::diagnostics
 
 #endif // SAOFARA_DIAGNOSTICS_DIAGNOSTIC_HPP

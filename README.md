@@ -30,12 +30,15 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
   rejection and writes through the reference in the interpreter, SAO-IR and
   native backend;
 - CLI commands for checking, verifying, running, token dumping, AST dumping,
-  IR dumping, optimized IR dumping and native compilation.
+  IR dumping, optimized IR dumping and native compilation;
+- versioned machine-readable compiler protocol with JSON/JSONL diagnostics,
+  program inspection, structured SAO-IR export and a JSONL request transport.
 
 Not implemented yet: explicit lifetime annotations, allocation, drop, modules,
-standard library, package manager and the JSON diagnostic protocol. See [`ROADMAP.md`](ROADMAP.md) for the
-milestone plan, [`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md)
-for the backend contract and
+standard library, package manager and source formatting. See
+[`ROADMAP.md`](ROADMAP.md) for the milestone plan,
+[`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md) for the
+backend contract and
 [`VERIFICATION_SPECIFICATION.md`](VERIFICATION_SPECIFICATION.md) for contracts
 and proof-status reporting.
 
@@ -68,6 +71,12 @@ build/saofara --dump-tokens program.sao
 build/saofara --dump-ast program.sao
 build/saofara --dump-ir program.sao
 build/saofara --dump-ir-opt program.sao
+build/saofara inspect program.sao
+build/saofara capabilities
+build/saofara check program.sao --diagnostics-format=json
+build/saofara check program.sao --diagnostics-format=jsonl
+build/saofara --dump-ir program.sao --ir-format=json
+build/saofara --protocol=jsonl
 build/saofara --help
 ```
 
@@ -87,6 +96,33 @@ executes the program with the reference interpreter; the `i32` returned by
 `main` becomes the process exit status. `--run-native` performs the same
 execution through the LLVM backend. Contracts are enforced by both execution
 paths.
+
+## Machine-readable interface
+
+The compiler protocol is versioned independently from the language version.
+Every message carries `protocol_version`, `language`, `language_version`,
+`request_id` and `kind`. Human output remains the default.
+
+- `--diagnostics-format=json` emits one response object with structured
+  diagnostics.
+- `--diagnostics-format=jsonl` streams one diagnostic object per line followed
+  by a final response object.
+- `inspect FILE` exports capabilities, primitive types, globals, functions,
+  parameters, local symbols and source spans.
+- `--dump-ir FILE --ir-format=json` and the same option with `--dump-ir-opt`
+  export typed SAO-IR as JSON, without pointers, addresses or timestamps.
+- `capabilities` reports the supported operations, compiler stages, backends
+  and language features.
+- `--protocol=jsonl` reads one request object per line on standard input and
+  writes one response object per line on standard output. The supported
+  operations are `analyze`, `compile`, `validate`, `diagnostics`, `inspect` and
+  `capabilities`. `format` is recognized but returns `SAO-AGENT-005` until the
+  formatter is implemented.
+
+The implementation reference is
+[`docs/agent/protocol.md`](docs/agent/protocol.md) and the compatibility schema
+is [`schema/saofara-protocol-1.0.schema.json`](schema/saofara-protocol-1.0.schema.json).
+Protocol error codes are `SAO-AGENT-001..007`.
 
 ## Language core (0.1.0)
 
@@ -164,7 +200,8 @@ phase and an explanation. The implemented registries are:
 - `SAO-RUN-001..005`: runtime failures, including contract violations;
 - `SAO-OWN-001..015`: ownership transfer, borrow checking and reference safety;
 - `SAO-VER-001..002`: contract verification status and violations;
-- `SAO-IR-001..003`: IR lowering and validation failures.
+- `SAO-IR-001..003`: IR lowering and validation failures;
+- `SAO-AGENT-001..007`: machine protocol requests, transport and operation errors.
 
 ## Repository layout
 
@@ -178,6 +215,8 @@ include/saofara/runtime     values and reference interpreter
 include/saofara/ir          typed SAO-IR, lowering, validator and printer
 include/saofara/verify      contract verification engine
 include/saofara/backend     textual LLVM backend interface
+include/saofara/protocol    JSON writer/parser, exports and JSONL transport
+schema                      versioned machine protocol JSON Schema
 include/saofara/diagnostics diagnostic model and code registry
 src/                        implementation files
 tests/lexer                 lexer unit tests
@@ -201,7 +240,7 @@ tests/cli                   CLI integration fixtures and CMake checks
 4. Contracts and verification engine: contract slice, `str` ownership, and
    immutable `&str` and mutable `&mut str` borrow checking implemented;
    explicit lifetime annotations remain.
-5. Modules, standard library, package manager and AI agent protocol.
+5. Modules, standard library, package manager, source formatter and advanced AI tooling.
 
 The detailed milestone plan, exit criteria and non-goals are in
 [`ROADMAP.md`](ROADMAP.md).

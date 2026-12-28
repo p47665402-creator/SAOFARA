@@ -165,40 +165,47 @@ The exact terminal presentation may evolve without changing diagnostic identifie
 
 9. Machine-Readable Diagnostics
 
-SAOFARA must support structured diagnostic output.
+SAOFARA supports structured diagnostic output.
 
-The initial machine-readable format is JSON.
+The machine-readable format is JSON. For streaming output, the compiler uses
+JSON Lines (JSONL), with one complete JSON object per line.
 
-For streaming output, the compiler may use JSON Lines (JSONL), with one complete JSON object per line.
+Every diagnostic message carries the protocol envelope:
 
-Example:
-
+```json
 {
-  "schema_version": "1.0",
-  "code": "SAO-TYPE-001",
-  "severity": "error",
-  "message": "Incompatible types",
-  "phase": "type_checking",
-  "source": {
-    "file": "src/main.sao",
+  "protocol_version": "1.0",
+  "language": "SAOFARA",
+  "language_version": "0.1.0",
+  "request_id": "req-001",
+  "kind": "diagnostic",
+  "diagnostic": {
+    "code": "SAO-TYPE-001",
+    "severity": "error",
+    "phase": "type_checking",
+    "message": "type mismatch",
+    "explanation": "SAOFARA 0.1.0 uses strong static typing.",
+    "source": "src/main.sao",
     "range": {
-      "start": {
-        "line": 8,
-        "column": 19
-      },
-      "end": {
-        "line": 8,
-        "column": 24
-      }
-    }
-  },
-  "explanation": "The expression combines incompatible numeric types.",
-  "suggestions": []
+      "start": { "offset": 120, "line": 8, "column": 19 },
+      "end": { "offset": 125, "line": 8, "column": 24 }
+    },
+    "related": [],
+    "suggestions": [
+      { "message": "SAOFARA 0.1.0 uses strong static typing." }
+    ]
+  }
 }
+```
 
-The JSON schema version identifies the structure of the diagnostic protocol.
+`--diagnostics-format=json` emits one response object whose `result` contains
+`valid` and `diagnostics`. `--diagnostics-format=jsonl` emits one diagnostic
+message per line followed by one final response object. The response envelope
+also carries `operation` and `status`.
 
-It is independent of the language version.
+The compatibility schema is
+`schema/saofara-protocol-1.0.schema.json`. The protocol version identifies the
+structure and is independent of the language version.
 
 10. Related Diagnostics
 
@@ -383,9 +390,20 @@ Code| Description
 SAO-VER-001| Contract is false for every execution
 SAO-VER-002| Contract requires runtime checking
 
+15.10 Agent Protocol Diagnostics
+
+Code| Description
+SAO-AGENT-001| Invalid machine protocol request
+SAO-AGENT-002| Unsupported protocol version
+SAO-AGENT-003| Invalid JSON request
+SAO-AGENT-004| Unsupported protocol operation
+SAO-AGENT-005| Source formatting is not supported
+SAO-AGENT-006| Requested source is unavailable
+SAO-AGENT-007| Internal protocol failure
+
 Additional categories require dedicated diagnostic definitions before implementation.
 
-15.10 Current Implementation Note
+15.11 Current Implementation Note
 
 The reference compiler emits SAO-TYPE-006 for numeric literal range errors and
 keeps SAO-NUM-005 reserved. Runtime integer traps reuse SAO-NUM-001 through
@@ -396,6 +414,11 @@ contracts. Ownership and borrow analysis emits SAO-OWN-001 through SAO-OWN-015
 during semantic analysis, before IR lowering. SAO-OWN-013 covers both
 directions of mutable/immutable borrow conflicts, SAO-OWN-014 rejects `&mut` of
 a non-mutable owner and SAO-OWN-015 rejects `&mut` of a mutable global.
+JSON diagnostics serialize every diagnostic with its code, severity, phase,
+message, explanation, source, range, related locations and suggestions. Related
+locations are currently an empty array. The compiler exposes the explanation as
+a prose suggestion; structured replacements are reserved for a later
+formatter/patch protocol.
 
 16. Testing Requirements
 
@@ -420,11 +443,13 @@ Tests must verify both the diagnostic content and its structured representation.
 
 The compiler implements structured in-memory diagnostics with stable
 identifiers, severity, phase, source range, explanation and human-readable
-terminal output. Lexer, parser, semantic, type, numeric, runtime and SAO-IR
-diagnostics are covered by unit and CLI tests.
+terminal output. Lexer, parser, semantic, type, numeric, runtime, ownership,
+verification and SAO-IR diagnostics are covered by unit and CLI tests.
 
-The JSON and JSONL protocols, related locations, correction suggestions and
-the AI agent diagnostic interface are not implemented yet.
+JSON and JSONL diagnostic protocols are implemented with a versioned schema,
+request identifiers and deterministic output. Related locations are reserved as
+empty arrays. Suggestions currently carry the diagnostic explanation as prose;
+structured replacement ranges and patch suggestions are future work.
 
 All diagnostic rules must continue to be validated through compiler tests,
 protocol tests and regression tests.

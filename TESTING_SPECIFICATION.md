@@ -824,6 +824,7 @@ Implemented components:
 - Contract verification tests.
 - Move ownership and use-after-move tests.
 - Native backend differential tests.
+- Machine protocol unit, schema-fixture and CLI compatibility tests.
 - CLI integration tests.
 - GitHub Actions continuous integration.
 - ASan/UBSan and `-Werror` build checks.
@@ -834,6 +835,17 @@ Implemented for the 0.1.0 memory-safety subset:
   tests in the ownership and CLI suites;
 - interpreter, SAO-IR and native differential coverage for accepted `&mut str`
   programs.
+
+Implemented for compiler protocol 1.0:
+
+- JSON writer/parser round-trip and rejection tests;
+- diagnostic envelope, span and suggestion schema tests;
+- inspection and structured IR export determinism tests;
+- JSONL request/response fixtures in `tests/protocol/requests.jsonl` and
+  `tests/protocol/responses.jsonl`;
+- CLI checks for JSON diagnostics, JSONL streaming, inspection, IR JSON,
+  capabilities and the JSONL transport;
+- protocol schema parsing in `schema/saofara-protocol-1.0.schema.json`.
 
 Not yet implemented:
 

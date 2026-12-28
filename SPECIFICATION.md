@@ -92,21 +92,20 @@ Memory safety violations must be detected whenever possible during compilation.
 
 6. AI-Native Agent Interface
 
-SAOFARA will provide a machine-readable interface for coding agents.
+SAOFARA provides a versioned JSON/JSONL interface for coding agents.
 
-Planned capabilities include:
+Implemented capabilities include:
 
-- Project inspection.
-- Symbol discovery.
-- Type information.
-- API schema export.
-- Structured diagnostics.
-- Code validation.
-- Test execution.
-- Change analysis.
-- Patch validation.
+- project inspection with capabilities, types, globals, functions and symbols;
+- type information for declarations and typed SAO-IR values;
+- structured diagnostics with stable codes, phases, spans and suggestions;
+- source analysis, validation and compilation requests;
+- structured SAO-IR export;
+- JSONL request-response correlation and capability discovery.
 
-The interface will initially use a versioned JSON/JSONL protocol.
+API schema export, test execution, change analysis and patch validation remain
+planned. The protocol schema is
+`schema/saofara-protocol-1.0.schema.json`.
 
 7. Verification Engine
 
@@ -251,9 +250,11 @@ explicit `move`, use-after-move rejection and ownership-state merging across
 control flow. Immutable `&str` and exclusive mutable `&mut str` references are
 implemented with lexical borrow checking: owners cannot be moved or assigned
 while borrowed, conflicting borrows are rejected, and references cannot escape
-through returns or globals. Explicit lifetime annotations, allocation, drop, a
-production runtime, the standard library and a complete formal verification
-system are not currently claimed to exist.
+through returns or globals. The versioned compiler protocol exports JSON/JSONL
+diagnostics, inspection data, structured SAO-IR and JSONL request responses.
+Explicit lifetime annotations, allocation, drop, source formatting, a production
+runtime, the standard library and a complete formal verification system are not
+currently claimed to exist.
 
 17. Core Mission
 

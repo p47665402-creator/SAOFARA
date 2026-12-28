@@ -44,11 +44,13 @@ Implemented and covered by CTest:
 - textual LLVM backend behind `SAOFARA_ENABLE_LLVM`, native execution,
   object/executable emission and differential tests;
 - reference tree-walking interpreter;
-- CLI commands `check`, `verify`, `run`, `--dump-tokens`, `--dump-ast`,
-  `--dump-ir`, `--dump-ir-opt`, `--emit-llvm`, `--emit-object`, `--emit-exe`
-  and `--run-native`;
-- stable diagnostics, CLI fixtures, GitHub Actions CI, `-Werror` builds and
-  ASan/UBSan builds.
+- CLI commands `check`, `verify`, `run`, `inspect`, `capabilities`,
+  `--dump-tokens`, `--dump-ast`, `--dump-ir`, `--dump-ir-opt`, `--emit-llvm`,
+  `--emit-object`, `--emit-exe` and `--run-native`;
+- versioned machine-readable protocol with JSON/JSONL diagnostics, program
+  inspection, structured SAO-IR export and JSONL request transport;
+- stable diagnostics, protocol schema fixtures, CLI fixtures, GitHub Actions
+  CI, `-Werror` builds and ASan/UBSan builds.
 
 The reference interpreter remains the semantic oracle. The native backend must
 match its observable behavior.
@@ -66,7 +68,7 @@ match its observable behavior.
 | Interoperability | none | C ABI/FFI, system interfaces, dynamic libraries | M10 |
 | Standard library | none | core, string, math, collections, io, filesystem, system, time, concurrency | M11 |
 | Packaging | none | manifests, resolver, lockfile, registry, signatures, cache, workspaces | M12 |
-| AI-native interface | text CLI | JSON/JSONL diagnostics, type/IR inspection, protocol server, patch validation, source maps | M5, M13 |
+| AI-native interface | text CLI, JSON/JSONL diagnostics, inspect, structured IR export, JSONL transport | source formatter, patch validation, source maps, richer protocol actions | M5, M13 |
 | Tooling | CMake/CTest/CI | formatter, linter, LSP, editor integration, docs generation, benchmarks | M13 |
 | Verification | constant contract proofs | invariants, interprocedural proofs, ownership/effect verification, proof certificates | M14 |
 | Security | memory-safety subset | unsafe audit, capabilities, permissions, dependency integrity, fuzzing, security suite | M14 |
@@ -145,7 +147,11 @@ Exit criteria:
 
 ### M5. Machine-Readable Compiler Protocol
 
-Status: planned. `AI_AGENT_INTERFACE.md` is a design document.
+Status: done for protocol 1.0. JSON and JSONL diagnostics, program inspection,
+structured SAO-IR export, capabilities and the local JSONL request transport are
+implemented and covered by unit, schema-fixture and CLI compatibility tests.
+The `format` operation is recognized but returns `SAO-AGENT-005` until the
+source formatter is implemented in M13.
 
 Goal: expose diagnostics, types, IR and compiler capabilities to agents and
 tools without scraping human text.
@@ -171,6 +177,16 @@ Exit criteria:
 - human output remains unchanged by default;
 - protocol schema is versioned and documented;
 - no output contains unstable pointers, addresses or timestamps.
+
+Implementation notes:
+
+- protocol version `1.0`, independent of language version `0.1.0`;
+- every diagnostic and response carries protocol, language and request
+  identifiers;
+- `schema/saofara-protocol-1.0.schema.json` is the compatibility contract;
+- `tests/protocol/requests.jsonl` and `responses.jsonl` lock down the transport
+  format;
+- `format` remains a structured unsupported-operation response.
 
 ### M6. Composite Data Types and Pattern Matching
 

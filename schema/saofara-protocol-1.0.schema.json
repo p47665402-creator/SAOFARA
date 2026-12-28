@@ -1,0 +1,292 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://saofara.dev/schema/compiler-protocol-1.0.schema.json",
+  "title": "SAOFARA compiler protocol 1.0",
+  "description": "Versioned machine-readable messages emitted by the SAOFARA compiler.",
+  "oneOf": [
+    { "$ref": "#/$defs/diagnostic_message" },
+    { "$ref": "#/$defs/response" }
+  ],
+  "$defs": {
+    "protocol_envelope": {
+      "type": "object",
+      "required": [
+        "protocol_version",
+        "language",
+        "language_version",
+        "request_id",
+        "kind"
+      ],
+      "properties": {
+        "protocol_version": { "const": "1.0" },
+        "language": { "const": "SAOFARA" },
+        "language_version": { "const": "0.1.0" },
+        "request_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Identifier of the originating request."
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["diagnostic", "response"]
+        }
+      }
+    },
+    "source_position": {
+      "type": "object",
+      "required": ["offset", "line", "column"],
+      "properties": {
+        "offset": { "type": "integer", "minimum": 0 },
+        "line": { "type": "integer", "minimum": 1 },
+        "column": { "type": "integer", "minimum": 1 }
+      },
+      "additionalProperties": false
+    },
+    "span": {
+      "type": "object",
+      "required": ["start", "end"],
+      "properties": {
+        "start": { "$ref": "#/$defs/source_position" },
+        "end": { "$ref": "#/$defs/source_position" }
+      },
+      "additionalProperties": false
+    },
+    "related_location": {
+      "type": "object",
+      "required": ["message", "span"],
+      "properties": {
+        "message": { "type": "string" },
+        "source": { "type": "string" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "suggestion": {
+      "type": "object",
+      "required": ["message"],
+      "properties": {
+        "message": { "type": "string" },
+        "replacement": { "type": "string" },
+        "span": { "$ref": "#/$defs/span" }
+      }
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": [
+        "code",
+        "severity",
+        "phase",
+        "message",
+        "explanation",
+        "source",
+        "range",
+        "related",
+        "suggestions"
+      ],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^SAO-[A-Z]+-[0-9]{3}$"
+        },
+        "severity": {
+          "type": "string",
+          "enum": ["error", "warning", "information"]
+        },
+        "phase": {
+          "type": "string",
+          "enum": [
+            "lexical_analysis",
+            "parsing",
+            "semantic_analysis",
+            "type_checking",
+            "numeric_validation",
+            "memory_analysis",
+            "verification",
+            "code_generation",
+            "build",
+            "runtime",
+            "internal"
+          ]
+        },
+        "message": { "type": "string" },
+        "explanation": { "type": "string" },
+        "source": { "type": "string" },
+        "range": { "$ref": "#/$defs/span" },
+        "related": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/related_location" }
+        },
+        "suggestions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/suggestion" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "diagnostic_message": {
+      "type": "object",
+      "required": [
+        "protocol_version",
+        "language",
+        "language_version",
+        "request_id",
+        "kind",
+        "diagnostic"
+      ],
+      "properties": {
+        "protocol_version": { "const": "1.0" },
+        "language": { "const": "SAOFARA" },
+        "language_version": { "const": "0.1.0" },
+        "request_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "diagnostic" },
+        "diagnostic": { "$ref": "#/$defs/diagnostic" }
+      },
+      "additionalProperties": false
+    },
+    "agent_error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^SAO-AGENT-[0-9]{3}$"
+        },
+        "message": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "response": {
+      "type": "object",
+      "required": [
+        "protocol_version",
+        "language",
+        "language_version",
+        "request_id",
+        "kind",
+        "operation",
+        "status"
+      ],
+      "properties": {
+        "protocol_version": { "const": "1.0" },
+        "language": { "const": "SAOFARA" },
+        "language_version": { "const": "0.1.0" },
+        "request_id": { "type": "string", "minLength": 1 },
+        "kind": { "const": "response" },
+        "operation": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Echo of the requested operation, or 'unknown' for invalid requests."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["success", "error"]
+        },
+        "result": { "type": "object" },
+        "error": { "$ref": "#/$defs/agent_error" }
+      },
+      "additionalProperties": false,
+      "if": {
+        "properties": { "status": { "const": "success" } }
+      },
+      "then": {
+        "required": ["result"],
+        "not": { "required": ["error"] }
+      },
+      "else": {
+        "required": ["error"],
+        "not": { "required": ["result"] }
+      }
+    },
+    "capabilities": {
+      "type": "object",
+      "required": [
+        "diagnostic_formats",
+        "protocol_transport",
+        "operations",
+        "compiler_stages",
+        "backends",
+        "language_features"
+      ],
+      "properties": {
+        "diagnostic_formats": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "protocol_transport": { "type": "string" },
+        "operations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "supported"],
+            "properties": {
+              "name": { "type": "string" },
+              "supported": { "type": "boolean" }
+            }
+          }
+        },
+        "compiler_stages": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "backends": {
+          "type": "object",
+          "required": ["interpreter", "sao_ir", "llvm"],
+          "properties": {
+            "interpreter": { "type": "boolean" },
+            "sao_ir": { "type": "boolean" },
+            "llvm": { "type": "boolean" }
+          }
+        },
+        "language_features": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "program_inspection": {
+      "type": "object",
+      "required": [
+        "source",
+        "capabilities",
+        "types",
+        "globals",
+        "functions",
+        "symbols"
+      ],
+      "properties": {
+        "source": { "type": "string" },
+        "capabilities": { "$ref": "#/$defs/capabilities" },
+        "types": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "globals": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "functions": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "symbols": {
+          "type": "array",
+          "items": { "type": "object" }
+        }
+      }
+    },
+    "ir_module": {
+      "type": "object",
+      "required": ["source", "globals", "functions"],
+      "properties": {
+        "source": { "type": "string" },
+        "globals": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "functions": {
+          "type": "array",
+          "items": { "type": "object" }
+        }
+      }
+    }
+  }
+}

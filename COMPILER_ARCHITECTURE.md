@@ -78,6 +78,12 @@ VERIFICATION ENGINE
 
 Each stage must validate its input before passing data to the next stage.
 
+The compiler driver also exposes a machine protocol side channel. It serializes
+diagnostics, inspection data and typed SAO-IR as JSON, and can serve JSONL
+requests without changing the semantic pipeline. Human-readable output remains
+the default. The protocol layer never replaces semantic analysis or IR
+validation; it reports their results.
+
 A failed mandatory stage must prevent invalid output from being generated.
 
 3.1 Implemented reference pipeline
@@ -455,14 +461,15 @@ This document defines the initial compiler architecture.
 
 The lexer, recursive-descent parser, AST, semantic analyzer, type checker,
 move-ownership checker, constant folder, typed SAO-IR, SSA lowering for locals,
-IR validator, textual IR printer, optimizer, textual LLVM backend and reference
-tree-walking interpreter are implemented in C++20. They have unit tests, CLI integration
-tests, differential interpreter tests, native differential tests and stable
+IR validator, textual IR printer, optimizer, textual LLVM backend, reference
+tree-walking interpreter and machine-readable protocol layer are implemented in
+C++20. They have unit tests, CLI integration tests, differential interpreter
+tests, native differential tests, protocol schema fixtures and stable
 diagnostics.
 
-Explicit lifetime annotations, modules, the standard library and the package
-manager are not implemented. Immutable `&str` and mutable `&mut str` borrowing
-are implemented and checked in the semantic analyzer.
+Explicit lifetime annotations, modules, the standard library, the package
+manager and source formatting are not implemented. Immutable `&str` and mutable
+`&mut str` borrowing are implemented and checked in the semantic analyzer.
 
 All remaining components require independent technical specifications,
 implementation and validation.
@@ -482,14 +489,14 @@ Future specifications must define:
 7. SAO-IR specification.
 8. Optimization rules.
 9. LLVM lowering rules.
-10. Compiler command-line interface.
-11. Build system.
-12. Compiler testing framework.
+10. Source formatter and patch protocol.
+11. Compiler service architecture and cancellation.
+12. Compiler testing framework expansion.
 
 ---
 
 Project: SAOFARA
 Document: Official Compiler Architecture Specification
 Version: 0.1.0
-Status: Initial Design
+Status: Partially Implemented
 Repository: p47665402-creator/SAOFARA

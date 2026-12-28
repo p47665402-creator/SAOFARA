@@ -277,8 +277,10 @@ later global is read.
 
 ## 9. Textual form
 
-The textual form is intended for tests, debugging and agent inspection. It is
-not yet a stable serialization format.
+The textual form is intended for tests, debugging and agent inspection. Its
+grammar is stable enough for regression tests but it is not the machine
+serialization contract. The versioned JSON export is the stable structured
+form.
 
 ```text
 module saofara-ir 0.1.0
@@ -295,6 +297,26 @@ bb0: ; entry
 
 Block labels are `bbN`. Values are `%vN`. The printer is deterministic for a
 given module.
+
+### 9.1 JSON export
+
+`saofara --dump-ir FILE --ir-format=json` and
+`saofara --dump-ir-opt FILE --ir-format=json` export the validated module as a
+versioned protocol response. The `ir` object contains:
+
+- `source`;
+- `globals` with `name`, `type`, `mutable` and `span`;
+- `functions` with `name`, `return_type`, `entry`, `parameters`, `values` and
+  `blocks`;
+- blocks with stable `bbN` identifiers, instruction arrays, terminators and
+  spans;
+- instructions with `kind`, optional `result`, `type`, `op`, `symbol`,
+  `operands`, `literal`, `incoming` and `span`.
+
+Value identifiers are integers scoped to the containing function. Block
+references use `bbN` labels. The export contains no pointers, addresses or
+timestamps and is deterministic for a given validated module. The JSON schema is
+`schema/saofara-protocol-1.0.schema.json`.
 
 ## 10. Validation
 
@@ -421,8 +443,9 @@ targets are identical and bypasses empty branch blocks. Dead-block elimination
 removes blocks unreachable from the entry, remaps block identifiers and drops
 phi edges from removed predecessors.
 
-The command `saofara --dump-ir-opt FILE` validates, optimizes, validates again
-and prints the result. The optimizer is covered by differential tests that
+The commands `saofara --dump-ir-opt FILE` and
+`saofara --dump-ir-opt FILE --ir-format=json` validate, optimize, validate
+again and print the result. The optimizer is covered by differential tests that
 evaluate unoptimized and optimized IR and compare both with the reference
 interpreter.
 

@@ -420,14 +420,16 @@ copyable and do not transfer ownership. Mutable string references (`&mut str`)
 are exclusive, move-only and write through to their owner. Lifetimes are
 inferred lexically and references cannot escape.
 
-The JSON type-information interface, explicit lifetime annotations and the
-advanced extensions listed in section 18 are not implemented. All rules continue
-to be validated through compiler tests and regression tests.
+Machine-readable type information is exported by `saofara inspect FILE` for
+declarations and by structured SAO-IR export for typed values. Explicit lifetime
+annotations and the advanced extensions listed in section 18 are not
+implemented. All rules continue to be validated through compiler tests and
+regression tests.
 
 ---
 
 Project: SAOFARA
 Document: Official Type System Specification
 Version: 0.1.0
-Status: Initial Design
+Status: Partially Implemented
 Repository: p47665402-creator/SAOFARA

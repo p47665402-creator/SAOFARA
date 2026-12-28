@@ -1,0 +1,520 @@
+#include "saofara/protocol/compiler.hpp"
+#include "saofara/protocol/export.hpp"
+#include "saofara/protocol/json.hpp"
+#include "saofara/protocol/transport.hpp"
+
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <string_view>
+
+#ifndef SAOFARA_SOURCE_DIR
+#error "SAOFARA_SOURCE_DIR must be defined for protocol tests"
+#endif
+
+namespace {
+
+void fail(const std::string& message) {
+    std::cerr << "[FAIL] " << message << '\n';
+    std::exit(EXIT_FAILURE);
+}
+
+void require(bool condition, const std::string& message) {
+    if (!condition) {
+        fail(message);
+    }
+}
+
+[[nodiscard]] std::string read_file(const std::string& path) {
+    std::ifstream input(path, std::ios::binary);
+
+    if (!input) {
+        fail("cannot read " + path);
+    }
+
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    return buffer.str();
+}
+
+[[nodiscard]] saofara::protocol::json::Value parse_json(
+    const std::string& text,
+    const std::string& label
+) {
+    std::string error;
+    std::optional<saofara::protocol::json::Value> value =
+        saofara::protocol::json::parse(text, error);
+
+    if (!value) {
+        fail(std::string(label) + ": " + error);
+    }
+
+    return *value;
+}
+
+[[nodiscard]] std::string required_string(
+    const saofara::protocol::json::Value& value,
+    std::string_view key,
+    std::string_view label
+) {
+    const saofara::protocol::json::Value* member = value.find(key);
+
+    if (member == nullptr || !member->is_string()) {
+        fail(std::string(label) + ": missing string field '" + std::string(key) + "'");
+    }
+
+    return std::string(member->as_string());
+}
+
+[[nodiscard]] const saofara::protocol::json::Value& required_member(
+    const saofara::protocol::json::Value& value,
+    std::string_view key,
+    std::string_view label
+) {
+    const saofara::protocol::json::Value* member = value.find(key);
+
+    if (member == nullptr) {
+        fail(std::string(label) + ": missing field '" + std::string(key) + "'");
+    }
+
+    return *member;
+}
+
+void test_json_round_trip() {
+    saofara::protocol::json::Value object =
+        saofara::protocol::json::Value::object();
+    object.set(
+        "text",
+        saofara::protocol::json::Value::string(
+            "quote \" slash \\ newline\n tab\t caf\u00e9"
+        )
+    );
+    object.set("enabled", saofara::protocol::json::Value::boolean(true));
+    object.set("count", saofara::protocol::json::Value::number(static_cast<std::int64_t>(42)));
+
+    saofara::protocol::json::Value items =
+        saofara::protocol::json::Value::array();
+    items.push(saofara::protocol::json::Value::number(static_cast<std::int64_t>(1)));
+    items.push(saofara::protocol::json::Value::null());
+    object.set("items", std::move(items));
+
+    const std::string text = object.dump();
+    const auto parsed = parse_json(text, "round trip");
+    require(
+        required_string(parsed, "text", "round trip") ==
+            "quote \" slash \\ newline\n tab\t caf\u00e9",
+        "string escaping must round-trip"
+    );
+    require(
+        required_member(parsed, "enabled", "round trip").as_boolean(),
+        "boolean must round-trip"
+    );
+    require(
+        required_member(parsed, "count", "round trip").number_text() == "42",
+        "number must round-trip"
+    );
+    require(
+        required_member(parsed, "items", "round trip").as_array().size() == 2,
+        "array must round-trip"
+    );
+
+    const auto unicode = parse_json(
+        "{\"text\":\"caf\\u00e9 \\uD83D\\uDE00\"}",
+        "unicode"
+    );
+    require(
+        required_string(unicode, "text", "unicode") ==
+            "caf\u00e9 \U0001F600",
+        "unicode escapes must decode to UTF-8"
+    );
+
+    std::string error;
+    require(
+        !saofara::protocol::json::parse("{\"x\": [1,}", error).has_value(),
+        "malformed JSON must be rejected"
+    );
+    require(!error.empty(), "malformed JSON must report an error");
+    require(
+        !saofara::protocol::json::parse("{\"x\":1} trailing", error)
+             .has_value(),
+        "trailing content must be rejected"
+    );
+}
+
+void test_diagnostic_schema() {
+    saofara::diagnostics::Diagnostic diagnostic =
+        saofara::diagnostics::make_diagnostic(
+            "SAO-TYPE-001",
+            saofara::diagnostics::Severity::Error,
+            saofara::diagnostics::Phase::TypeChecking,
+            "Type mismatch",
+            "fixture.sao",
+            saofara::support::SourceSpan{
+                {10, 2, 3},
+                {15, 2, 8}
+            },
+            "Use an i32 expression."
+        );
+
+    const auto message = parse_json(
+        saofara::protocol::diagnostic_message(diagnostic, "req-1").dump(),
+        "diagnostic message"
+    );
+    require(
+        required_string(message, "protocol_version", "diagnostic") == "1.0",
+        "diagnostic must carry the protocol version"
+    );
+    require(
+        required_string(message, "request_id", "diagnostic") == "req-1",
+        "diagnostic must carry the request identifier"
+    );
+    require(
+        required_string(message, "kind", "diagnostic") == "diagnostic",
+        "diagnostic message kind must be stable"
+    );
+
+    const auto& payload = required_member(message, "diagnostic", "diagnostic");
+    require(
+        required_string(payload, "code", "diagnostic") == "SAO-TYPE-001",
+        "diagnostic code must be exported"
+    );
+    require(
+        required_string(payload, "severity", "diagnostic") == "error",
+        "diagnostic severity must be exported"
+    );
+    require(
+        required_string(payload, "phase", "diagnostic") == "type_checking",
+        "diagnostic phase must be exported"
+    );
+    require(
+        required_member(payload, "related", "diagnostic").is_array(),
+        "related locations must be an array"
+    );
+    require(
+        required_member(payload, "suggestions", "diagnostic")
+                .as_array()
+                .size() == 1,
+        "explanation must be exposed as a suggestion"
+    );
+
+    const auto& range = required_member(payload, "range", "diagnostic");
+    const auto& start = required_member(range, "start", "diagnostic");
+    require(
+        required_member(start, "offset", "diagnostic").number_text() == "10",
+        "span offsets must be stable"
+    );
+    require(
+        required_member(start, "line", "diagnostic").number_text() == "2",
+        "span lines must be stable"
+    );
+    require(
+        required_member(start, "column", "diagnostic").number_text() == "3",
+        "span columns must be stable"
+    );
+}
+
+void test_inspection() {
+    const std::string source =
+        "let mut global: i32 = 1;\n"
+        "fn add(a: i32, b: i32) -> i32 {\n"
+        "    let sum: i32 = a + b;\n"
+        "    return sum;\n"
+        "}\n"
+        "fn main() -> i32 {\n"
+        "    let text: str = \"hello\";\n"
+        "    return add(global, 2);\n"
+        "}\n";
+
+    saofara::protocol::Analysis analysis =
+        saofara::protocol::analyze_source(source, "inspect.sao");
+    require(!analysis.has_errors(), "inspection source must be valid");
+    require(analysis.program.has_value(), "inspection source must produce AST");
+
+    const auto inspection = parse_json(
+        saofara::protocol::inspect_program(*analysis.program, false).dump(),
+        "inspection"
+    );
+    require(
+        required_member(inspection, "capabilities", "inspection").is_object(),
+        "inspection must expose capabilities"
+    );
+    require(
+        required_member(inspection, "types", "inspection").as_array().size() ==
+            15,
+        "inspection must expose canonical language types"
+    );
+    require(
+        required_member(inspection, "globals", "inspection").as_array().size() ==
+            1,
+        "inspection must expose globals"
+    );
+    require(
+        required_member(inspection, "functions", "inspection")
+                .as_array()
+                .size() == 2,
+        "inspection must expose functions"
+    );
+
+    const auto& functions = required_member(
+        inspection,
+        "functions",
+        "inspection"
+    ).as_array();
+    const auto& add = functions[0];
+    require(
+        required_string(add, "name", "inspection") == "add",
+        "function order must follow source order"
+    );
+    require(
+        required_member(add, "parameters", "inspection").as_array().size() == 2,
+        "parameters must be exported"
+    );
+    require(
+        required_member(add, "locals", "inspection").as_array().size() == 1,
+        "locals must be exported"
+    );
+
+    require(
+        inspection.dump() ==
+            saofara::protocol::inspect_program(
+                *analysis.program,
+                false
+            ).dump(),
+        "inspection output must be deterministic"
+    );
+}
+
+void test_ir_export() {
+    const std::string source =
+        "fn main() -> i32 {\n"
+        "    let mut value: str = \"a\";\n"
+        "    let reference: &mut str = &mut value;\n"
+        "    return 0;\n"
+        "}\n";
+
+    saofara::protocol::Analysis analysis =
+        saofara::protocol::analyze_source(source, "ir.sao");
+    require(!analysis.has_errors(), "IR source must be valid");
+    require(analysis.program.has_value(), "IR source must produce AST");
+
+    saofara::protocol::Lowering lowering =
+        saofara::protocol::lower_program(*analysis.program, true);
+    require(lowering.module.has_value(), "IR source must lower");
+    require(!lowering.has_errors(), "IR lowering must be clean");
+
+    const std::string text =
+        saofara::protocol::ir_module_value(*lowering.module).dump();
+    const auto ir = parse_json(text, "IR export");
+    require(
+        required_member(ir, "functions", "IR export").as_array().size() == 1,
+        "IR export must list functions"
+    );
+    require(
+        required_member(ir, "globals", "IR export").as_array().empty(),
+        "IR export must list globals"
+    );
+    require(
+        text.find("0x") == std::string::npos,
+        "IR export must not contain pointer addresses"
+    );
+    require(
+        text.find("2026-") == std::string::npos,
+        "IR export must not contain timestamps"
+    );
+
+    const std::string second =
+        saofara::protocol::ir_module_value(*lowering.module).dump();
+    require(text == second, "IR export must be deterministic");
+}
+
+void test_transport_fixture() {
+    const std::string requests = read_file(
+        std::string(SAOFARA_SOURCE_DIR) + "/tests/protocol/requests.jsonl"
+    );
+    const std::string expected = read_file(
+        std::string(SAOFARA_SOURCE_DIR) + "/tests/protocol/responses.jsonl"
+    );
+
+    std::istringstream input(requests);
+    std::ostringstream output;
+    saofara::protocol::TransportOptions options;
+    const int status = saofara::protocol::run_jsonl(input, output, options);
+    require(status == 0, "JSONL transport must complete");
+    require(
+        output.str() == expected,
+        "JSONL responses must match the compatibility fixture"
+    );
+
+    std::istringstream first_input(requests);
+    std::ostringstream first_output;
+    std::istringstream second_input(requests);
+    std::ostringstream second_output;
+    (void)saofara::protocol::run_jsonl(
+        first_input,
+        first_output,
+        options
+    );
+    (void)saofara::protocol::run_jsonl(
+        second_input,
+        second_output,
+        options
+    );
+    require(
+        first_output.str() == second_output.str(),
+        "JSONL transport must be deterministic"
+    );
+}
+
+void test_transport_operations() {
+    const std::string requests =
+        "{\"protocol_version\":\"1.0\",\"request_id\":\"inspect-ok\","
+        "\"operation\":\"inspect\",\"input\":{\"source\":\"fn main() -> i32 "
+        "{ let value: i32 = 1; return value; }\",\"source_name\":\"inline.sao\"}}\n"
+        "{\"request_id\":\"compile-ok\",\"operation\":\"compile\","
+        "\"input\":{\"source\":\"fn main() -> i32 { return 0; }\","
+        "\"optimize\":true}}\n"
+        "{\"request_id\":\"bad-version\",\"protocol_version\":\"9.0\","
+        "\"operation\":\"analyze\",\"input\":{\"source\":\"fn main() {}\"}}\n"
+        "{\"request_id\":\"unknown\",\"operation\":\"explode\"}\n";
+
+    std::istringstream input(requests);
+    std::ostringstream output;
+    saofara::protocol::TransportOptions options;
+    (void)saofara::protocol::run_jsonl(input, output, options);
+
+    std::istringstream lines(output.str());
+    std::string line;
+
+    std::getline(lines, line);
+    const auto inspect = parse_json(line, "inspect operation");
+    require(
+        required_string(inspect, "status", "inspect operation") == "success",
+        "inspect operation must succeed"
+    );
+    require(
+        required_member(
+            required_member(inspect, "result", "inspect operation"),
+            "program",
+            "inspect operation"
+        ).is_object(),
+        "inspect operation must return a program object"
+    );
+
+    std::getline(lines, line);
+    const auto compile = parse_json(line, "compile operation");
+    const auto& compile_result =
+        required_member(compile, "result", "compile operation");
+    require(
+        required_member(compile_result, "ir", "compile operation").is_object(),
+        "compile operation must return structured IR"
+    );
+
+    std::getline(lines, line);
+    const auto version = parse_json(line, "version operation");
+    require(
+        required_string(version, "status", "version operation") == "error",
+        "unsupported protocol must fail"
+    );
+    require(
+        required_string(
+            required_member(version, "error", "version operation"),
+            "code",
+            "version operation"
+        ) == "SAO-AGENT-002",
+        "unsupported protocol must use SAO-AGENT-002"
+    );
+
+    std::getline(lines, line);
+    const auto unknown = parse_json(line, "unknown operation");
+    require(
+        required_string(
+            required_member(unknown, "error", "unknown operation"),
+            "code",
+            "unknown operation"
+        ) == "SAO-AGENT-004",
+        "unknown operation must use SAO-AGENT-004"
+    );
+}
+
+void test_capabilities() {
+    const auto plain = parse_json(
+        saofara::protocol::capabilities_value(false).dump(),
+        "capabilities"
+    );
+    const auto& operations =
+        required_member(plain, "operations", "capabilities").as_array();
+    bool format_supported = true;
+
+    for (const auto& operation : operations) {
+        if (required_string(operation, "name", "capabilities") == "format") {
+            format_supported =
+                required_member(operation, "supported", "capabilities")
+                    .as_boolean();
+        }
+    }
+
+    require(!format_supported, "format must be advertised as unsupported");
+
+    const auto& plain_features =
+        required_member(plain, "language_features", "capabilities").as_array();
+    bool plain_native = false;
+
+    for (const auto& feature : plain_features) {
+        if (feature.as_string() == "native_backend") {
+            plain_native = true;
+        }
+    }
+
+    require(!plain_native, "disabled LLVM backend must not be advertised");
+
+    const auto llvm = parse_json(
+        saofara::protocol::capabilities_value(true).dump(),
+        "LLVM capabilities"
+    );
+    const auto& llvm_features =
+        required_member(llvm, "language_features", "LLVM capabilities")
+            .as_array();
+    bool llvm_native = false;
+
+    for (const auto& feature : llvm_features) {
+        if (feature.as_string() == "native_backend") {
+            llvm_native = true;
+        }
+    }
+
+    require(llvm_native, "enabled LLVM backend must be advertised");
+}
+
+void test_schema_fixture() {
+    const std::string schema = read_file(
+        std::string(SAOFARA_SOURCE_DIR) +
+        "/schema/saofara-protocol-1.0.schema.json"
+    );
+    const auto document = parse_json(schema, "protocol schema");
+    require(
+        required_string(document, "$id", "protocol schema").find("1.0") !=
+            std::string::npos,
+        "schema id must be versioned"
+    );
+    require(
+        required_member(document, "$defs", "protocol schema").is_object(),
+        "schema must define reusable protocol types"
+    );
+}
+
+} // namespace
+
+int main() {
+    test_json_round_trip();
+    test_diagnostic_schema();
+    test_inspection();
+    test_ir_export();
+    test_transport_fixture();
+    test_transport_operations();
+    test_capabilities();
+    test_schema_fixture();
+    std::cout << "[PASS] protocol tests\n";
+    return EXIT_SUCCESS;
+}

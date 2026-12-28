@@ -106,6 +106,18 @@ target_link_libraries(saofara_ir
     PUBLIC saofara_sema
 )
 
+# Machine-readable compiler protocol
+add_library(saofara_protocol STATIC
+    src/protocol/json.cpp
+    src/protocol/compiler.cpp
+    src/protocol/export.cpp
+    src/protocol/transport.cpp
+)
+
+target_link_libraries(saofara_protocol
+    PUBLIC saofara_ir
+)
+
 # Compiler executable
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     add_executable(saofara
@@ -113,7 +125,12 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     )
 
     target_link_libraries(saofara
-        PRIVATE saofara_runtime saofara_ast_printer saofara_ir saofara_verify
+        PRIVATE
+            saofara_runtime
+            saofara_ast_printer
+            saofara_ir
+            saofara_verify
+            saofara_protocol
     )
 else()
     message(STATUS
@@ -261,6 +278,25 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     add_test(
         NAME saofara_ownership_tests
         COMMAND saofara_ownership_tests
+    )
+
+    # Machine-readable compiler protocol tests
+    add_executable(saofara_protocol_tests
+        tests/protocol/protocol_tests.cpp
+    )
+
+    target_link_libraries(saofara_protocol_tests
+        PRIVATE saofara_protocol saofara_runtime saofara_verify
+    )
+
+    target_compile_definitions(saofara_protocol_tests
+        PRIVATE
+            SAOFARA_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+
+    add_test(
+        NAME saofara_protocol_tests
+        COMMAND saofara_protocol_tests
     )
 
     # Native backend tests
@@ -440,6 +476,77 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -DEXPECTED=1
                 -DCODE=SAO-OWN-013
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_file.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_json_diagnostics
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                "-DARGS=check;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/invalid.sao;--diagnostics-format=json;--request-id=req-json"
+                -DEXPECTED=1
+                "-DPATTERNS=req-json;protocol_version;SAO-LEX-001;kind;response;valid"
+                "-DFORBIDDEN=error\\[;0x"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_json_valid
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                "-DARGS=check;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/valid.sao;--diagnostics-format=json;--request-id=req-valid"
+                -DEXPECTED=0
+                "-DPATTERNS=req-valid;protocol_version;true;diagnostics"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_jsonl_diagnostics
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                "-DARGS=check;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/invalid.sao;--diagnostics-format=jsonl;--request-id=req-jsonl"
+                -DEXPECTED=1
+                "-DPATTERNS=req-jsonl;diagnostic;response;SAO-LEX-001;SAO-LEX-003"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_inspect
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                "-DARGS=inspect;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_mut.sao;--request-id=req-inspect"
+                -DEXPECTED=0
+                "-DPATTERNS=req-inspect;capabilities;functions;globals;symbols;types;operations;&mut str"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_ir_json
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                "-DARGS=--dump-ir;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_mut.sao;--ir-format=json;--request-id=req-ir"
+                -DEXPECTED=0
+                "-DPATTERNS=req-ir;blocks;instructions;alloca;store_indirect;values;entry"
+                "-DFORBIDDEN=0x;2026-"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_capabilities
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                "-DARGS=capabilities;--request-id=req-cap"
+                -DEXPECTED=0
+                "-DPATTERNS=req-cap;diagnostic_formats;language_features;backends;operations;llvm"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_protocol_jsonl
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/tests/protocol/requests.jsonl
+                -DEXPECTED_OUTPUT=${CMAKE_CURRENT_SOURCE_DIR}/tests/protocol/responses.jsonl
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/protocol_transport.cmake
         )
 
         if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)

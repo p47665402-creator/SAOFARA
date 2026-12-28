@@ -3,7 +3,7 @@ SAOFARA
 Official AI Agent Interface Specification
 
 Version: 0.1.0
-Status: Initial Design
+Status: Implemented for compiler protocol 1.0
 Specification: SAOFARA Language Specification 0.1.0
 
 ---
@@ -134,7 +134,9 @@ Retrieve available information about language features, types and compiler capab
 
 Request source formatting according to official formatting rules.
 
-These operations are protocol design targets and are not claimed to be implemented.
+Protocol 1.0 implements `analyze`, `compile`, `validate`, `diagnostics`,
+`inspect` and `capabilities`. `format` is recognized but returns
+`SAO-AGENT-005` until the source formatter is implemented.
 
 ---
 
@@ -152,16 +154,24 @@ Example:
 
 {
   "protocol_version": "1.0",
+  "language": "SAOFARA",
+  "language_version": "0.1.0",
   "request_id": "req-001",
+  "kind": "response",
   "operation": "analyze",
   "status": "success",
   "result": {
     "valid": true,
-    "diagnostics": []
+    "diagnostics": [],
+    "globals": 0,
+    "functions": 1
   }
 }
 
-A failed operation must return a structured error.
+`status` reports whether the operation itself completed. Program validity is
+reported by `result.valid`; verification uses `result.verification_ok` and
+execution uses `result.runtime_ok` and `result.exit_code`. A failed protocol
+operation returns a structured error.
 
 ---
 
@@ -173,16 +183,22 @@ Example:
 
 {
   "protocol_version": "1.0",
+  "language": "SAOFARA",
+  "language_version": "0.1.0",
   "request_id": "req-002",
+  "kind": "response",
   "operation": "compile",
   "status": "error",
   "error": {
     "code": "SAO-AGENT-001",
-    "message": "Compilation request failed"
+    "message": "The request must provide an 'input' object."
   }
 }
 
-Error identifiers must follow the diagnostic conventions defined in "DIAGNOSTICS.md".
+Protocol errors use `SAO-AGENT-001..007` and follow the diagnostic conventions
+defined in "DIAGNOSTICS.md". Source diagnostics are not protocol errors: an
+invalid program still returns `status: "success"` with `result.valid: false`
+and a populated `result.diagnostics` array.
 
 ---
 
@@ -336,11 +352,28 @@ The implementation must eventually include tests for:
 
 19. Implementation Status
 
-This document defines the initial AI Agent Interface design for SAOFARA version 0.1.0.
+Compiler protocol 1.0 is implemented for the local command-line transport. The
+implementation reference is [`docs/agent/protocol.md`](docs/agent/protocol.md).
 
-It does not claim that a working agent API, JSON protocol server, compiler integration or verification interface has been implemented.
+- `saofara --protocol=jsonl` reads one request per line from standard input and
+  writes one response per line to standard output;
+- `--diagnostics-format=json` emits a single response with diagnostics;
+- `--diagnostics-format=jsonl` streams diagnostic messages followed by a final
+  response;
+- `inspect FILE` exports capabilities, types, globals, functions, parameters,
+  locals, symbols and spans;
+- `--dump-ir FILE --ir-format=json` exports typed SAO-IR without addresses or
+  timestamps;
+- `capabilities` reports operations, compiler stages, backends and language
+  features;
+- the versioned schema is
+  `schema/saofara-protocol-1.0.schema.json`;
+- JSONL fixtures live in `tests/protocol/requests.jsonl` and
+  `tests/protocol/responses.jsonl`.
 
-These components require separate technical specifications and implementation.
+The protocol is local and does not itself grant filesystem writes, program
+execution or external network access. Source formatting is reserved and returns
+a structured unsupported-operation error.
 
 ---
 
@@ -348,21 +381,19 @@ These components require separate technical specifications and implementation.
 
 Future versions must define:
 
-1. Formal JSON schemas.
-2. Complete operation contracts.
-3. Error code registry.
-4. Streaming lifecycle.
-5. Cancellation protocol.
-6. Capability discovery schema.
-7. Agent authentication.
-8. Execution sandbox integration.
-9. Compiler service architecture.
-10. Interoperability tests.
+1. Complete operation contracts for source formatting and patch application.
+2. Structured correction replacements and source maps.
+3. Streaming lifecycle.
+4. Cancellation protocol.
+5. Agent authentication.
+6. Execution sandbox integration.
+7. Compiler service architecture.
+8. Interoperability tests across implementations.
 
 ---
 
 Project: SAOFARA
 Document: Official AI Agent Interface Specification
 Version: 0.1.0
-Status: Initial Design
+Status: Implemented for compiler protocol 1.0
 Repository: p47665402-creator/SAOFARA
