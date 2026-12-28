@@ -2,7 +2,7 @@ SAOFARA
 
 Official Static Single Assignment (SSA) Specification
 
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Parent Specification: SAO_IR_SPECIFICATION.md
 
@@ -327,5 +327,5 @@ Future specifications must define:
 
 Project: SAOFARA
 Document: Official Static Single Assignment Specification
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design

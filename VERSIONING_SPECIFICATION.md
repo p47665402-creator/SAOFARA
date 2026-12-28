@@ -1,7 +1,7 @@
 SAOFARA Versioning Specification
 
 Document: Versioning Specification
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Project: SAOFARA Programming Language
 Implementation Status: Not Implemented

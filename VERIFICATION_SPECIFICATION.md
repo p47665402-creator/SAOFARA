@@ -2,7 +2,7 @@ SAOFARA Verification Specification
 
 Document: Verification Specification
 Language: SAOFARA
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial implementation
 Target: AI-native systems programming language
 

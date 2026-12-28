@@ -537,6 +537,19 @@ fn main() -> i32 { return first; }
         "read of uninitialized global"
     );
 
+    expect_exit(R"(
+fn down(n: i32) -> i32 {
+    if n == 0 {
+        return 0;
+    }
+    return down(n - 1);
+}
+fn main() -> i32 { return down(400); }
+)",
+        0,
+        "deep recursion within the call depth limit"
+    );
+
     expect_runtime_error(R"(
 fn down(n: i32) -> i32 {
     if n == 0 {

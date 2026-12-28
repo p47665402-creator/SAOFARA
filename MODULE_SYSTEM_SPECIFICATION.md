@@ -2,7 +2,7 @@ SAOFARA Module System Specification
 
 Document: Module System Specification
 Language: SAOFARA
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Category: Language Architecture
 Related Documents: "SPECIFICATION.md", "GRAMMAR.md", "SEMANTIC_RULES.md", "TYPE_SYSTEM.md", "FUNCTION_SPECIFICATION.md", "COMPILER_ARCHITECTURE.md", "AI_AGENT_INTERFACE.md"

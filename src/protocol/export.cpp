@@ -1,5 +1,7 @@
 #include "saofara/protocol/export.hpp"
 
+#include "saofara/backend/sandbox.hpp"
+
 #include <cstdint>
 #include <iomanip>
 #include <initializer_list>
@@ -752,7 +754,46 @@ json::Value capabilities_value(bool llvm_backend) {
         features.push(json::Value::string("native_backend"));
     }
 
+    const saofara::backend::SandboxCapabilities sandbox =
+        saofara::backend::probe_sandbox();
+
+    if (sandbox.mandatory_satisfied) {
+        features.push(json::Value::string("native_sandbox"));
+    }
+
     result.set("language_features", std::move(features));
+
+    json::Value native_sandbox = json::Value::object();
+    native_sandbox.set(
+        "backend",
+        json::Value::string(sandbox.backend)
+    );
+    native_sandbox.set(
+        "required_available",
+        json::Value::boolean(sandbox.mandatory_satisfied)
+    );
+    native_sandbox.set(
+        "filesystem_restriction",
+        json::Value::boolean(sandbox.filesystem_restriction)
+    );
+    native_sandbox.set(
+        "syscall_filter",
+        json::Value::boolean(sandbox.syscall_filter)
+    );
+    native_sandbox.set(
+        "process_containment",
+        json::Value::boolean(sandbox.process_containment)
+    );
+    native_sandbox.set(
+        "resource_limits",
+        json::Value::boolean(sandbox.resource_limits)
+    );
+    native_sandbox.set(
+        "detail",
+        json::Value::string(sandbox.detail)
+    );
+    result.set("native_sandbox", std::move(native_sandbox));
+
     return result;
 }
 

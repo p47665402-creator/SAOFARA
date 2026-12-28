@@ -1,0 +1,7 @@
+struct Pair { left: i32, right: i32 }
+fn value(x: i32) -> i32 { if x <= 0 { return 0; } return x + value(x - 1); }
+fn main() -> i32 {
+    let p: Pair = Pair { left: value(8), right: value(4) };
+    let t: (i32, i32) = (p.left, p.right);
+    return t.0 - t.1;
+}

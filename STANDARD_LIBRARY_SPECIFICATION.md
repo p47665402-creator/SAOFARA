@@ -2,7 +2,7 @@ SAOFARA Standard Library Specification
 
 Document: Standard Library Specification
 Language: SAOFARA
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Target: AI-native systems programming language
 

@@ -2,7 +2,7 @@ SAOFARA Function Specification
 
 Document: Function Specification
 Language: SAOFARA
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Category: Language Semantics
 Related Documents: "GRAMMAR.md", "TYPE_SYSTEM.md", "SEMANTIC_RULES.md", "MEMORY_MODEL.md", "SAO_IR_SPECIFICATION.md", "SSA_SPECIFICATION.md", "CONTROL_FLOW_SPECIFICATION.md"

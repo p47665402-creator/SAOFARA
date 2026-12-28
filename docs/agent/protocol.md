@@ -44,7 +44,7 @@ A response adds `operation`, `status`, and exactly one of `result` or `error`.
 {
   "protocol_version": "1.0",
   "language": "SAOFARA",
-  "language_version": "0.1.0",
+  "language_version": "0.1.1",
   "request_id": "req-1",
   "kind": "response",
   "operation": "analyze",
@@ -69,7 +69,7 @@ A response adds `operation`, `status`, and exactly one of `result` or `error`.
 {
   "protocol_version": "1.0",
   "language": "SAOFARA",
-  "language_version": "0.1.0",
+  "language_version": "0.1.1",
   "request_id": "req-2",
   "kind": "diagnostic",
   "diagnostic": {
@@ -174,7 +174,10 @@ spans. Symbol kinds are `global`, `function`, `parameter` and `local`.
 - `compiler_stages`;
 - `backends`: `interpreter`, `sao_ir`, `llvm`;
 - `language_features`, including `tuple_types`, `fixed_size_arrays`,
-  `struct_types` and `native_backend` only when LLVM is enabled.
+  `struct_types`, `native_backend` only when LLVM is enabled and
+  `native_sandbox` when the mandatory operating-system sandbox is available;
+- `native_sandbox`: `backend`, `required_available`, `filesystem_restriction`,
+  `syscall_filter`, `process_containment`, `resource_limits` and `detail`.
 
 ## Structured SAO-IR
 

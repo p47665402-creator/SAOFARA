@@ -2,7 +2,7 @@ SAOFARA
 
 Official AI Agent Interface Specification
 
-Version: 0.1.0
+Version: 0.1.1
 Status: Implemented for compiler protocol 1.0
 Specification: SAOFARA Language Specification 0.1.0
 
@@ -72,7 +72,7 @@ Example:
 {
   "protocol_version": "1.0",
   "language": "SAOFARA",
-  "language_version": "0.1.0"
+  "language_version": "0.1.1"
 }
 
 The protocol version is independent of the SAOFARA language version.
@@ -155,7 +155,7 @@ Example:
 {
   "protocol_version": "1.0",
   "language": "SAOFARA",
-  "language_version": "0.1.0",
+  "language_version": "0.1.1",
   "request_id": "req-001",
   "kind": "response",
   "operation": "analyze",
@@ -184,7 +184,7 @@ Example:
 {
   "protocol_version": "1.0",
   "language": "SAOFARA",
-  "language_version": "0.1.0",
+  "language_version": "0.1.1",
   "request_id": "req-002",
   "kind": "response",
   "operation": "compile",
@@ -364,8 +364,9 @@ implementation reference is [`docs/agent/protocol.md`](docs/agent/protocol.md).
   functions, parameters, locals, symbols and spans;
 - `--dump-ir FILE --ir-format=json` exports typed SAO-IR without addresses or
   timestamps;
-- `capabilities` reports operations, compiler stages, backends and language
-  features, including `tuple_types` for tuple types and field access,
+- `capabilities` reports operations, compiler stages, backends, native sandbox
+  capabilities through `native_sandbox`, and language features, including
+  `tuple_types` for tuple types and field access,
   `fixed_size_arrays` for array types, literals and indexing, and
   `struct_types` for nominal struct declarations, construction and field access;
 - the versioned schema is
@@ -396,6 +397,6 @@ Future versions must define:
 
 Project: SAOFARA
 Document: Official AI Agent Interface Specification
-Version: 0.1.0
+Version: 0.1.1
 Status: Implemented for compiler protocol 1.0
 Repository: p47665402-creator/SAOFARA

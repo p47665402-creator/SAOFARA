@@ -2,7 +2,7 @@ SAOFARA Control Flow Specification
 
 Document: Control Flow Specification
 Language: SAOFARA
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Category: Compiler Architecture
 Related Documents: "GRAMMAR.md", "SEMANTIC_RULES.md", "INSTRUCTION_SET.md", "SSA_SPECIFICATION.md", "SAO_IR_SPECIFICATION.md"

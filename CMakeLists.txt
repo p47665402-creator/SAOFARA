@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(SAOFARA
-    VERSION 0.1.0
+    VERSION 0.1.1
     DESCRIPTION "SAOFARA AI-native programming language"
     LANGUAGES CXX
 )
@@ -18,6 +18,22 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 # Project options
 option(SAOFARA_BUILD_TESTS "Enable SAOFARA tests" ON)
 option(SAOFARA_ENABLE_LLVM "Enable LLVM backend integration" OFF)
+option(SAOFARA_BUILD_FUZZERS "Build libFuzzer targets (requires Clang)" OFF)
+
+if(SAOFARA_BUILD_FUZZERS)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR
+            "SAOFARA_BUILD_FUZZERS requires Clang with libFuzzer support."
+        )
+    endif()
+
+    add_compile_options(
+        -fsanitize=fuzzer-no-link,address,undefined
+        -fno-omit-frame-pointer
+        -g
+    )
+    add_link_options(-fsanitize=address,undefined)
+endif()
 
 # Shared compiler configuration
 add_library(saofara_options INTERFACE)
@@ -28,7 +44,7 @@ if(MSVC)
         /permissive-
     )
 
-    # The recursive interpreter permits 1024 frames; Windows' default
+    # The recursive interpreter permits 512 frames; Windows' default
     # 1 MiB stack overflows before that limit in Debug builds.
     target_link_options(saofara_options INTERFACE /STACK:67108864)
 else()
@@ -119,7 +135,7 @@ add_library(saofara_protocol STATIC
 )
 
 target_link_libraries(saofara_protocol
-    PUBLIC saofara_ir
+    PUBLIC saofara_ir saofara_sandbox
 )
 
 # Compiler executable
@@ -146,6 +162,21 @@ else()
     )
 endif()
 
+# Native process isolation is available even when the LLVM backend is off,
+# so its capabilities can be probed and tested on every platform.
+add_library(saofara_sandbox STATIC
+    src/backend/sandbox.cpp
+)
+
+target_include_directories(saofara_sandbox
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(saofara_sandbox
+    PUBLIC saofara_options
+)
+
 # LLVM backend integration
 if(SAOFARA_ENABLE_LLVM)
     add_library(saofara_backend STATIC
@@ -154,7 +185,7 @@ if(SAOFARA_ENABLE_LLVM)
     )
 
     target_link_libraries(saofara_backend
-        PUBLIC saofara_ir
+        PUBLIC saofara_ir saofara_sandbox
     )
 
     target_compile_definitions(saofara_backend
@@ -181,6 +212,42 @@ if(SAOFARA_ENABLE_LLVM)
         target_link_libraries(saofara
             PRIVATE saofara_backend
         )
+    endif()
+endif()
+
+# Compiler fuzzing targets
+if(SAOFARA_BUILD_FUZZERS)
+    function(add_saofara_fuzzer target source library)
+        add_executable(${target} ${source})
+
+        target_link_libraries(${target}
+            PRIVATE ${library}
+        )
+
+        target_include_directories(${target}
+            PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/tests/fuzz"
+        )
+
+        target_compile_options(${target} PRIVATE -fsanitize=fuzzer)
+        target_link_options(${target} PRIVATE -fsanitize=fuzzer)
+    endfunction()
+
+    add_saofara_fuzzer(saofara_fuzz_lexer
+        tests/fuzz/lexer_fuzzer.cpp saofara_lexer)
+    add_saofara_fuzzer(saofara_fuzz_parser
+        tests/fuzz/parser_fuzzer.cpp saofara_parser)
+    add_saofara_fuzzer(saofara_fuzz_sema
+        tests/fuzz/sema_fuzzer.cpp saofara_sema)
+    add_saofara_fuzzer(saofara_fuzz_json
+        tests/fuzz/json_fuzzer.cpp saofara_protocol)
+    add_saofara_fuzzer(saofara_fuzz_ir_validator
+        tests/fuzz/ir_validator_fuzzer.cpp saofara_ir)
+    add_saofara_fuzzer(saofara_fuzz_ir_optimizer
+        tests/fuzz/ir_optimizer_fuzzer.cpp saofara_ir)
+
+    if(TARGET saofara_backend)
+        add_saofara_fuzzer(saofara_fuzz_llvm_emitter
+            tests/fuzz/llvm_emitter_fuzzer.cpp saofara_backend)
     endif()
 endif()
 
@@ -343,6 +410,50 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         )
     endif()
 
+    # Native execution sandbox tests
+    add_executable(saofara_sandbox_child
+        tests/sandbox/sandbox_child.cpp
+    )
+
+    target_link_libraries(saofara_sandbox_child
+        PRIVATE saofara_options
+    )
+
+    if(NOT MSVC)
+        # The helper exercises the sandbox, not sanitizer behavior. Keeping
+        # sanitizer runtimes out of the sandboxed child avoids ptrace-based
+        # leak checking conflicting with the seccomp filter.
+        target_compile_options(saofara_sandbox_child
+            PRIVATE -fno-sanitize=address,undefined)
+        target_link_options(saofara_sandbox_child
+            PRIVATE -fno-sanitize=address,undefined)
+    endif()
+
+    add_executable(saofara_sandbox_tests
+        tests/sandbox/sandbox_tests.cpp
+    )
+
+    target_link_libraries(saofara_sandbox_tests
+        PRIVATE saofara_sandbox
+    )
+
+    target_compile_definitions(saofara_sandbox_tests
+        PRIVATE
+            SAOFARA_SANDBOX_CHILD="$<TARGET_FILE:saofara_sandbox_child>"
+    )
+
+    add_test(
+        NAME saofara_sandbox_tests
+        COMMAND saofara_sandbox_tests
+    )
+
+    set_tests_properties(
+        saofara_sandbox_tests
+        PROPERTIES
+            RUN_SERIAL TRUE
+            TIMEOUT 30
+    )
+
     # CLI integration test
     if(TARGET saofara)
         add_test(
@@ -366,7 +477,7 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
             saofara_cli_banner
             PROPERTIES
                 PASS_REGULAR_EXPRESSION
-                    "Version: 0.1.0;Compiler status: .*SAO-IR.*interpreter"
+                    "Version: 0.1.1;Compiler status: .*SAO-IR.*interpreter"
         )
 
         add_test(
@@ -679,6 +790,27 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
                     -DEXPECTED=42
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_native_best_effort
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                    -DEXPECTED=42
+                    -DMODE=best-effort
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_sandbox.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_native_invalid_sandbox
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao
+                    -DEXPECTED=2
+                    -DMODE=unsafe
+                    -DPATTERN=unsupported
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_sandbox.cmake
             )
 
             add_test(

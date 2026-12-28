@@ -653,6 +653,42 @@ void test_capabilities() {
     }
 
     require(llvm_native, "enabled LLVM backend must be advertised");
+
+    const auto& native_sandbox =
+        required_member(plain, "native_sandbox", "capabilities");
+    require(
+        !required_string(native_sandbox, "backend", "native sandbox").empty(),
+        "native sandbox backend must be reported"
+    );
+    (void)required_member(
+        native_sandbox,
+        "required_available",
+        "native sandbox"
+    ).as_boolean();
+    (void)required_member(
+        native_sandbox,
+        "filesystem_restriction",
+        "native sandbox"
+    ).as_boolean();
+    (void)required_member(
+        native_sandbox,
+        "syscall_filter",
+        "native sandbox"
+    ).as_boolean();
+    (void)required_member(
+        native_sandbox,
+        "process_containment",
+        "native sandbox"
+    ).as_boolean();
+    (void)required_member(
+        native_sandbox,
+        "resource_limits",
+        "native sandbox"
+    ).as_boolean();
+    require(
+        !required_string(native_sandbox, "detail", "native sandbox").empty(),
+        "native sandbox detail must be reported"
+    );
 }
 
 void test_schema_fixture() {

@@ -1,7 +1,7 @@
 SAOFARA Project Structure
 
 Document: Project Structure
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Project: SAOFARA Programming Language
 Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, move ownership checking, immutable and mutable borrow checking, contracts and verification, SAO-IR, optimizer, LLVM backend, reference interpreter, JSON/JSONL compiler protocol)

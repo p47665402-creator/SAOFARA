@@ -2,7 +2,7 @@ SAOFARA Error Handling Specification
 
 Document: Error Handling Specification
 Language: SAOFARA
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Category: Language Semantics and Runtime Architecture
 Related Documents: "SPECIFICATION.md", "GRAMMAR.md", "TYPE_SYSTEM.md", "NUMERIC_SEMANTICS.md", "DIAGNOSTICS.md", "MEMORY_MODEL.md", "CONTROL_FLOW_SPECIFICATION.md", "FUNCTION_SPECIFICATION.md", "AI_AGENT_INTERFACE.md"

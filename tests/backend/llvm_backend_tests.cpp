@@ -79,6 +79,21 @@ void require_native_exit(
              std::to_string(expected) + ", got " +
              std::to_string(result.exit_code));
     }
+
+    require(
+        !result.sandbox_backend.empty(),
+        "Native execution must report its sandbox backend: " + label
+    );
+
+#if defined(__linux__)
+    const auto capabilities = saofara::backend::probe_sandbox();
+    if (capabilities.mandatory_satisfied) {
+        require(
+            !result.sandbox_degraded,
+            "Required Linux sandbox must not run degraded: " + label
+        );
+    }
+#endif
 }
 
 void require_native_matches_interpreter(
@@ -733,6 +748,35 @@ fn main() -> i32 {
     );
 }
 
+void test_native_memory_limit() {
+#if defined(__linux__)
+    saofara::backend::NativeExecutionOptions options;
+    options.memory_limit_bytes = 1ULL * 1024ULL * 1024ULL;
+
+    const saofara::backend::NativeResult result =
+        saofara::backend::run_native(
+            lower_valid(R"(
+fn main() -> i32 {
+    return 0;
+}
+)", "native memory limit"),
+            options
+        );
+
+    require(
+        !result.ok,
+        "A native process must not start beyond an impossible address-space "
+        "limit."
+    );
+    require(
+        result.error.find("memory") != std::string::npos ||
+            result.error.find("Cannot allocate memory") != std::string::npos ||
+            result.error.find("cannot start") != std::string::npos,
+        "Native memory failure must be explicit: " + result.error
+    );
+#endif
+}
+
 void test_native_rejects_invalid_timeout() {
     saofara::backend::NativeExecutionOptions options;
     options.timeout = std::chrono::milliseconds(0);
@@ -836,6 +880,7 @@ int main() {
     test_native_exit_codes_and_cleanup();
     test_native_object_output();
     test_native_timeout();
+    test_native_memory_limit();
     test_native_rejects_invalid_timeout();
     test_native_output_path_with_special_characters();
     test_llvm_rejects_invalid_ir();

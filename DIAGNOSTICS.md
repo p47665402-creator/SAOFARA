@@ -2,7 +2,7 @@ SAOFARA
 
 Official Diagnostics Specification
 
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Specification: SAOFARA Language Specification 0.1.0
 
@@ -176,7 +176,7 @@ Every diagnostic message carries the protocol envelope:
 {
   "protocol_version": "1.0",
   "language": "SAOFARA",
-  "language_version": "0.1.0",
+  "language_version": "0.1.1",
   "request_id": "req-001",
   "kind": "diagnostic",
   "diagnostic": {
@@ -473,6 +473,6 @@ protocol tests and regression tests.
 
 Project: SAOFARA
 Document: Official Diagnostics Specification
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Repository: p47665402-creator/SAOFARA

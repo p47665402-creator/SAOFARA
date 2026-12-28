@@ -1,6 +1,7 @@
 #ifndef SAOFARA_BACKEND_LLVM_BACKEND_HPP
 #define SAOFARA_BACKEND_LLVM_BACKEND_HPP
 
+#include "saofara/backend/sandbox.hpp"
 #include "saofara/ir/ir.hpp"
 
 #include <chrono>
@@ -20,12 +21,15 @@ struct NativeExecutionOptions {
     std::chrono::milliseconds termination_grace{250};
     std::chrono::seconds cpu_time_limit{5};
     std::uint64_t memory_limit_bytes{256ULL * 1024ULL * 1024ULL};
+    SandboxMode sandbox_mode = SandboxMode::Required;
 };
 
 struct NativeResult {
     bool ok = false;
     bool timed_out = false;
+    bool sandbox_degraded = false;
     int exit_code = 0;
+    std::string sandbox_backend;
     std::string error;
 };
 

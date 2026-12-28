@@ -20,7 +20,7 @@
       "properties": {
         "protocol_version": { "const": "1.0" },
         "language": { "const": "SAOFARA" },
-        "language_version": { "const": "0.1.0" },
+        "language_version": { "const": "0.1.1" },
         "request_id": {
           "type": "string",
           "minLength": 1,
@@ -135,7 +135,7 @@
       "properties": {
         "protocol_version": { "const": "1.0" },
         "language": { "const": "SAOFARA" },
-        "language_version": { "const": "0.1.0" },
+        "language_version": { "const": "0.1.1" },
         "request_id": { "type": "string", "minLength": 1 },
         "kind": { "const": "diagnostic" },
         "diagnostic": { "$ref": "#/$defs/diagnostic" }
@@ -168,7 +168,7 @@
       "properties": {
         "protocol_version": { "const": "1.0" },
         "language": { "const": "SAOFARA" },
-        "language_version": { "const": "0.1.0" },
+        "language_version": { "const": "0.1.1" },
         "request_id": { "type": "string", "minLength": 1 },
         "kind": { "const": "response" },
         "operation": {
@@ -204,7 +204,8 @@
         "operations",
         "compiler_stages",
         "backends",
-        "language_features"
+        "language_features",
+        "native_sandbox"
       ],
       "properties": {
         "diagnostic_formats": {
@@ -239,6 +240,27 @@
         "language_features": {
           "type": "array",
           "items": { "type": "string" }
+        },
+        "native_sandbox": {
+          "type": "object",
+          "required": [
+            "backend",
+            "required_available",
+            "filesystem_restriction",
+            "syscall_filter",
+            "process_containment",
+            "resource_limits",
+            "detail"
+          ],
+          "properties": {
+            "backend": { "type": "string" },
+            "required_available": { "type": "boolean" },
+            "filesystem_restriction": { "type": "boolean" },
+            "syscall_filter": { "type": "boolean" },
+            "process_containment": { "type": "boolean" },
+            "resource_limits": { "type": "boolean" },
+            "detail": { "type": "string" }
+          }
         }
       }
     },

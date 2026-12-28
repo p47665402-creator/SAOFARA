@@ -1,5 +1,7 @@
 #include "saofara/ast/ast_printer.hpp"
 
+#include "saofara/backend/sandbox.hpp"
+
 #ifdef SAOFARA_HAS_LLVM_BACKEND
 #include "saofara/backend/llvm_backend.hpp"
 #endif
@@ -27,7 +29,7 @@
 namespace saofara {
 
 #ifndef SAOFARA_PROJECT_VERSION
-#define SAOFARA_PROJECT_VERSION "0.1.0"
+#define SAOFARA_PROJECT_VERSION "0.1.1"
 #endif
 
 constexpr std::string_view PROJECT_NAME = "SAOFARA";
@@ -60,6 +62,8 @@ struct CliOptions {
     std::string ir_format = "text";
     std::string request_id = "cli";
     bool protocol_jsonl = false;
+    saofara::backend::SandboxMode native_sandbox =
+        saofara::backend::SandboxMode::Required;
     std::vector<std::string> arguments;
 };
 
@@ -88,6 +92,7 @@ void print_usage(std::ostream& output) {
         << "  --diagnostics-format=human|json|jsonl\n"
         << "  --ir-format=text|json\n"
         << "  --request-id=ID\n"
+        << "  --native-sandbox=required|best-effort|disabled\n"
         << "\n"
         << "  saofara --help                     Show this help.\n";
 }
@@ -203,6 +208,29 @@ bool read_file(const std::string& path, std::string& contents) {
 
         if (auto value = option_value(arguments, index, "--request-id", error)) {
             options.request_id = std::move(*value);
+            continue;
+        }
+
+        if (auto value = option_value(
+                arguments,
+                index,
+                "--native-sandbox",
+                error
+            )) {
+            if (*value == "required") {
+                options.native_sandbox =
+                    saofara::backend::SandboxMode::Required;
+            } else if (*value == "best-effort") {
+                options.native_sandbox =
+                    saofara::backend::SandboxMode::BestEffort;
+            } else if (*value == "disabled") {
+                options.native_sandbox =
+                    saofara::backend::SandboxMode::Disabled;
+            } else {
+                error = "unsupported native sandbox mode '" + *value + "'";
+                return std::nullopt;
+            }
+
             continue;
         }
 
@@ -917,7 +945,10 @@ int emit_native_file(
     return 0;
 }
 
-int run_native_file(const std::string& path) {
+int run_native_file(
+    const std::string& path,
+    saofara::backend::SandboxMode sandbox_mode
+) {
     int exit_code = 0;
     std::optional<saofara::ir::Module> module =
         prepare_ir(path, true, exit_code);
@@ -926,12 +957,19 @@ int run_native_file(const std::string& path) {
         return exit_code;
     }
 
+    saofara::backend::NativeExecutionOptions execution;
+    execution.sandbox_mode = sandbox_mode;
     const saofara::backend::NativeResult result =
-        saofara::backend::run_native(*module);
+        saofara::backend::run_native(*module, execution);
 
     if (!result.ok) {
         std::cerr << "error: " << result.error << '\n';
         return 1;
+    }
+
+    if (result.sandbox_degraded &&
+        sandbox_mode == saofara::backend::SandboxMode::BestEffort) {
+        std::cerr << "warning: native sandbox isolation is degraded\n";
     }
 
     return result.exit_code;
@@ -1115,7 +1153,7 @@ int run_cli(int argc, char* argv[]) {
             return 2;
         }
 
-        return run_native_file(arguments[1]);
+        return run_native_file(arguments[1], options.native_sandbox);
     }
 #endif
 

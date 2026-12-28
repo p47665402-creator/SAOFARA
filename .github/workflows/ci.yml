@@ -96,6 +96,42 @@ jobs:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: ctest --test-dir build-sanitizers --output-on-failure
 
+  fuzzing:
+    name: Fuzzing smoke tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Install clang and libFuzzer
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang
+          sudo apt-get install -y "libfuzzer-$(clang -dumpversion | cut -d. -f1)-dev"
+
+      - name: Configure fuzzers
+        run: >-
+          cmake -S . -B build-fuzz
+          -DCMAKE_CXX_COMPILER=clang++
+          -DSAOFARA_BUILD_TESTS=OFF
+          -DSAOFARA_ENABLE_LLVM=ON
+          -DSAOFARA_BUILD_FUZZERS=ON
+
+      - name: Build fuzzers
+        run: cmake --build build-fuzz --parallel 2
+
+      - name: Run ten-second fuzzing smoke tests
+        run: tests/fuzz/run_fuzz_smoke.sh build-fuzz 10
+
+      - name: Upload fuzz crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: saofara-fuzz-artifacts
+          path: build-fuzz/fuzz-artifacts
+          if-no-files-found: ignore
+
   llvm-backend:
     name: LLVM backend with warnings as errors
     runs-on: ubuntu-latest

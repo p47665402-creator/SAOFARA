@@ -2,7 +2,7 @@ SAOFARA Memory Safety Specification
 
 Document: Memory Safety Specification
 Language: SAOFARA
-Version: 0.1.0
+Version: 0.1.1
 Status: Partially Implemented
 Target: AI-native systems programming language
 

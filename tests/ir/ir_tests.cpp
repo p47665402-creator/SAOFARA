@@ -1550,6 +1550,118 @@ fn main() -> i32 {
     );
 }
 
+void test_ir_resource_limits_and_malformed_references() {
+    LoweredProgram lowered = lower_valid(R"(
+fn main() -> i32 {
+    let value: i32 = 1 + 2;
+    return value;
+}
+)", "IR resource limit fixture");
+
+    saofara::ir::ValidationOptions function_limit;
+    function_limit.limits.max_ir_functions = 0;
+    const auto functions = saofara::ir::validate_module(
+        lowered.module,
+        function_limit
+    );
+    require(
+        !functions.ok && has_diagnostic(functions, "SAO-IR-004"),
+        "IR function limit must produce SAO-IR-004."
+    );
+
+    saofara::ir::ValidationOptions block_limit;
+    block_limit.limits.max_ir_blocks = 0;
+    const auto blocks = saofara::ir::validate_module(
+        lowered.module,
+        block_limit
+    );
+    require(
+        !blocks.ok && has_diagnostic(blocks, "SAO-IR-004"),
+        "IR block limit must produce SAO-IR-004."
+    );
+
+    saofara::ir::ValidationOptions value_limit;
+    value_limit.limits.max_ir_values = 0;
+    const auto values = saofara::ir::validate_module(
+        lowered.module,
+        value_limit
+    );
+    require(
+        !values.ok && has_diagnostic(values, "SAO-IR-004"),
+        "IR value limit must produce SAO-IR-004."
+    );
+
+    saofara::ir::OptimizationOptions many_iterations;
+    many_iterations.max_iterations = 64;
+    const saofara::ir::OptimizationResult optimized =
+        saofara::ir::optimize_module(lowered.module, many_iterations);
+    require(optimized.ok, "The optimizer must stay valid with many iterations.");
+    require(
+        saofara::ir::validate_module(optimized.module).ok,
+        "Many optimizer iterations must preserve IR validity."
+    );
+
+    saofara::ir::Module bad_operand;
+    bad_operand.source_name = "bad-operand.sao";
+    saofara::ir::Function bad_operand_function;
+    bad_operand_function.name = "main";
+    bad_operand_function.return_type = saofara::types::make_type(
+        saofara::types::TypeKind::I32
+    );
+    (void)bad_operand_function.add_value(
+        saofara::types::make_type(saofara::types::TypeKind::I32)
+    );
+    const saofara::ir::BlockId bad_operand_block =
+        bad_operand_function.add_block("entry");
+    saofara::ir::Instruction binary;
+    binary.kind = saofara::ir::InstructionKind::Binary;
+    binary.op = saofara::lexer::TokenType::Plus;
+    binary.type = saofara::types::make_type(
+        saofara::types::TypeKind::I32
+    );
+    binary.result = 0;
+    binary.operands = {0, 999};
+    bad_operand_function.blocks[bad_operand_block]
+        .instructions.push_back(std::move(binary));
+    bad_operand_function.blocks[bad_operand_block]
+        .terminator.kind = saofara::ir::TerminatorKind::Return;
+    bad_operand_function.blocks[bad_operand_block].terminator.value = 0;
+    bad_operand.functions.push_back(std::move(bad_operand_function));
+    require(
+        !saofara::ir::validate_module(bad_operand).ok,
+        "An undefined SSA operand must be rejected."
+    );
+
+    saofara::ir::Module bad_phi;
+    bad_phi.source_name = "bad-phi.sao";
+    saofara::ir::Function bad_phi_function;
+    bad_phi_function.name = "main";
+    bad_phi_function.return_type = saofara::types::make_type(
+        saofara::types::TypeKind::I32
+    );
+    (void)bad_phi_function.add_value(
+        saofara::types::make_type(saofara::types::TypeKind::I32)
+    );
+    const saofara::ir::BlockId bad_phi_block =
+        bad_phi_function.add_block("entry");
+    saofara::ir::Instruction phi;
+    phi.kind = saofara::ir::InstructionKind::Phi;
+    phi.type = saofara::types::make_type(saofara::types::TypeKind::I32);
+    phi.result = 0;
+    phi.incoming.push_back(saofara::ir::PhiIncoming{0, 123});
+    bad_phi_function.blocks[bad_phi_block].instructions.push_back(
+        std::move(phi)
+    );
+    bad_phi_function.blocks[bad_phi_block].terminator.kind =
+        saofara::ir::TerminatorKind::Return;
+    bad_phi_function.blocks[bad_phi_block].terminator.value = 0;
+    bad_phi.functions.push_back(std::move(bad_phi_function));
+    require(
+        !saofara::ir::validate_module(bad_phi).ok,
+        "A phi referencing an unknown block must be rejected."
+    );
+}
+
 } // namespace
 
 int main() {
@@ -1581,6 +1693,7 @@ int main() {
     test_mutable_borrow_lowering();
     test_branch_shadowing();
     test_security_limits_and_optimizer_validation();
+    test_ir_resource_limits_and_malformed_references();
 
     std::cout << "[PASS] SAO-IR tests\n";
     return EXIT_SUCCESS;

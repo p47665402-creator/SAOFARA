@@ -422,6 +422,23 @@ void test_hostile_nesting_limits() {
     );
 }
 
+void test_default_nesting_limit_prevents_stack_overflow() {
+    const std::string deep_expression =
+        "fn main() -> i32 { return " +
+        std::string(600, '(') + "1" + std::string(600, ')') + "; }";
+
+    auto compilation = test_support::compile_source(
+        deep_expression,
+        "default-deep-expression.sao"
+    );
+
+    require(
+        !compilation.program.has_value() &&
+            compilation.has_code("SAO-PARSE-006"),
+        "The default nesting limit must reject hostile nesting safely."
+    );
+}
+
 void test_ast_node_limit() {
     saofara::support::ResourceLimits limits;
     limits.max_ast_nodes = 4;
@@ -478,6 +495,7 @@ int main() {
     test_struct_syntax_errors();
     test_syntax_error_diagnostics();
     test_hostile_nesting_limits();
+    test_default_nesting_limit_prevents_stack_overflow();
     test_ast_node_limit();
     test_semantic_depth_limit();
 

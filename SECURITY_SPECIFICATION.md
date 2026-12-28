@@ -1,10 +1,10 @@
 SAOFARA Security Specification
 
 Document: Security Specification
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Project: SAOFARA Programming Language
-Implementation Status: implemented for compiler, protocol and native process hardening; ecosystem controls remain design
+Implementation Status: implemented for compiler, protocol, native sandbox and fuzzing; ecosystem controls remain design
 
 ---
 
@@ -424,8 +424,15 @@ Runtime guarantees must be documented independently from operating-system securi
 Implemented in 0.1.0: `NativeExecutionOptions` defines a 10-second wall-clock
 timeout, 250 ms termination grace, 5-second CPU limit and 256 MiB memory limit.
 POSIX uses process groups and `setrlimit`; Windows uses `CreateProcessW` and job
-objects when available. These are resource guards, not a sandbox. See
-`SECURITY_AUDIT_REPORT.md`.
+objects when available.
+
+Implemented in 0.1.1: Linux native execution runs under Landlock filesystem
+confinement and a seccomp denylist that rejects network, process-creation,
+namespace, mount, privilege and tracing syscalls. Required mode fails closed when
+the controls are unavailable. Limits include a 16 MiB output-file limit and a
+process limit. Windows job objects add active-process, UI-handle and kill-on-close
+limits but do not provide filesystem or syscall isolation. See
+`SECURITY_AUDIT_REPORT.md` and `NATIVE_BACKEND_SPECIFICATION.md`.
 
 23. Standard Library Security
 
@@ -617,6 +624,11 @@ Potential mechanisms include:
 
 These mechanisms may depend on the host operating system.
 
+Implemented in 0.1.1: Linux uses Landlock, seccomp, process groups and rlimits.
+Windows uses a job object. The sandbox is defense in depth and does not replace a
+container, virtual machine or host policy. Capabilities are reported through
+`probe_sandbox()` and the protocol `capabilities` response.
+
 SAOFARA must clearly distinguish language-level guarantees from external sandbox protections.
 
 34. Error Handling and Failure Safety
@@ -674,10 +686,12 @@ The security architecture should be validated through:
 
 Security testing must be continuous throughout implementation.
 
-Implemented evidence for 0.1.0:
+Implemented evidence for 0.1.0 and 0.1.1:
 
 - hostile parser nesting, AST-node and semantic-depth tests;
+- default 64-level parser and semantic nesting regression tests;
 - lexer source and token limit tests;
+- seven libFuzzer targets with seed corpora and a CI smoke run;
 - optimizer invalid-input, zero-iteration and IR-limit tests;
 - IR type-depth validation tests;
 - native timeout and process-cleanup tests;
@@ -788,7 +802,8 @@ Phase 5 — Ecosystem Security
 
 Phase 6 — Security Validation
 
-- Add fuzz testing.
+- Add fuzz testing. Implemented for lexer, parser, semantic analyzer, JSON, IR
+  validator, IR optimizer and LLVM emitter in 0.1.1.
 - Add adversarial tests.
 - Perform security audits.
 - Establish vulnerability management.
@@ -820,22 +835,28 @@ The security architecture should not be considered production-ready until:
 
 43. Implementation Status
 
-Current status for compiler, protocol and native process hardening: implemented
+Current status for compiler, protocol, native sandbox and fuzzing: implemented
 and validated.
 
 Implemented:
 
 - compiler resource limits and controlled diagnostics;
-- parser and semantic recursion bounds;
+- parser and semantic recursion bounds with 64-level defaults;
 - IR validation before optimization, after changing passes and before LLVM;
 - shell-free clang and native process launch;
-- native timeout, CPU, memory and child-process cleanup;
+- native timeout, CPU, memory, output-file and process limits;
+- Linux Landlock filesystem confinement and seccomp syscall denial;
+- Windows job-object resource and lifetime limits;
+- fail-closed required sandbox mode and explicit degraded mode;
 - JSONL size, malformed-input, stream-error and out-of-memory handling;
+- seven libFuzzer targets, seed corpora and CI fuzzing smoke tests;
 - regression tests, ASan/UBSan suites and MSVC CI.
 
 Still outside the implemented scope:
 
-- a complete OS sandbox for untrusted native programs;
+- a complete virtual-machine or container boundary for untrusted native
+  programs; the Linux sandbox is defense in depth, not a VM;
+- filesystem and syscall isolation on Windows and other non-Linux hosts;
 - package-manager and dependency integrity enforcement;
 - secure release infrastructure;
 - compiler plugin isolation;
@@ -843,7 +864,8 @@ Still outside the implemented scope:
 - independent external penetration testing.
 
 This document distinguishes implemented compiler protections from proposed
-ecosystem protections. No production-readiness or sandbox claim is made.
+ecosystem protections. No production-readiness claim is made, and the native
+sandbox is not a complete isolation boundary for arbitrary hostile code.
 
 44. Conclusion
 

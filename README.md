@@ -6,7 +6,7 @@ software.
 
 ## Current status
 
-The 0.1.0 front end and a reference runtime are implemented in C++20:
+The 0.1.1 release implements the 0.1.0 language front end and a reference runtime in C++20:
 
 - lexer with source spans and stable lexical diagnostics;
 - recursive-descent parser and typed AST for the complete 0.1.0 grammar;
@@ -20,6 +20,11 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
   dead-instruction elimination;
 - textual LLVM backend with checked integer helpers, runtime traps, global
   initialization, string constants and native object/executable emission;
+- native execution sandbox using Linux Landlock and a seccomp denylist, with a
+  Windows job object fallback and explicit required, best-effort and disabled
+  modes;
+- libFuzzer harnesses for the lexer, parser, semantic analyzer, JSON reader, IR
+  validator, IR optimizer and LLVM emitter;
 - function contracts with `requires` and `ensures`, static constant proofs,
   runtime enforcement and proof-status reporting;
 - move-only `str` ownership with explicit `move`, use-after-move rejection and
@@ -198,13 +203,37 @@ Implemented rules:
   to globals declared before it. A function called during initialization that
   reads a not-yet-initialized global produces a runtime error.
 - `main` must have no parameters and return `i32` or unit.
-- The interpreter limits execution to 1024 nested calls and 10,000,000 steps.
+- The interpreter limits execution to 512 nested calls and 10,000,000 steps.
 - Native execution defaults to a 10-second wall-clock timeout, a 5-second CPU
-  limit and a 256 MiB address-space limit. The API exposes
-  `NativeExecutionOptions`; the CLI uses the safe defaults. These limits are
-  resource guards, not a sandbox.
+  limit, a 256 MiB address-space limit, a 16 MiB output-file limit and a process
+  limit. On Linux the backend requires Landlock filesystem confinement, a
+  seccomp denylist, process-group containment and rlimits. If Landlock or
+  seccomp is unavailable, required mode refuses to run the program. Windows uses
+  a job object for memory, time, process and UI restrictions; filesystem and
+  syscall isolation are not available there. `NativeExecutionOptions` exposes
+  the policy, and the CLI accepts
+  `--native-sandbox=required|best-effort|disabled`.
 - String escapes decoded by the implementation are `\n`, `\r`, `\t`, `\0`,
   `\\` and `\"`. Unknown escapes keep the escaped character.
+
+## Security and fuzzing
+
+Linux native execution applies Landlock ABI 4 or newer for filesystem
+confinement and a seccomp denylist for network, process-creation, namespace,
+mount and privilege syscalls. The filter blocks `fork`, `vfork` and `clone`, so a
+sandboxed program cannot create child processes. Required mode fails closed when
+the kernel does not provide the mandatory controls. Capability status is
+available from `saofara capabilities`, including the `native_sandbox` object and
+the `native_sandbox` language feature.
+
+Use `--native-sandbox=best-effort` only for development hosts with partial kernel
+support and `--native-sandbox=disabled` only for trusted programs. Disabling the
+sandbox leaves only the resource limits and process-group or job-object timeout
+cleanup.
+
+The fuzzing harness is opt-in and documented in
+[`FUZZING.md`](FUZZING.md). The project uses seven libFuzzer targets with ASan
+and UBSan, a seed corpus per target and a ten-second-per-target CI smoke run.
 
 ## Diagnostics
 
@@ -246,6 +275,8 @@ tests/runtime               interpreter tests
 tests/ir                    SAO-IR lowering and validation tests
 tests/verify                contract verification tests
 tests/backend               native LLVM backend and differential tests
+tests/sandbox               native sandbox isolation and failure-path tests
+tests/fuzz                  libFuzzer targets, support code and seed corpora
 tests/cli                   CLI integration fixtures and CMake checks
 ```
 

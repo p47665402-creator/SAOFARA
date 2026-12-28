@@ -3,7 +3,7 @@
 ## Project
 
 SAOFARA is an AI-native systems programming language. The specification version is
-0.1.0. The compiler is implemented in C++20 with CMake.
+0.1.1. The compiler implements the 0.1.0 language in C++20 with CMake.
 
 ## Implemented compiler stages
 
@@ -21,7 +21,8 @@ with SSA locals and phi nodes, and a reference tree-walking runtime for the
 - typed SAO-IR, lowering, validator, printer and optimizer:
   `include/saofara/ir`, `src/ir`
 - contract verification: `include/saofara/verify`, `src/verify`
-- textual LLVM backend with checked integer helpers, traps and native output:
+- textual LLVM backend with checked integer helpers, traps, native output and a
+  Linux Landlock + seccomp execution sandbox:
   `include/saofara/backend`, `src/backend`
 - machine-readable protocol with JSON/JSONL diagnostics, inspection,
   structured IR export and JSONL transport:
@@ -81,6 +82,7 @@ build/saofara check FILE --diagnostics-format=json
 build/saofara check FILE --diagnostics-format=jsonl
 build/saofara --dump-ir FILE --ir-format=json
 build/saofara --protocol=jsonl
+build/saofara --run-native --native-sandbox=required FILE
 ```
 
 `run` returns the `i32` value returned by `main` as the process exit status.
@@ -137,15 +139,20 @@ build/saofara --protocol=jsonl
 - Global initializers run in source order. An initializer can only refer to earlier
   globals. A function called during initialization that reads a later global traps.
 - `main` must take no parameters and return `i32` or unit.
-- Runtime limits: 1024 call frames, 10,000,000 execution steps and 1 MiB per
+- Runtime limits: 512 call frames, 10,000,000 execution steps and 1 MiB per
   JSONL request line.
 - Compiler resource limits default to 8 MiB of source, 1,048,576 tokens,
-  1,048,576 AST nodes, 512 levels of parser and semantic nesting, and the IR
+  1,048,576 AST nodes, 64 levels of parser and semantic nesting, and the IR
   limits in `include/saofara/support/limits.hpp`.
-- Native execution defaults to a 10-second timeout, 5-second CPU limit and
-  256 MiB memory limit. `NativeExecutionOptions` exposes the policy. Native
-  process launch is shell-free and timeout cleanup uses process groups on POSIX
-  and job objects on Windows.
+- Native execution defaults to a 10-second timeout, 5-second CPU limit,
+  256 MiB memory limit, 16 MiB output-file limit and a process limit. The
+  backend rejects non-positive timeouts and memory limits below 16 MiB.
+  `NativeExecutionOptions` exposes the policy and the CLI accepts
+  `--native-sandbox=required|best-effort|disabled`.
+- Linux native execution requires Landlock ABI 4 or newer and a seccomp
+  denylist. Required mode fails closed when either control is unavailable.
+  Filesystem writes, network syscalls and process creation are denied. Windows
+  uses a job object; filesystem and syscall isolation are not available there.
 - String escapes decoded by the implementation: `\n`, `\r`, `\t`, `\0`, `\\`, `\"`.
   Unknown escapes keep the escaped character.
 
@@ -179,6 +186,10 @@ Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 - `tests/protocol/protocol_tests.cpp` tests JSON, protocol, inspection and IR export
 - `tests/protocol/requests.jsonl` and `responses.jsonl` lock down the JSONL protocol
 - `tests/backend/llvm_backend_tests.cpp` emits and runs native code
+- `tests/sandbox/sandbox_tests.cpp` and `tests/sandbox/sandbox_child.cpp` verify
+  filesystem, network, process and resource-limit enforcement
+- `tests/fuzz/*_fuzzer.cpp` plus `tests/fuzz/corpus/` provide seven libFuzzer
+  targets; see `FUZZING.md`
 - `tests/cli/*.sao` plus CMake driver scripts
 - `tests/support/test_support.hpp` compiles a source string through lexer, parser
   and semantic analyzer for unit tests.
@@ -191,7 +202,17 @@ cmake --build build-llvm --parallel
 ctest --test-dir build-llvm --output-on-failure
 ```
 
-`SAOFARA_CLANG` overrides the detected `clang`. Use sanitizers for compiler changes:
+`SAOFARA_CLANG` overrides the detected `clang`. Build the fuzzers with Clang:
+
+```sh
+cmake -S . -B build-fuzz -DCMAKE_CXX_COMPILER=clang++ \
+  -DSAOFARA_BUILD_TESTS=OFF -DSAOFARA_ENABLE_LLVM=ON \
+  -DSAOFARA_BUILD_FUZZERS=ON
+cmake --build build-fuzz --parallel
+tests/fuzz/run_fuzz_smoke.sh build-fuzz 10
+```
+
+Use sanitizers for compiler changes:
 
 ```sh
 cmake -S . -B build-asan -DSAOFARA_BUILD_TESTS=ON \

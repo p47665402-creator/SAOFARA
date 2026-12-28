@@ -2,7 +2,7 @@ SAOFARA
 
 Official Type System Specification
 
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Specification: SAOFARA Language Specification 0.1.0
 
@@ -520,6 +520,6 @@ regression tests.
 
 Project: SAOFARA
 Document: Official Type System Specification
-Version: 0.1.0
+Version: 0.1.1
 Status: Partially Implemented
 Repository: p47665402-creator/SAOFARA

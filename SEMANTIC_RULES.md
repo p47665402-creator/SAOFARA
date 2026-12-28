@@ -2,7 +2,7 @@ SAOFARA
 
 Official Semantic Rules
 
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Specification: SAOFARA Language Specification 0.1.0
 
@@ -409,6 +409,6 @@ tests and regression tests.
 
 Project: SAOFARA
 Document: Official Semantic Rules
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Repository: p47665402-creator/SAOFARA

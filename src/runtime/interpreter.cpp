@@ -9,7 +9,7 @@ namespace saofara::runtime {
 namespace {
 
 constexpr std::uint64_t max_steps = 10'000'000;
-constexpr std::size_t max_call_depth = 1024;
+constexpr std::size_t max_call_depth = 512;
 
 } // namespace
 

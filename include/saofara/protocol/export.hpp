@@ -14,7 +14,7 @@ namespace saofara::protocol {
 
 inline constexpr std::string_view PROTOCOL_VERSION = "1.0";
 inline constexpr std::string_view LANGUAGE_NAME = "SAOFARA";
-inline constexpr std::string_view LANGUAGE_VERSION = "0.1.0";
+inline constexpr std::string_view LANGUAGE_VERSION = "0.1.1";
 
 [[nodiscard]] json::Value span_value(const support::SourceSpan& span);
 [[nodiscard]] json::Value diagnostic_value(

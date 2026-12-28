@@ -2,7 +2,7 @@ SAOFARA
 
 Official Language Grammar
 
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Grammar Draft
 Specification: SAOFARA Language Specification 0.1.0
 
@@ -476,7 +476,7 @@ non-normative choices:
 - Integer literals are checked against their expected type. The literal `128`
   is rejected for `i8`, while `-128` is accepted because the unary minus is
   applied to the mathematical magnitude.
-- The reference runtime limits execution to 1024 nested calls and 10,000,000
+- The reference runtime limits execution to 512 nested calls and 10,000,000
   steps. Integer overflow, underflow, division by zero and remainder by zero
   terminate execution with a runtime diagnostic.
 
@@ -487,5 +487,5 @@ the reference implementation.
 
 Project: SAOFARA
 Document: Official Language Grammar
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Draft

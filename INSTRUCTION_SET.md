@@ -2,7 +2,7 @@ SAOFARA
 
 Official SAO-IR Instruction Set
 
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design
 Parent Specification: SAO_IR_SPECIFICATION.md
 
@@ -425,5 +425,5 @@ Future specifications must define:
 
 Project: SAOFARA
 Document: Official SAO-IR Instruction Set
-Version: 0.1.0
+Version: 0.1.1
 Status: Initial Design

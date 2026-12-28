@@ -2,7 +2,7 @@ SAOFARA
 
 Official Memory Model
 
-Version: 0.1.0
+Version: 0.1.1
 Status: Partially Implemented
 Specification: SAOFARA Language Specification 0.1.0
 
@@ -345,6 +345,6 @@ Future versions must define:
 
 Project: SAOFARA
 Document: Official Memory Model
-Version: 0.1.0
+Version: 0.1.1
 Status: Partially Implemented
 Repository: p47665402-creator/SAOFARA
