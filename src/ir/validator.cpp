@@ -1439,6 +1439,95 @@ private:
                         }
                         break;
                     }
+                    case InstructionKind::EnumTag: {
+                        if (!instruction.has_result() ||
+                            instruction.operands.size() != 1 ||
+                            instruction.type.kind != TypeKind::U32) {
+                            error(
+                                "enum tag instruction has an invalid shape",
+                                instruction.span,
+                                "enum.tag requires one enum operand and produces u32."
+                            );
+                            break;
+                        }
+
+                        const Type source =
+                            function.value_type(instruction.operands[0]);
+                        if (source.kind != TypeKind::Enum ||
+                            find_enum(source.enum_name) == nullptr) {
+                            error(
+                                "enum tag operand is not a declared enum",
+                                instruction.span,
+                                "enum.tag must read a value whose enum metadata exists in the module."
+                            );
+                        }
+                        break;
+                    }
+                    case InstructionKind::EnumPayload: {
+                        if (!instruction.has_result() ||
+                            instruction.operands.size() != 1 ||
+                            instruction.literal.kind !=
+                                ast::LiteralValue::Kind::UnsignedInteger ||
+                            instruction.symbol.empty()) {
+                            error(
+                                "enum payload instruction has an invalid shape",
+                                instruction.span,
+                                "enum.payload requires one enum operand, a variant name, a payload index and a result."
+                            );
+                            break;
+                        }
+
+                        const Type source =
+                            function.value_type(instruction.operands[0]);
+                        if (source.kind != TypeKind::Enum) {
+                            error(
+                                "enum payload operand is not an enum",
+                                instruction.span,
+                                "enum.payload can only extract from an enum value."
+                            );
+                            break;
+                        }
+
+                        const EnumDefinition* definition =
+                            find_enum(source.enum_name);
+                        if (definition == nullptr) {
+                            error(
+                                "enum payload references an unknown enum",
+                                instruction.span,
+                                "The source enum must have a declaration in module metadata."
+                            );
+                            break;
+                        }
+
+                        const auto variant = std::find_if(
+                            definition->variants.begin(),
+                            definition->variants.end(),
+                            [&](const EnumVariant& item) {
+                                return item.name == instruction.symbol;
+                            }
+                        );
+                        const std::uint64_t index =
+                            instruction.literal.unsigned_integer;
+                        if (variant == definition->variants.end() ||
+                            index >= variant->payload_types.size()) {
+                            error(
+                                "enum payload references an unknown variant field",
+                                instruction.span,
+                                "The variant and payload index must exist in the source enum declaration."
+                            );
+                            break;
+                        }
+
+                        if (instruction.type !=
+                            variant->payload_types[static_cast<std::size_t>(index)]) {
+                            error(
+                                "enum payload result type does not match its declaration",
+                                instruction.span,
+                                "The result type must equal the selected variant payload type."
+                            );
+                        }
+                        break;
+                    }
                     case InstructionKind::Field: {
                         if (!instruction.has_result() ||
                             instruction.operands.size() != 1) {
