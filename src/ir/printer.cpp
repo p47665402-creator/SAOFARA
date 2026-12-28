@@ -224,7 +224,7 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
             output << "  " << value_name(instruction.result)
                    << " = enum.payload " << value_name(instruction.operands[0])
                    << ", " << instruction.symbol << '['
-                   << "] checked" << '\n';
+                   << instruction.literal.unsigned_integer << "] checked" << '\n';
             break;
         case InstructionKind::Field:
             output << "  " << value_name(instruction.result)
