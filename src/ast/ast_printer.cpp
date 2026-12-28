@@ -318,6 +318,34 @@ private:
             --indent_;
             return;
         }
+
+        if (const auto* array = std::get_if<ArrayLiteralExpr>(&expression.node)) {
+            line("array");
+            ++indent_;
+
+            for (const auto& element : array->elements) {
+                print_expression(*element);
+            }
+
+            --indent_;
+            return;
+        }
+
+        if (const auto* access = std::get_if<ArrayAccessExpr>(&expression.node)) {
+            line("array-access");
+            ++indent_;
+
+            if (access->base) {
+                print_expression(*access->base);
+            }
+
+            if (access->index) {
+                print_expression(*access->index);
+            }
+
+            --indent_;
+            return;
+        }
     }
 
 private:

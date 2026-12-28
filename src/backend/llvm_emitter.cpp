@@ -114,6 +114,7 @@ public:
 
     [[nodiscard]] EmitResult run() {
         collect_symbols();
+        collect_array_load_helpers();
 
         if (failed_) {
             return failure();
@@ -124,6 +125,7 @@ public:
         emit_string_globals();
         emit_global_declarations();
         emit_trap_functions();
+        emit_array_load_helpers();
         emit_load_helpers();
         emit_arithmetic_helpers();
 
@@ -164,6 +166,7 @@ private:
     std::map<std::string, std::string> string_symbols_;
     std::vector<std::pair<std::string, std::string>> string_globals_;
     std::map<ValueId, std::string> operands_;
+    std::vector<std::pair<Type, std::string>> array_load_helpers_;
     std::string error_;
     bool failed_ = false;
 
@@ -223,6 +226,7 @@ private:
             case TypeKind::StrRef:
             case TypeKind::StrMutRef: return "ptr";
             case TypeKind::Tuple:
+            case TypeKind::Array:
             case TypeKind::Invalid: return "void";
         }
 
@@ -244,6 +248,15 @@ private:
     }
 
     [[nodiscard]] static std::string llvm_type(const Type& type) {
+        if (type.kind == TypeKind::Array) {
+            if (type.elements.size() != 1) {
+                return "void";
+            }
+
+            return "[" + std::to_string(type.array_length) + " x " +
+                   llvm_type(type.elements[0]) + "]";
+        }
+
         if (type.kind != TypeKind::Tuple) {
             return llvm_type(type.kind);
         }
@@ -327,6 +340,65 @@ private:
         return symbol;
     }
 
+    [[nodiscard]] std::string array_load_helper(const Type& array) {
+        for (const auto& [type, name] : array_load_helpers_) {
+            if (type == array) {
+                return name;
+            }
+        }
+
+        std::string name =
+            "sao_array_load_" + std::to_string(array_load_helpers_.size());
+        array_load_helpers_.push_back({array, name});
+        return name;
+    }
+
+    void collect_array_load_helpers() {
+        for (const Function& function : module_.functions) {
+            for (const BasicBlock& block : function.blocks) {
+                for (const Instruction& instruction : block.instructions) {
+                    if (instruction.kind != InstructionKind::ArrayGet ||
+                        instruction.operands.empty()) {
+                        continue;
+                    }
+
+                    (void)array_load_helper(
+                        function.value_type(instruction.operands[0])
+                    );
+                }
+            }
+        }
+    }
+
+    void emit_array_load_helpers() {
+        for (const auto& [array, name] : array_load_helpers_) {
+            if (array.kind != TypeKind::Array ||
+                array.elements.size() != 1) {
+                fail("invalid array load helper type");
+                return;
+            }
+
+            const std::string type = llvm_type(array);
+            const std::string element = llvm_type(array.elements[0]);
+
+            out_ << "define internal " << element << " @" << name
+                 << "(ptr %slot, i64 %index) {\n";
+            out_ << "entry:\n";
+            out_ << "  %out_of_bounds = icmp uge i64 %index, "
+                 << array.array_length << '\n';
+            out_ << "  br i1 %out_of_bounds, label %fail, label %ok\n";
+            out_ << "fail:\n";
+            out_ << "  call void @sao_trap_bounds()\n";
+            out_ << "  unreachable\n";
+            out_ << "ok:\n";
+            out_ << "  %element = getelementptr inbounds " << type
+                 << ", ptr %slot, i64 0, i64 %index\n";
+            out_ << "  %value = load " << element << ", ptr %element\n";
+            out_ << "  ret " << element << " %value\n";
+            out_ << "}\n\n";
+        }
+    }
+
     void emit_header() {
         out_ << "; ModuleID = 'saofara'\n";
         out_ << "source_filename = \""
@@ -400,7 +472,8 @@ private:
             {"sao_msg_remainder_by_zero", "SAOFARA runtime error: remainder by zero\n"},
             {"sao_msg_uninitialized_global", "SAOFARA runtime error: load of an uninitialized global\n"},
             {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"},
-            {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"}
+            {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"},
+            {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"}
         };
 
         for (const auto& [symbol, message] : traps) {
@@ -442,6 +515,11 @@ private:
             "sao_trap_contract_violation",
             "sao_msg_contract_violation",
             traps[6].second
+        );
+        emit_trap_definition(
+            "sao_trap_bounds",
+            "sao_msg_bounds",
+            traps[7].second
         );
     }
 
@@ -759,6 +837,7 @@ private:
                 fail("reference constant is not supported");
                 return {};
             case TypeKind::Tuple:
+            case TypeKind::Array:
             case TypeKind::Unit:
             case TypeKind::Invalid:
                 fail("constant has an invalid type");
@@ -901,6 +980,85 @@ private:
                      << " = extractvalue " << llvm_type(base) << ' '
                      << operand(instruction.operands[0]) << ", "
                      << instruction.literal.unsigned_integer << '\n';
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::Array: {
+                if (!instruction.has_result() ||
+                    instruction.type.kind != TypeKind::Array ||
+                    instruction.type.elements.size() != 1 ||
+                    instruction.type.array_length !=
+                        instruction.operands.size()) {
+                    fail("invalid array instruction");
+                    return;
+                }
+
+                std::string aggregate = "undef";
+
+                for (std::size_t index = 0;
+                     index < instruction.operands.size();
+                     ++index) {
+                    const std::string target =
+                        index + 1 == instruction.operands.size()
+                            ? reg(instruction.result)
+                            : "%va" + std::to_string(instruction.result) +
+                                  "." + std::to_string(index);
+                    out_ << "  " << target << " = insertvalue "
+                         << llvm_type(instruction.type) << ' ' << aggregate
+                         << ", "
+                         << typed_operand(
+                                instruction.operands[index],
+                                instruction.type.elements[0]
+                            )
+                         << ", " << index << '\n';
+                    aggregate = target;
+                }
+
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::ArrayGet: {
+                if (!instruction.has_result() ||
+                    instruction.operands.size() != 2) {
+                    fail("invalid array get instruction");
+                    return;
+                }
+
+                const Type base =
+                    function.value_type(instruction.operands[0]);
+                const Type index =
+                    function.value_type(instruction.operands[1]);
+
+                if (base.kind != TypeKind::Array ||
+                    base.elements.size() != 1 ||
+                    !types::is_integer(index.kind)) {
+                    fail("invalid array get operands");
+                    return;
+                }
+
+                std::string index_value = operand(instruction.operands[1]);
+
+                if (index.kind != TypeKind::I64 &&
+                    index.kind != TypeKind::U64) {
+                    const std::string cast =
+                        "%ai" + std::to_string(instruction.result);
+                    out_ << "  " << cast << " = "
+                         << (is_signed(index.kind) ? "sext" : "zext") << ' '
+                         << llvm_type(index) << ' ' << index_value
+                         << " to i64\n";
+                    index_value = cast;
+                }
+
+                const std::string slot =
+                    "%aslot" + std::to_string(instruction.result);
+
+                out_ << "  store " << llvm_type(base) << ' '
+                     << operand(instruction.operands[0]) << ", ptr "
+                     << slot << '\n';
+                out_ << "  " << reg(instruction.result) << " = call "
+                     << llvm_type(base.elements[0]) << " @"
+                     << array_load_helper(base) << "(ptr " << slot
+                     << ", i64 " << index_value << ")\n";
                 operands_[instruction.result] = reg(instruction.result);
                 return;
             }
@@ -1259,6 +1417,20 @@ private:
         if (block.id == function.entry) {
             for (const BasicBlock& candidate : function.blocks) {
                 for (const Instruction& instruction : candidate.instructions) {
+                    if (instruction.kind == InstructionKind::ArrayGet) {
+                        if (!instruction.has_result() ||
+                            instruction.operands.empty()) {
+                            fail("array get instruction has no base");
+                            return;
+                        }
+
+                        const Type base =
+                            function.value_type(instruction.operands[0]);
+                        out_ << "  %aslot" << instruction.result
+                             << " = alloca " << llvm_type(base) << '\n';
+                        continue;
+                    }
+
                     if (instruction.kind != InstructionKind::Alloca) {
                         continue;
                     }

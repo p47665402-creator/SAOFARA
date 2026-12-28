@@ -40,6 +40,8 @@ enum class InstructionKind {
     StoreIndirect,
     Tuple,
     Extract,
+    Array,
+    ArrayGet,
     Phi
 };
 

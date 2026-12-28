@@ -359,7 +359,9 @@ private:
                 return evaluate_store_local(instruction, values);
             case saofara::ir::InstructionKind::Tuple:
             case saofara::ir::InstructionKind::Extract:
-                fail("tuple instructions are not supported by this evaluator");
+            case saofara::ir::InstructionKind::Array:
+            case saofara::ir::InstructionKind::ArrayGet:
+                fail("aggregate instructions are not supported by this evaluator");
                 return std::nullopt;
             case saofara::ir::InstructionKind::Phi:
                 fail("phi reached the generic evaluator");

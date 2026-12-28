@@ -36,8 +36,8 @@ elimination. The textual LLVM backend emits checked native code through a host
 `ensures`) are parsed, type-checked, classified by the verifier and enforced by
 both execution paths. Ownership checking is implemented for move-only `str`, and
 both immutable `&str` and exclusive mutable `&mut str` references are supported.
-Tuple types and tuple values are supported for local variables, parameters and
-returns with zero-based field access and nested tuples; tuple elements are
+Tuple types and fixed-size arrays are supported for local variables, parameters
+and returns with zero-based field/index access and nesting; elements are
 copyable non-reference primitives in version 0.1.0.
 Borrows are checked with lexical lifetimes: moving or assigning a borrowed owner
 is rejected, conflicting borrows are rejected, references cannot escape through
@@ -112,6 +112,12 @@ build/saofara --protocol=jsonl
   syntax and fields use zero-based indices (`pair.0`, nested `pair.0.1`).
   Tuple globals and tuple field assignment are not implemented. SAO-IR uses
   `tuple` and `extract`; the interpreter and LLVM backend support both.
+- Fixed-size array types are `[T; N]` with a positive length and copyable
+  non-reference elements or nested aggregates. Array literals are `[a, b]`;
+  indexing is `values[i]`. Constant out-of-bounds indices are type errors and
+  dynamic out-of-bounds reads trap with `SAO-RUN-006`. Array globals and element
+  assignment are not implemented. SAO-IR uses `array` and `array.get`; the
+  LLVM backend emits `[N x T]` values and bounds-checked load helpers.
 - `if`/`else`, `while`, `return`, expression statements and assignment statements.
 - Integer literals default to `i32`; floating-point literals default to `f64`.
 - Checked integer arithmetic at compile time and runtime. Traps use `SAO-NUM-*`.

@@ -42,6 +42,8 @@ using ast::LiteralValue;
         case InstructionKind::StoreIndirect:
         case InstructionKind::Tuple:
         case InstructionKind::Extract:
+        case InstructionKind::Array:
+        case InstructionKind::ArrayGet:
             return false;
     }
 
@@ -621,20 +623,30 @@ bool simplify_phis(Function& function) {
                     continue;
                 }
 
-                const ValueId first = resolve_value(
-                    instruction.incoming.front().value,
-                    replacements
-                );
+                ValueId first = invalid_value;
+                bool have_value = false;
                 bool uniform = true;
 
                 for (const auto& incoming : instruction.incoming) {
-                    if (resolve_value(incoming.value, replacements) != first) {
+                    const ValueId value = resolve_value(
+                        incoming.value,
+                        replacements
+                    );
+
+                    if (value == instruction.result) {
+                        continue;
+                    }
+
+                    if (!have_value) {
+                        first = value;
+                        have_value = true;
+                    } else if (value != first) {
                         uniform = false;
                         break;
                     }
                 }
 
-                if (uniform && first != instruction.result) {
+                if (have_value && uniform && first != instruction.result) {
                     replacements[instruction.result] = first;
                 }
             }

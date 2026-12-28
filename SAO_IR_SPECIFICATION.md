@@ -27,7 +27,10 @@ SAO-IR uses the primitive SAOFARA types:
 - `unit`, only as a function return type or call type;
 - tuples, written `(T1, T2, ...)`, where every element type is a valid non-unit
   IR type. Tuple values are aggregates and are defined by the `tuple`
-  instruction.
+  instruction;
+- fixed-size arrays, written `[T; N]`, where `T` is a valid non-unit IR type
+  and `N` is a positive length. Array values are aggregates and are defined by
+  the `array` instruction.
 
 `invalid` is not a valid IR type. Implicit conversions are not represented.
 
@@ -197,14 +200,17 @@ store.indirect %reference, %value3
 
 Local stores have no result and are observable operations.
 
-### 6.8 `tuple`, `extract`
+### 6.8 `tuple`, `extract`, `array`, `array.get`
 
-`tuple` builds an aggregate from one operand per element. `extract` selects one
-zero-based element.
+`tuple` builds a tuple aggregate from one operand per element. `extract`
+selects one zero-based tuple element. `array` builds a fixed-size array from
+exactly one operand per declared element, and `array.get` reads one element.
 
 ```text
 %v2 = tuple.(i32, i32)(%v0, %v1)
 %v3 = extract %v2[0]
+%v4 = array.[i32; 2](%v0, %v1)
+%v5 = array.get %v4[%v0]
 ```
 
 - the result type of `tuple` is a tuple type and its element types match the
@@ -212,7 +218,12 @@ zero-based element.
 - `extract` has one tuple operand and an unsigned integer field index;
 - the index must be in range and the result type must equal the selected
   element type;
-- nested tuples are represented by nested aggregate values.
+- the result type of `array` is an array type, its operand count equals the
+  declared length, and every operand type equals the element type;
+- `array.get` has an array operand and an integer index operand; its result
+  type equals the array element type;
+- dynamic indices are bounds-checked at runtime, with a trap on failure;
+- nested tuples and arrays are represented by nested aggregate values.
 
 ### 6.9 `phi`
 

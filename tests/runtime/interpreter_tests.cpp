@@ -585,6 +585,75 @@ fn main() -> i32 {
 )", 42, "tuple reassignment");
 }
 
+void test_arrays() {
+    expect_exit(R"(
+fn sum(values: [i32; 4]) -> i32 {
+    let mut index: i32 = 0;
+    let mut total: i32 = 0;
+    while index < 4 {
+        total = total + values[index];
+        index = index + 1;
+    }
+    return total;
+}
+
+fn main() -> i32 {
+    let values: [i32; 4] = [10, 11, 12, 9];
+    return sum(values);
+}
+)", 42, "array values, parameters and iteration");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let matrix: [[i32; 2]; 2] = [[1, 2], [20, 20]];
+    let pair: ([i32; 2], i32) = ([10, 10], 2);
+    return matrix[1][0] + pair.0[1] + pair.1;
+}
+)", 32, "nested arrays and arrays inside tuples");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut values: [i32; 2] = [1, 2];
+    values = [20, 22];
+    return values[0] + values[1];
+}
+)", 42, "array reassignment");
+
+    expect_runtime_error(R"(
+fn main() -> i32 {
+    let values: [i32; 2] = [1, 2];
+    let index: i32 = 2;
+    return values[index];
+}
+)",
+        "SAO-RUN-006",
+        "array index out of bounds"
+    );
+
+    expect_runtime_error(R"(
+fn main() -> i32 {
+    let values: [i32; 2] = [1, 2];
+    let index: i32 = 0 - 1;
+    return values[index];
+}
+)",
+        "SAO-RUN-006",
+        "negative array index"
+    );
+
+    expect_exit(R"(
+fn bounded(values: [i32; 2]) -> [i32; 2]
+    ensures result[0] <= result[1];
+{
+    return values;
+}
+
+fn main() -> i32 {
+    return bounded([20, 22])[1];
+}
+)", 22, "array contract postcondition");
+}
+
 void test_contracts() {
     expect_exit(R"(
 fn checked(x: i32) -> i32
@@ -642,6 +711,7 @@ int main() {
     test_short_circuit();
     test_runtime_traps();
     test_tuples();
+    test_arrays();
     test_contracts();
 
     std::cout << "[PASS] interpreter tests\n";

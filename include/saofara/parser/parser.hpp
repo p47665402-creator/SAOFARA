@@ -62,6 +62,11 @@ private:
     ast::ExprPtr parse_atom();
 
     ast::Type parse_type();
+    std::size_t parse_size_literal(
+        std::string_view text,
+        support::SourceSpan span,
+        std::string_view role
+    );
     std::string parse_identifier(std::string_view role);
 
     [[nodiscard]] std::string describe(const lexer::Token& token) const;

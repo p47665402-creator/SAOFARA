@@ -101,6 +101,16 @@ struct TupleAccessExpr {
     SourceSpan index_span{};
 };
 
+struct ArrayLiteralExpr {
+    std::vector<ExprPtr> elements;
+};
+
+struct ArrayAccessExpr {
+    ExprPtr base;
+    ExprPtr index;
+    SourceSpan bracket_span{};
+};
+
 struct Expr {
     using Node = std::variant<
         IntegerLiteralExpr,
@@ -114,7 +124,9 @@ struct Expr {
         BinaryExpr,
         CallExpr,
         TupleLiteralExpr,
-        TupleAccessExpr
+        TupleAccessExpr,
+        ArrayLiteralExpr,
+        ArrayAccessExpr
     >;
 
     Expr() = default;

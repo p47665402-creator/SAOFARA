@@ -224,21 +224,61 @@ void SemanticAnalyzer::collect_functions() {
 void SemanticAnalyzer::validate_declared_type(
     const ast::Type& type,
     support::SourceSpan span,
-    bool allow_tuple
+    bool allow_aggregate
 ) {
-    if (type.kind != TypeKind::Tuple) {
+    if (type.kind != TypeKind::Tuple && type.kind != TypeKind::Array) {
         return;
     }
 
-    if (!allow_tuple) {
+    if (!allow_aggregate) {
         error(
             diagnostics::type_codes::invalid_operation,
             diagnostics::Phase::TypeChecking,
-            "tuple variables are not supported at global scope",
+            type.kind == TypeKind::Tuple
+                ? "tuple variables are not supported at global scope"
+                : "array variables are not supported at global scope",
             span,
-            "Tuple values are currently restricted to function parameters, "
-            "returns and local variables."
+            "Aggregate values are currently restricted to function "
+            "parameters, returns and local variables."
         );
+        return;
+    }
+
+    if (type.kind == TypeKind::Array) {
+        if (type.elements.size() != 1 || type.array_length == 0) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "invalid array type '" + types::format_type(type) + "'",
+                span,
+                "Write array types as '[T; N]' with a positive length."
+            );
+            return;
+        }
+
+        const ast::Type& element = type.elements[0];
+
+        if (element.kind == TypeKind::Tuple ||
+            element.kind == TypeKind::Array) {
+            validate_declared_type(element, span, true);
+            return;
+        }
+
+        if (!types::is_copyable(element.kind) ||
+            types::is_reference(element.kind)) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "array element type '" +
+                    std::string(types::format_type(element)) +
+                    "' is not supported",
+                span,
+                "Array elements must be copyable non-reference primitive "
+                "values or nested aggregates; 'str', '&str' and '&mut str' "
+                "are not supported yet."
+            );
+        }
+
         return;
     }
 
@@ -254,7 +294,8 @@ void SemanticAnalyzer::validate_declared_type(
     }
 
     for (const ast::Type& element : type.elements) {
-        if (element.kind == TypeKind::Tuple) {
+        if (element.kind == TypeKind::Tuple ||
+            element.kind == TypeKind::Array) {
             validate_declared_type(element, span, true);
             continue;
         }
@@ -268,9 +309,9 @@ void SemanticAnalyzer::validate_declared_type(
                     std::string(types::format_type(element)) +
                     "' is not supported",
                 span,
-                "Tuple elements must be copyable non-reference primitive "
-                "values; 'str', '&str' and '&mut str' are not supported in "
-                "tuples yet."
+                "Tuple and array elements must be copyable non-reference "
+                "primitive values or nested aggregates; 'str', '&str' and "
+                "'&mut str' are not supported yet."
             );
         }
     }
@@ -822,6 +863,30 @@ void SemanticAnalyzer::check_ownership_reads(const ast::Expr& expression) {
             &expression.node)) {
         if (access->base) {
             check_ownership_reads(*access->base);
+        }
+
+        return;
+    }
+
+    if (const auto* array = std::get_if<ast::ArrayLiteralExpr>(
+            &expression.node)) {
+        for (const auto& element : array->elements) {
+            if (element) {
+                check_ownership_reads(*element);
+            }
+        }
+
+        return;
+    }
+
+    if (const auto* access = std::get_if<ast::ArrayAccessExpr>(
+            &expression.node)) {
+        if (access->base) {
+            check_ownership_reads(*access->base);
+        }
+
+        if (access->index) {
+            check_ownership_reads(*access->index);
         }
 
         return;
@@ -1499,6 +1564,14 @@ ast::Type SemanticAnalyzer::check_expr(
 
     if (auto* access = std::get_if<ast::TupleAccessExpr>(&expression.node)) {
         return check_tuple_access(expression, *access, expected, mismatch_code);
+    }
+
+    if (auto* array = std::get_if<ast::ArrayLiteralExpr>(&expression.node)) {
+        return check_array_literal(expression, *array, expected, mismatch_code);
+    }
+
+    if (auto* access = std::get_if<ast::ArrayAccessExpr>(&expression.node)) {
+        return check_array_access(expression, *access, expected, mismatch_code);
     }
 
     error(
@@ -2323,6 +2396,166 @@ ast::Type SemanticAnalyzer::check_tuple_literal(
 
     validate_declared_type(actual, expression.span, true);
     return finish_expr(expression, actual, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_array_literal(
+    ast::Expr& expression,
+    ast::ArrayLiteralExpr& array,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    ast::Type actual;
+    actual.kind = TypeKind::Array;
+    actual.span = expression.span;
+    actual.array_length = array.elements.size();
+
+    if (array.elements.empty()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "array literals require at least one element",
+            expression.span,
+            "Write array literals as '[a, b, c]'."
+        );
+        expression.type = actual;
+        return actual;
+    }
+
+    const bool expected_array =
+        expected != nullptr && expected->kind == TypeKind::Array &&
+        expected->elements.size() == 1;
+
+    ast::Type element_type;
+    bool have_element = false;
+
+    for (ast::ExprPtr& element : array.elements) {
+        const ast::Type* element_expected = nullptr;
+
+        if (expected_array) {
+            element_expected = &expected->elements[0];
+        } else if (have_element) {
+            element_expected = &element_type;
+        }
+
+        const ast::Type checked =
+            check_expr(*element, element_expected, mismatch_code);
+
+        if (!have_element) {
+            element_type = checked;
+            have_element = true;
+        }
+    }
+
+    actual.elements.push_back(element_type);
+
+    if (expected_array &&
+        actual.array_length != expected->array_length) {
+        error(
+            mismatch_code,
+            diagnostics::Phase::TypeChecking,
+            "array length mismatch: expected '" +
+                types::format_type(*expected) + "', found '" +
+                types::format_type(actual) + "'",
+            expression.span,
+            "Array literals must supply exactly one expression per declared "
+            "element."
+        );
+        expression.type = actual;
+        return actual;
+    }
+
+    validate_declared_type(actual, expression.span, true);
+    return finish_expr(expression, actual, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_array_access(
+    ast::Expr& expression,
+    ast::ArrayAccessExpr& access,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    if (!access.base || !access.index) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const ast::Type base = check_expr(*access.base);
+
+    if (base.kind == TypeKind::Invalid) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (base.kind != TypeKind::Array || base.elements.size() != 1) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "array indexing requires an array value, found '" +
+                types::format_type(base) + "'",
+            expression.span,
+            "Array indexing uses the form 'values[index]'."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const ast::Type index_type = check_expr(*access.index);
+
+    if (index_type.kind == TypeKind::Invalid) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (!types::is_integer(index_type.kind)) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "array index must be an integer, found '" +
+                types::format_type(index_type) + "'",
+            access.index->span,
+            "Use a signed or unsigned integer expression as the index."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    bool out_of_bounds = false;
+    std::string index_text;
+
+    if (access.index->constant.kind ==
+        ast::LiteralValue::Kind::SignedInteger) {
+        const std::int64_t index =
+            access.index->constant.signed_integer;
+        out_of_bounds = index < 0 ||
+            static_cast<std::uint64_t>(index) >= base.array_length;
+        index_text = std::to_string(index);
+    } else if (access.index->constant.kind ==
+               ast::LiteralValue::Kind::UnsignedInteger) {
+        const std::uint64_t index =
+            access.index->constant.unsigned_integer;
+        out_of_bounds = index >= base.array_length;
+        index_text = std::to_string(index);
+    }
+
+    if (out_of_bounds) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "array index " + index_text + " is out of bounds for '" +
+                types::format_type(base) + "'",
+            access.index->span,
+            "Indices are zero-based and must be less than the array length."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    return finish_expr(
+        expression,
+        base.elements[0],
+        expected,
+        mismatch_code
+    );
 }
 
 ast::Type SemanticAnalyzer::check_tuple_access(

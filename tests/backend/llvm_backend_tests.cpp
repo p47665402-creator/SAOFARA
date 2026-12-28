@@ -571,6 +571,67 @@ fn main() -> i32 {
 )", "native tuple loop");
 }
 
+void test_native_arrays() {
+    require_native_matches_interpreter(R"(
+fn sum(values: [i32; 4]) -> i32 {
+    let mut index: i32 = 0;
+    let mut total: i32 = 0;
+    while index < 4 {
+        total = total + values[index];
+        index = index + 1;
+    }
+    return total;
+}
+
+fn main() -> i32 {
+    let values: [i32; 4] = [10, 11, 12, 9];
+    return sum(values);
+}
+)", "native/interpreter arrays");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let matrix: [[i32; 2]; 2] = [[1, 2], [20, 20]];
+    let pair: ([i32; 2], i32) = ([10, 10], 2);
+    return matrix[1][0] + pair.0[1] + pair.1;
+}
+)", "native/interpreter nested arrays");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let values: [i32; 2] = [1, 2];
+    let index: i32 = 2;
+    return values[index];
+}
+)", "native/interpreter array out of bounds");
+
+    require_native_matches_interpreter(R"(
+fn bounded(values: [i32; 2]) -> [i32; 2]
+    ensures result[0] <= result[1];
+{
+    return values;
+}
+
+fn main() -> i32 {
+    return bounded([20, 22])[1];
+}
+)", "native/interpreter array contract");
+
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(lower_valid(R"(
+fn main() -> i32 {
+    let values: [i32; 2] = [20, 22];
+    return values[0] + values[1];
+}
+)", "LLVM array emission"));
+
+    require(emitted.ok, "LLVM array emission must succeed");
+    require(emitted.text.find("[2 x i32]") != std::string::npos,
+            "LLVM output must contain fixed-size array types");
+    require(emitted.text.find("@sao_array_load_0") != std::string::npos,
+            "LLVM output must contain a bounds-checked load helper");
+}
+
 void test_native_object_output() {
     const std::filesystem::path output =
         std::filesystem::temp_directory_path() / "saofara-backend-test.o";
@@ -619,6 +680,7 @@ int main() {
     test_native_contracts();
     test_native_borrows();
     test_native_tuples();
+    test_native_arrays();
     test_native_object_output();
 
     std::cout << "[PASS] LLVM backend tests\n";

@@ -3,6 +3,7 @@
 
 #include "saofara/support/source.hpp"
 
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <optional>
@@ -30,13 +31,15 @@ enum class TypeKind : std::uint8_t {
     Str,
     StrRef,
     StrMutRef,
-    Tuple
+    Tuple,
+    Array
 };
 
 struct Type {
     TypeKind kind = TypeKind::Invalid;
     support::SourceSpan span{};
     std::vector<Type> elements;
+    std::size_t array_length = 0;
 
     constexpr Type() noexcept = default;
 
@@ -58,7 +61,9 @@ struct Type {
 };
 
 [[nodiscard]] inline bool operator==(const Type& left, const Type& right) noexcept {
-    return left.kind == right.kind && left.elements == right.elements;
+    return left.kind == right.kind &&
+           left.array_length == right.array_length &&
+           left.elements == right.elements;
 }
 
 [[nodiscard]] inline bool operator!=(const Type& left, const Type& right) noexcept {
@@ -88,12 +93,22 @@ struct Type {
         case TypeKind::StrRef: return "&str";
         case TypeKind::StrMutRef: return "&mut str";
         case TypeKind::Tuple: return "tuple";
+        case TypeKind::Array: return "array";
     }
 
     return "invalid";
 }
 
 [[nodiscard]] inline std::string format_type(const Type& type) {
+    if (type.kind == TypeKind::Array) {
+        if (type.elements.empty()) {
+            return "[]";
+        }
+
+        return "[" + format_type(type.elements[0]) + "; " +
+               std::to_string(type.array_length) + "]";
+    }
+
     if (type.kind != TypeKind::Tuple) {
         return std::string(type_name(type.kind));
     }

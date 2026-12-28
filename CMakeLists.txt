@@ -393,6 +393,33 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         )
 
         add_test(
+            NAME saofara_cli_array_run
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/arrays.sao
+                -DEXPECTED=42
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_exit.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_array_ast
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/arrays.sao
+                -DPATTERN=array-access
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ast.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_array_ir
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/arrays.sao
+                -DPATTERN=array.get
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ir.cmake
+        )
+
+        add_test(
             NAME saofara_cli_verify
             COMMAND ${CMAKE_COMMAND}
                 -DSAOFARA=$<TARGET_FILE:saofara>
@@ -594,6 +621,15 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                     -DSAOFARA=$<TARGET_FILE:saofara>
                     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/borrow_mut.sao
                     -DEXPECTED=0
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_array_native
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/arrays.sao
+                    -DEXPECTED=42
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
             )
 

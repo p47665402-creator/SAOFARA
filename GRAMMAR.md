@@ -90,6 +90,15 @@ rejects `str`, `&str` and `&mut str` elements until nested borrow tracking is
 specified. Tuple variables are local values, parameters and return values; they
 are not supported at global scope.
 
+Fixed-size array types use "[T; N]" with a positive decimal length:
+
+[i32; 4]
+[[i32; 2]; 2]
+
+Array elements must be copyable non-reference primitive values or nested
+aggregates. Array variables are local values, parameters and return values; they
+are not supported at global scope. Element assignment is not implemented yet.
+
 `&str` is an immutable string reference and `&mut str` is an exclusive mutable
 string reference. References are accepted as parameter types, local binding
 types or expression types. References cannot be used as global types or return
@@ -222,7 +231,8 @@ variable_decl  = "let", [ "mut" ],
 
 type           = primitive_type
                | reference_type
-               | tuple_type ;
+               | tuple_type
+               | array_type ;
 
 primitive_type = "bool"
                | "i8" | "i16" | "i32" | "i64"
@@ -233,6 +243,8 @@ primitive_type = "bool"
 reference_type = "&", [ "mut" ], "str" ;
 
 tuple_type     = "(", type, ",", type, { ",", type }, ")" ;
+
+array_type     = "[", type, ";", integer, "]" ;
 
 block          = "{", { statement }, "}" ;
 
@@ -279,7 +291,8 @@ unary          = [ "!" | "-" ], primary
                | "&", identifier
                | "move", identifier ;
 
-primary        = atom, { ".", integer } ;
+primary        = atom,
+                 { ".", integer | "[", expression, "]" } ;
 
 atom           = integer
                | float
@@ -287,10 +300,13 @@ atom           = integer
                | boolean
                | identifier, [ call_suffix ]
                | "(", expression, ")"
-               | tuple_literal ;
+               | tuple_literal
+               | array_literal ;
 
 tuple_literal  = "(", expression, ",", expression,
                  { ",", expression }, ")" ;
+
+array_literal  = "[", expression, { ",", expression }, "]" ;
 
 call_suffix    = "(", [ arguments ], ")" ;
 

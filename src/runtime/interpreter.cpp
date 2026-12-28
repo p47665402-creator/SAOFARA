@@ -300,6 +300,70 @@ Value Interpreter::eval(ast::Expr& expression) {
         return base.tuple[access->index];
     }
 
+    if (auto* array = std::get_if<ast::ArrayLiteralExpr>(&expression.node)) {
+        std::vector<Value> elements;
+        elements.reserve(array->elements.size());
+
+        for (auto& element : array->elements) {
+            elements.push_back(eval(*element));
+        }
+
+        return Value::make_array(std::move(elements));
+    }
+
+    if (auto* access = std::get_if<ast::ArrayAccessExpr>(&expression.node)) {
+        if (!access->base || !access->index) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "array access has a missing expression",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        const Value base = eval(*access->base);
+
+        if (base.kind != Value::Kind::Array) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "invalid array value reached the interpreter",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        const Value index_value = eval(*access->index);
+        const types::IntegerValue index = to_integer_value(
+            index_value,
+            access->index->span
+        );
+
+        std::size_t position = 0;
+        bool out_of_bounds = false;
+
+        if (index.is_unsigned) {
+            out_of_bounds = index.unsigned_value >= base.array.size();
+            position = static_cast<std::size_t>(index.unsigned_value);
+        } else {
+            out_of_bounds = index.signed_value < 0 ||
+                static_cast<std::uint64_t>(index.signed_value) >=
+                    base.array.size();
+            position = static_cast<std::size_t>(index.signed_value);
+        }
+
+        if (out_of_bounds) {
+            fail(
+                diagnostics::runtime_codes::bounds_check,
+                "array index is out of bounds",
+                access->index->span,
+                "Indices are zero-based and must be less than the array "
+                "length."
+            );
+        }
+
+        return base.array[position];
+    }
+
     if (auto* borrow_expression = std::get_if<ast::BorrowExpr>(
             &expression.node)) {
         if (auto cell = lookup_local_cell(borrow_expression->name)) {

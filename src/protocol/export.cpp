@@ -64,6 +64,8 @@ namespace {
         case ir::InstructionKind::StoreIndirect: return "store_indirect";
         case ir::InstructionKind::Tuple: return "tuple";
         case ir::InstructionKind::Extract: return "extract";
+        case ir::InstructionKind::Array: return "array";
+        case ir::InstructionKind::ArrayGet: return "array_get";
         case ir::InstructionKind::Phi: return "phi";
     }
 
@@ -734,6 +736,7 @@ json::Value capabilities_value(bool llvm_backend) {
         "immutable_str_borrows",
         "mutable_str_borrows",
         "tuple_types",
+        "fixed_size_arrays",
         "lexical_lifetimes",
         "functions",
         "recursion",
@@ -772,6 +775,7 @@ json::Value inspect_program(const ast::Program& program, bool llvm_backend) {
     types.push(type_value("&str", "reference"));
     types.push(type_value("&mut str", "reference"));
     types.push(type_value("tuple", "aggregate"));
+    types.push(type_value("array", "aggregate"));
     result.set("types", std::move(types));
 
     json::Value symbols = json::Value::array();

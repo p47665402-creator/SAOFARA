@@ -72,6 +72,12 @@ private:
     }
 
     [[nodiscard]] bool valid_type(const Type& type) const {
+        if (type.kind == TypeKind::Array) {
+            return type.array_length > 0 &&
+                   type.elements.size() == 1 &&
+                   valid_type(type.elements[0]);
+        }
+
         if (type.kind != TypeKind::Tuple) {
             return types::is_primitive(type.kind);
         }
@@ -1058,6 +1064,84 @@ private:
                                 instruction.span,
                                 "The result type must equal the selected tuple "
                                 "element type."
+                            );
+                        }
+
+                        break;
+                    }
+                    case InstructionKind::Array: {
+                        if (!instruction.has_result() ||
+                            instruction.type.kind != TypeKind::Array ||
+                            instruction.type.elements.size() != 1 ||
+                            instruction.type.array_length !=
+                                instruction.operands.size()) {
+                            error(
+                                "array instruction type does not match its operands",
+                                instruction.span,
+                                "Array values carry one element type and a "
+                                "length matching their operands."
+                            );
+                            break;
+                        }
+
+                        for (const ValueId operand : instruction.operands) {
+                            if (function.value_type(operand) !=
+                                instruction.type.elements[0]) {
+                                error(
+                                    "array element type does not match its operand",
+                                    instruction.span,
+                                    "Every array operand must match the "
+                                    "array element type."
+                                );
+                            }
+                        }
+
+                        break;
+                    }
+                    case InstructionKind::ArrayGet: {
+                        if (!instruction.has_result() ||
+                            instruction.operands.size() != 2) {
+                            error(
+                                "array get has an invalid shape",
+                                instruction.span,
+                                "Array access requires an array operand, an "
+                                "integer index and a result value."
+                            );
+                            break;
+                        }
+
+                        const Type base =
+                            function.value_type(instruction.operands[0]);
+                        const Type index =
+                            function.value_type(instruction.operands[1]);
+
+                        if (base.kind != TypeKind::Array ||
+                            base.elements.size() != 1) {
+                            error(
+                                "array get operand is not an array",
+                                instruction.span,
+                                "The first operand of array access must be an "
+                                "array value."
+                            );
+                            break;
+                        }
+
+                        if (!types::is_integer(index.kind)) {
+                            error(
+                                "array index is not an integer",
+                                instruction.span,
+                                "The second operand of array access must be a "
+                                "signed or unsigned integer."
+                            );
+                            break;
+                        }
+
+                        if (instruction.type != base.elements[0]) {
+                            error(
+                                "array get result type does not match the element",
+                                instruction.span,
+                                "The result type must equal the array element "
+                                "type."
                             );
                         }
 

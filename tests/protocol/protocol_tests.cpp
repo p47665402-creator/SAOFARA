@@ -242,7 +242,7 @@ void test_inspection() {
     );
     require(
         required_member(inspection, "types", "inspection").as_array().size() ==
-            16,
+            17,
         "inspection must expose canonical language types"
     );
     require(
@@ -626,6 +626,85 @@ void test_tuple_export() {
     );
 }
 
+void test_array_export() {
+    const std::string source =
+        "fn sum(values: [i32; 3]) -> i32 {\n"
+        "    return values[0] + values[1] + values[2];\n"
+        "}\n"
+        "fn main() -> i32 {\n"
+        "    let values: [i32; 3] = [20, 21, 1];\n"
+        "    return sum(values);\n"
+        "}\n";
+
+    saofara::protocol::Analysis analysis =
+        saofara::protocol::analyze_source(source, "array.sao");
+    require(!analysis.has_errors(), "array source must be valid");
+    require(analysis.program.has_value(), "array source must produce AST");
+
+    const auto inspection = parse_json(
+        saofara::protocol::inspect_program(*analysis.program, false).dump(),
+        "array inspection"
+    );
+    const auto& functions = required_member(
+        inspection,
+        "functions",
+        "array inspection"
+    ).as_array();
+    require(
+        required_string(functions[0], "return_type", "array inspection") ==
+            "i32",
+        "inspection must export scalar array function returns"
+    );
+
+    const auto& parameters = required_member(
+        functions[0],
+        "parameters",
+        "array inspection"
+    ).as_array();
+    require(
+        required_string(parameters[0], "type", "array inspection") ==
+            "[i32; 3]",
+        "inspection must export array parameter types"
+    );
+
+    const auto& plain_features = required_member(
+        inspection,
+        "capabilities",
+        "array inspection"
+    );
+    bool array_feature = false;
+
+    for (const auto& feature :
+         required_member(plain_features, "language_features", "array inspection")
+             .as_array()) {
+        if (feature.as_string() == "fixed_size_arrays") {
+            array_feature = true;
+        }
+    }
+
+    require(array_feature,
+            "capabilities must advertise fixed_size_arrays");
+
+    saofara::protocol::Lowering lowering =
+        saofara::protocol::lower_program(*analysis.program, true);
+    require(lowering.module.has_value(), "array source must lower");
+
+    const std::string text =
+        saofara::protocol::ir_module_value(*lowering.module).dump();
+    require(
+        text.find("[i32; 3]") != std::string::npos,
+        "IR export must preserve array types"
+    );
+    require(
+        text.find("\"kind\":\"array\"") != std::string::npos,
+        "IR export must name array instructions"
+    );
+    require(
+        text.find("\"kind\":\"array_get\"") != std::string::npos,
+        "IR export must name array get instructions"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -634,6 +713,7 @@ int main() {
     test_inspection();
     test_ir_export();
     test_tuple_export();
+    test_array_export();
     test_transport_fixture();
     test_transport_operations();
     test_capabilities();

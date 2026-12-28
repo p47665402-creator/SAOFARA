@@ -124,6 +124,13 @@ Tuple construction emits a chain of `insertvalue` instructions into `undef`.
 Tuple extraction emits `extractvalue`. Tuple values may cross function
 boundaries and phi nodes as aggregate values.
 
+Fixed-size arrays use LLVM `[N x T]` aggregate types. Array construction emits a
+chain of `insertvalue` instructions. Array reads store the aggregate into a
+stack slot and call a generated bounds-checked load helper. The helper compares
+the index with the declared length, calls `sao_trap_bounds` on failure and loads
+the selected element on success. Array values may cross function boundaries and
+phi nodes.
+
 ## 8. Strings and globals
 
 String literals become private null-terminated `[N x i8]` constants. String

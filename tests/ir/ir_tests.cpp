@@ -394,6 +394,64 @@ fn main() -> i32 {
             "Tuple loop variables must use aggregate phi nodes.");
 }
 
+void test_array_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+fn sum(values: [i32; 3]) -> i32 {
+    return values[0] + values[1] + values[2];
+}
+
+fn main() -> i32 {
+    let values: [i32; 3] = [20, 21, 1];
+    return sum(values);
+}
+)", "array lowering");
+
+    require(program.text.find("= array.[i32; 3]") != std::string::npos,
+            "Array literal must lower to an array instruction.");
+    require(program.text.find("= array.get ") != std::string::npos,
+            "Array indexing must lower to an array get instruction.");
+    require(program.text.find("fn @sum(%v0: [i32; 3]) -> i32") !=
+                std::string::npos,
+            "Array signature must be printed in full.");
+
+    const saofara::ir::Function* sum = program.module.find_function("sum");
+    require(sum != nullptr, "Sum function must be lowered.");
+    require(sum->parameters[0].type.kind == saofara::types::TypeKind::Array,
+            "Sum parameter must be an array.");
+    require(sum->parameters[0].type.array_length == 3,
+            "Sum parameter array length mismatch.");
+
+    const OptimizedProgram loop = optimize_valid(lower_valid(R"(
+fn main() -> i32 {
+    let mut values: [i32; 2] = [1, 2];
+    let mut count: i32 = 0;
+    while count < 3 {
+        values = [values[1], values[0]];
+        count = count + 1;
+    }
+    return values[0] * 10 + values[1];
+}
+)", "array loop lowering"), "array loop lowering");
+
+    const saofara::ir::Function* loop_main =
+        loop.module.find_function("main");
+    require(loop_main != nullptr, "Loop main function must be lowered.");
+
+    bool array_phi = false;
+
+    for (const auto& block : loop_main->blocks) {
+        for (const auto& instruction : block.instructions) {
+            if (instruction.kind == saofara::ir::InstructionKind::Phi &&
+                instruction.type.kind == saofara::types::TypeKind::Array) {
+                array_phi = true;
+            }
+        }
+    }
+
+    require(array_phi,
+            "Array loop variables must use aggregate phi nodes.");
+}
+
 void test_deterministic_dump() {
     const std::string source = R"(
 fn main() -> i32 {
@@ -1338,6 +1396,7 @@ int main() {
     test_negative_literals();
     test_strings_and_floats();
     test_tuple_lowering();
+    test_array_lowering();
     test_deterministic_dump();
     test_invalid_modules();
     test_constant_folding_and_dce();

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 
@@ -740,105 +741,127 @@ ast::ExprPtr Parser::parse_unary() {
 ast::ExprPtr Parser::parse_primary() {
     ast::ExprPtr expression = parse_atom();
 
-    const auto parse_index = [this](
-        std::string_view text,
-        support::SourceSpan span
-    ) {
-        std::string digits(text);
-        digits.erase(
-            std::remove(digits.begin(), digits.end(), '_'),
-            digits.end()
-        );
-        std::uint64_t index = 0;
-        const auto parsed = std::from_chars(
-            digits.data(),
-            digits.data() + digits.size(),
-            index
-        );
-
-        if (digits.empty() || parsed.ec != std::errc{} ||
-            parsed.ptr != digits.data() + digits.size()) {
-            fail(
-                diagnostics::parse_codes::unexpected_token,
-                "invalid tuple field index '" + std::string(text) + "'",
-                span,
-                "Tuple fields use zero-based decimal indices such as '.0' or '.1'."
-            );
-        }
-
-        return static_cast<std::size_t>(index);
-    };
-
-    while (match(lexer::TokenType::Dot)) {
-        if (!check(lexer::TokenType::IntegerLiteral) &&
-            !check(lexer::TokenType::FloatLiteral)) {
-            fail(
-                diagnostics::parse_codes::expected_token,
-                "expected a tuple field index after '.', found " +
-                    describe(current()),
-                current().span,
-                "Tuple fields use zero-based decimal indices such as '.0' or '.1'."
-            );
-        }
-
-        const lexer::Token field = advance();
-        std::vector<std::pair<std::size_t, support::SourceSpan>> indices;
-
-        if (field.type == lexer::TokenType::IntegerLiteral) {
-            indices.emplace_back(parse_index(field.lexeme, field.span), field.span);
-        } else {
-            const std::size_t dot = field.lexeme.find('.');
-
-            if (dot == std::string::npos) {
+    while (true) {
+        if (match(lexer::TokenType::Dot)) {
+            if (!check(lexer::TokenType::IntegerLiteral) &&
+                !check(lexer::TokenType::FloatLiteral)) {
                 fail(
-                    diagnostics::parse_codes::unexpected_token,
-                    "invalid tuple field index '" + field.lexeme + "'",
-                    field.span,
+                    diagnostics::parse_codes::expected_token,
+                    "expected a tuple field index after '.', found " +
+                        describe(current()),
+                    current().span,
                     "Tuple fields use zero-based decimal indices such as '.0' or '.1'."
                 );
             }
 
-            const std::string_view left(field.lexeme.data(), dot);
-            const std::string_view right(
-                field.lexeme.data() + dot + 1,
-                field.lexeme.size() - dot - 1
-            );
-            const support::SourcePosition left_end{
-                field.span.start.offset + dot,
-                field.span.start.line,
-                field.span.start.column + dot
-            };
-            const support::SourcePosition right_start{
-                left_end.offset + 1,
-                left_end.line,
-                left_end.column + 1
-            };
-            const support::SourceSpan left_span{
-                field.span.start,
-                left_end
-            };
-            const support::SourceSpan right_span{
-                right_start,
-                field.span.end
-            };
-            indices.emplace_back(parse_index(left, left_span), left_span);
-            indices.emplace_back(parse_index(right, right_span), right_span);
-        }
+            const lexer::Token field = advance();
+            std::vector<std::pair<std::size_t, support::SourceSpan>> indices;
 
-        for (const auto& [index, index_span] : indices) {
-            ast::TupleAccessExpr access;
-            access.base = std::move(expression);
-            access.index = index;
-            access.index_span = index_span;
-            const support::SourceSpan base_span = access.base->span;
+            if (field.type == lexer::TokenType::IntegerLiteral) {
+                indices.emplace_back(
+                    parse_size_literal(
+                        field.lexeme,
+                        field.span,
+                        "tuple field index"
+                    ),
+                    field.span
+                );
+            } else {
+                const std::size_t dot = field.lexeme.find('.');
 
-            expression = std::make_unique<ast::Expr>(
-                ast::Expr{
-                    support::SourceSpan{base_span.start, index_span.end},
-                    std::move(access)
+                if (dot == std::string::npos) {
+                    fail(
+                        diagnostics::parse_codes::unexpected_token,
+                        "invalid tuple field index '" + field.lexeme + "'",
+                        field.span,
+                        "Tuple fields use zero-based decimal indices such as '.0' or '.1'."
+                    );
                 }
-            );
+
+                const std::string_view left(field.lexeme.data(), dot);
+                const std::string_view right(
+                    field.lexeme.data() + dot + 1,
+                    field.lexeme.size() - dot - 1
+                );
+                const support::SourcePosition left_end{
+                    field.span.start.offset + dot,
+                    field.span.start.line,
+                    field.span.start.column + dot
+                };
+                const support::SourcePosition right_start{
+                    left_end.offset + 1,
+                    left_end.line,
+                    left_end.column + 1
+                };
+                const support::SourceSpan left_span{
+                    field.span.start,
+                    left_end
+                };
+                const support::SourceSpan right_span{
+                    right_start,
+                    field.span.end
+                };
+                indices.emplace_back(
+                    parse_size_literal(
+                        left,
+                        left_span,
+                        "tuple field index"
+                    ),
+                    left_span
+                );
+                indices.emplace_back(
+                    parse_size_literal(
+                        right,
+                        right_span,
+                        "tuple field index"
+                    ),
+                    right_span
+                );
+            }
+
+            for (const auto& [index, index_span] : indices) {
+                ast::TupleAccessExpr access;
+                access.base = std::move(expression);
+                access.index = index;
+                access.index_span = index_span;
+                const support::SourceSpan base_span = access.base->span;
+
+                expression = std::make_unique<ast::Expr>(
+                    ast::Expr{
+                        support::SourceSpan{base_span.start, index_span.end},
+                        std::move(access)
+                    }
+                );
+            }
+
+            continue;
         }
+
+        if (!match(lexer::TokenType::LeftBracket)) {
+            break;
+        }
+
+        const lexer::Token opening = previous();
+        ast::ArrayAccessExpr access;
+        access.base = std::move(expression);
+        access.index = parse_expression();
+        const lexer::Token& closing = consume(
+            lexer::TokenType::RightBracket,
+            "expected ']' after array index",
+            "Array indexing uses the form 'values[index]'."
+        );
+        access.bracket_span = support::SourceSpan{
+            opening.span.start,
+            closing.span.end
+        };
+        const support::SourceSpan base_span = access.base->span;
+
+        expression = std::make_unique<ast::Expr>(
+            ast::Expr{
+                support::SourceSpan{base_span.start, closing.span.end},
+                std::move(access)
+            }
+        );
     }
 
     return expression;
@@ -930,6 +953,48 @@ ast::ExprPtr Parser::parse_atom() {
         );
     }
 
+    if (match(lexer::TokenType::LeftBracket)) {
+        const lexer::Token opening = previous();
+
+        if (check(lexer::TokenType::RightBracket)) {
+            fail(
+                diagnostics::parse_codes::expected_expression,
+                "expected an array element",
+                current().span,
+                "Array literals list one or more comma-separated elements."
+            );
+        }
+
+        ast::ArrayLiteralExpr array;
+        array.elements.push_back(parse_expression());
+
+        while (match(lexer::TokenType::Comma)) {
+            if (check(lexer::TokenType::RightBracket)) {
+                fail(
+                    diagnostics::parse_codes::expected_expression,
+                    "expected an array element after ','",
+                    current().span,
+                    "Array literals list one or more comma-separated elements."
+                );
+            }
+
+            array.elements.push_back(parse_expression());
+        }
+
+        const lexer::Token& closing = consume(
+            lexer::TokenType::RightBracket,
+            "expected ']' after array elements",
+            "Close the array literal with ']'."
+        );
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{
+                support::SourceSpan{opening.span.start, closing.span.end},
+                std::move(array)
+            }
+        );
+    }
+
     if (match(lexer::TokenType::LeftParen)) {
         const lexer::Token opening = previous();
 
@@ -993,7 +1058,97 @@ ast::ExprPtr Parser::parse_atom() {
     );
 }
 
+std::size_t Parser::parse_size_literal(
+    std::string_view text,
+    support::SourceSpan span,
+    std::string_view role
+) {
+    std::string digits(text);
+    digits.erase(
+        std::remove(digits.begin(), digits.end(), '_'),
+        digits.end()
+    );
+
+    std::uint64_t value = 0;
+    const auto parsed = std::from_chars(
+        digits.data(),
+        digits.data() + digits.size(),
+        value
+    );
+
+    if (digits.empty() || parsed.ec != std::errc{} ||
+        parsed.ptr != digits.data() + digits.size() ||
+        value > std::numeric_limits<std::size_t>::max()) {
+        fail(
+            diagnostics::parse_codes::unexpected_token,
+            "invalid " + std::string(role) + " '" + std::string(text) + "'",
+            span,
+            "Use a non-negative decimal integer."
+        );
+    }
+
+    return static_cast<std::size_t>(value);
+}
+
 ast::Type Parser::parse_type() {
+    if (match(lexer::TokenType::LeftBracket)) {
+        const lexer::Token opening = previous();
+        ast::Type element = parse_type();
+
+        consume(
+            lexer::TokenType::Semicolon,
+            "expected ';' in an array type",
+            "Array types use the form '[T; N]' with a positive length."
+        );
+
+        if (!check(lexer::TokenType::IntegerLiteral)) {
+            fail(
+                diagnostics::parse_codes::expected_type,
+                "expected an array length, found " + describe(current()),
+                current().span,
+                "Array types use the form '[T; N]' with a positive length."
+            );
+        }
+
+        const lexer::Token length = advance();
+        const std::size_t count = parse_size_literal(
+            length.lexeme,
+            length.span,
+            "array length"
+        );
+
+        if (count == 0) {
+            fail(
+                diagnostics::parse_codes::expected_type,
+                "array length must be positive",
+                length.span,
+                "Zero-length arrays are not supported in SAOFARA 0.1.0."
+            );
+        }
+
+        if (count > 1048576) {
+            fail(
+                diagnostics::parse_codes::expected_type,
+                "array length is too large",
+                length.span,
+                "Array lengths must not exceed 1048576 elements."
+            );
+        }
+
+        const lexer::Token& closing = consume(
+            lexer::TokenType::RightBracket,
+            "expected ']' after the array length",
+            "Array types use the form '[T; N]' with a positive length."
+        );
+
+        ast::Type array;
+        array.kind = types::TypeKind::Array;
+        array.elements.push_back(std::move(element));
+        array.array_length = count;
+        array.span = support::SourceSpan{opening.span.start, closing.span.end};
+        return array;
+    }
+
     if (match(lexer::TokenType::LeftParen)) {
         const lexer::Token opening = previous();
 

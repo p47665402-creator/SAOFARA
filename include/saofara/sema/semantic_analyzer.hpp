@@ -81,7 +81,7 @@ private:
     void validate_declared_type(
         const ast::Type& type,
         support::SourceSpan span,
-        bool allow_tuple
+        bool allow_aggregate
     );
     [[nodiscard]] ast::Type check_move(
         ast::Expr& expression,
@@ -178,6 +178,20 @@ private:
     [[nodiscard]] ast::Type check_tuple_access(
         ast::Expr& expression,
         ast::TupleAccessExpr& access,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
+    [[nodiscard]] ast::Type check_array_literal(
+        ast::Expr& expression,
+        ast::ArrayLiteralExpr& array,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
+    [[nodiscard]] ast::Type check_array_access(
+        ast::Expr& expression,
+        ast::ArrayAccessExpr& access,
         const ast::Type* expected,
         std::string_view mismatch_code
     );

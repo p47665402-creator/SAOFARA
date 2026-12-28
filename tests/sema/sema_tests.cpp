@@ -466,6 +466,70 @@ fn main() -> i32 {
     );
 }
 
+void test_array_types() {
+    expect_valid(R"(
+fn sum(values: [i32; 4]) -> i32 {
+    let mut index: i32 = 0;
+    let mut total: i32 = 0;
+    while index < 4 {
+        total = total + values[index];
+        index = index + 1;
+    }
+    return total;
+}
+
+fn main() -> i32 {
+    let matrix: [[i32; 2]; 2] = [[1, 2], [20, 20]];
+    let pair: ([i32; 2], i32) = ([10, 10], 2);
+    return sum([matrix[0][0], matrix[1][0], pair.0[0], pair.1]);
+}
+)", "array values, indexing and nested aggregates");
+
+    expect_error(
+        "let values: [i32; 2] = [1, 2]; fn main() -> i32 { return 0; }",
+        "SAO-TYPE-002",
+        "array globals"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let values: [i32; 2] = [1, 2, 3]; return 0; }",
+        "SAO-TYPE-001",
+        "array length mismatch"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let values: [i32; 2] = [1, true]; return 0; }",
+        "SAO-TYPE-001",
+        "array element type mismatch"
+    );
+
+    expect_error(
+        "fn main() { let values: [str; 2] = [\"a\", \"b\"]; return; }",
+        "SAO-TYPE-002",
+        "owned string array element"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let values: [i32; 2] = [1, 2]; "
+        "return values[2]; }",
+        "SAO-TYPE-002",
+        "constant array index out of bounds"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let values: [i32; 2] = [1, 2]; "
+        "return values[true]; }",
+        "SAO-TYPE-002",
+        "non-integer array index"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1; return value[0]; }",
+        "SAO-TYPE-002",
+        "indexing a scalar"
+    );
+}
+
 void test_return_errors() {
     expect_error(
         "fn value() -> i32 { }",
@@ -515,6 +579,7 @@ int main() {
     test_operator_errors();
     test_numeric_errors();
     test_tuple_types();
+    test_array_types();
     test_return_errors();
     test_entry_point_errors();
 

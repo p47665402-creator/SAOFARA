@@ -173,7 +173,8 @@ spans. Symbol kinds are `global`, `function`, `parameter` and `local`.
 - `operations` with a `supported` flag, including `check` and `verify`;
 - `compiler_stages`;
 - `backends`: `interpreter`, `sao_ir`, `llvm`;
-- `language_features`, including `tuple_types` and `native_backend` only when
+- `language_features`, including `tuple_types`, `fixed_size_arrays` and
+  `native_backend` only when
   LLVM is enabled.
 
 ## Structured SAO-IR

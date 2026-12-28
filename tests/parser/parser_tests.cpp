@@ -199,6 +199,66 @@ fn main() -> i32 {
             "Nested tuple element type expected.");
 }
 
+void test_array_syntax() {
+    auto compilation = test_support::compile_source(R"(
+fn sum(values: [i32; 3]) -> i32 {
+    return values[0] + values[1] + values[2];
+}
+
+fn main() -> i32 {
+    let matrix: [[i32; 2]; 2] = [[1, 2], [20, 20]];
+    return matrix[1][0] + sum([10, 10, 11]);
+}
+)");
+
+    require(!compilation.has_errors(), "Array syntax must parse.");
+    const Program& program = *compilation.program;
+    require(program.functions[0].parameters[0].type.kind ==
+                saofara::types::TypeKind::Array,
+            "Array parameter type expected.");
+    require(program.functions[0].parameters[0].type.array_length == 3,
+            "Array parameter length mismatch.");
+    require(program.functions[0].parameters[0].type.elements[0].kind ==
+                saofara::types::TypeKind::I32,
+            "Array element type mismatch.");
+
+    const auto& returned =
+        std::get<ReturnStmt>(statement(program, 0, 0).node);
+    require(std::holds_alternative<BinaryExpr>(returned.value->node),
+            "Array indexing must compose with binary operators.");
+
+    const auto& declaration = std::get<LetStmt>(statement(program, 1, 0).node);
+    require(declaration.type.kind == saofara::types::TypeKind::Array,
+            "Local array type expected.");
+    require(declaration.type.array_length == 2,
+            "Local array length mismatch.");
+    require(declaration.type.elements[0].kind ==
+                saofara::types::TypeKind::Array,
+            "Nested array element type expected.");
+
+    const auto* literal =
+        std::get_if<ArrayLiteralExpr>(&declaration.initializer->node);
+    require(literal != nullptr, "Array literal expected.");
+    require(literal->elements.size() == 2, "Array literal arity mismatch.");
+    require(std::holds_alternative<ArrayLiteralExpr>(
+                literal->elements[0]->node),
+            "Nested array literal expected.");
+}
+
+void test_array_syntax_errors() {
+    for (const char* source : {
+        "fn main() { let values: [i32; 0] = []; return; }",
+        "fn main() { let values: [i32] = [1]; return; }",
+        "fn main() { let values: [i32; 2] = []; return; }",
+        "fn main() { let values: [i32; 2] = [1,]; return; }",
+        "fn main() -> i32 { let values: [i32; 2] = [1, 2]; "
+        "return values[0; }",
+    }) {
+        auto compilation = test_support::compile_source(source);
+        require(compilation.has_errors(), "Malformed array syntax must fail.");
+    }
+}
+
 void test_tuple_syntax_errors() {
     for (const char* source : {
         "fn main() { let pair: (i32, i32) = (); return; }",
@@ -242,6 +302,8 @@ int main() {
     test_control_flow_ast();
     test_tuple_syntax();
     test_tuple_syntax_errors();
+    test_array_syntax();
+    test_array_syntax_errors();
     test_syntax_error_diagnostics();
 
     std::cout << "[PASS] parser tests\n";

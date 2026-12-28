@@ -18,7 +18,8 @@ struct Value {
         Float,
         String,
         Reference,
-        Tuple
+        Tuple,
+        Array
     };
 
     Kind kind = Kind::Unit;
@@ -30,6 +31,7 @@ struct Value {
     std::shared_ptr<Value> reference;
     bool mutable_reference = false;
     std::vector<Value> tuple;
+    std::vector<Value> array;
 
     [[nodiscard]] static Value unit() {
         return Value{};
@@ -74,6 +76,13 @@ struct Value {
         Value result;
         result.kind = Kind::Tuple;
         result.tuple = std::move(values);
+        return result;
+    }
+
+    [[nodiscard]] static Value make_array(std::vector<Value> values) {
+        Value result;
+        result.kind = Kind::Array;
+        result.array = std::move(values);
         return result;
     }
 

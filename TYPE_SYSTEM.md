@@ -84,11 +84,35 @@ types. "str", "&str" and "&mut str" elements are rejected until nested borrow
 tracking is specified. Tuples cannot be declared at global scope, and field
 assignment is not implemented yet.
 
+3.7 Fixed-size arrays
+
+An array type is written "[T; N]", where "T" is the element type and "N" is a
+positive decimal length. Arrays are fixed-size value types:
+
+let values: [i32; 4] = [10, 11, 12, 9];
+let matrix: [[i32; 2]; 2] = [[1, 2], [3, 4]];
+
+Array literals use square brackets and must supply exactly one expression per
+declared element. Indexing is zero-based and requires an integer index:
+
+let first: i32 = values[0];
+
+Constant indices outside "[0, N)" are rejected during type checking with
+"SAO-TYPE-002". Non-constant indices are checked at runtime; an out-of-bounds
+read traps with "SAO-RUN-006".
+
+Version 0.1.0 restricts array elements to copyable non-reference primitive
+types or nested tuples and arrays. "str", "&str" and "&mut str" elements are
+rejected. Arrays cannot be declared at global scope, and element assignment is
+not implemented yet; a whole local array may be reassigned. Array types may
+appear inside tuples and vice versa.
+
 4. Copyability
 
 "str" and `&mut str` are move-only. All other primitive types, including `&str`,
-are copyable. A tuple is copyable when every element is copyable; under the
-0.1.0 element restriction, all accepted tuples are copyable.
+are copyable. A tuple or array is copyable when every element is copyable;
+under the 0.1.0 element restriction, all accepted tuples and arrays are
+copyable. Assigning, passing or returning an aggregate copies its value.
 
 A copyable value may be read and assigned without transferring ownership.
 A move-only value has exactly one owner. Transferring a move-only value requires

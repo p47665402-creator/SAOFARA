@@ -897,6 +897,61 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         return value;
     }
 
+    if (const auto* array = std::get_if<ast::ArrayLiteralExpr>(
+            &expression.node)) {
+        std::vector<ValueId> elements;
+        elements.reserve(array->elements.size());
+
+        for (const auto& element : array->elements) {
+            const ValueId value = lower_expression(*element, env);
+
+            if (value == invalid_value) {
+                return invalid_value;
+            }
+
+            elements.push_back(value);
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::Array;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.operands = std::move(elements);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
+    if (const auto* access = std::get_if<ast::ArrayAccessExpr>(
+            &expression.node)) {
+        if (!access->base || !access->index) {
+            return invalid_value;
+        }
+
+        const ValueId base = lower_expression(*access->base, env);
+
+        if (base == invalid_value) {
+            return invalid_value;
+        }
+
+        const ValueId index = lower_expression(*access->index, env);
+
+        if (index == invalid_value) {
+            return invalid_value;
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::ArrayGet;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.operands = {base, index};
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
     if (const auto* call = std::get_if<ast::CallExpr>(&expression.node)) {
         std::vector<ValueId> arguments;
         arguments.reserve(call->arguments.size());

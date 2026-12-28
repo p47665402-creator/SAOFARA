@@ -357,6 +357,7 @@ SAO-RUN-002| Execution step limit exceeded
 SAO-RUN-003| Missing entry point
 SAO-RUN-004| Internal runtime state error
 SAO-RUN-005| Contract violation
+SAO-RUN-006| Array index out of bounds
 
 15.7 SAO-IR Diagnostics
 

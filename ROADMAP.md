@@ -192,9 +192,10 @@ Implementation notes:
 
 ### M6. Composite Data Types and Pattern Matching
 
-Status: in progress. Tuple types, tuple literals, zero-based field access,
-SAO-IR aggregate instructions, interpreter support and LLVM lowering are
-implemented. Arrays, structures, enumerations and pattern matching remain.
+Status: in progress. Tuple types, fixed-size arrays, aggregate literals,
+zero-based field and index access, SAO-IR aggregate instructions, interpreter
+support and LLVM lowering are implemented. Structures, enumerations and pattern
+matching remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
 guarantees.
@@ -203,13 +204,16 @@ Scope:
 
 - ~~tuples and tuple types~~ (implemented: copy-only primitive elements,
   nesting and zero-based field access);
-- fixed-size arrays, indexing, bounds behavior and array iteration;
+- ~~fixed-size arrays, indexing and bounds behavior~~ (implemented: copy-only
+  elements, nesting, static constant bounds checks and runtime traps; array
+  iteration is expressed with `while` loops);
 - structures, field access, construction and field-level ownership;
 - enumerations and algebraic data types;
 - pattern matching with exhaustiveness and reachability checks;
-- ~~aggregate values in SAO-IR~~ (implemented as `tuple` and `extract`);
+- ~~aggregate values in SAO-IR~~ (implemented as `tuple`, `extract`, `array`
+  and `array.get`);
 - ~~aggregate lowering to LLVM and the reference interpreter~~ (implemented for
-  tuples);
+  tuples and arrays);
 - destructor/drop interactions deferred to M10 where allocation is introduced;
 - layout rules, copying rules and move rules for aggregates.
 
