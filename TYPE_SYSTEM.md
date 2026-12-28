@@ -22,7 +22,7 @@ SAOFARA uses the following type system principles:
 
 1. Static Typing: Types are checked at compile time.
 2. Strong Typing: Incompatible types cannot be mixed implicitly.
-3. Explicit Declarations: Variables require explicit type annotations.
+3. Explicit Declarations: Function parameters and globals require explicit types; local bindings may use deterministic initializer-based inference.
 4. Type Safety: Invalid operations must be rejected.
 5. Predictable Semantics: Typing rules must be deterministic.
 6. Agent Readability: Type information must be easy for AI agents to inspect.
@@ -319,17 +319,16 @@ reference cell, SAO-IR emits `alloca.str`, `load.local`, `store.local` and
 
 5. Variable Typing
 
-All variables must declare their types explicitly.
+Global variables and function parameters require explicit type annotations. Local variables may either declare a type or infer it from their initializer.
 
-Example:
+Examples:
 
 let age: i32 = 20;
-let name: str = "Moussa";
-let active: bool = true;
+let inferred_age = 20;
+let name = "SAOFARA";
+let active = true;
 
-The compiler must verify that the initializer matches the declared type.
-
-Type inference for variable declarations is not supported in version 0.1.0.
+For an annotated local, the initializer is checked against the declared type. For an unannotated local, the initializer is checked without an expected type and its resolved type becomes the binding type. Existing literal defaults apply when no expected type exists: integer literals default to "i32" and floating-point literals to "f64". Composite expressions retain their resolved tuple, array, struct or enum type. If the initializer has no valid inferable type, compilation fails. Inference never inserts an implicit conversion.
 
 6. Mutability
 
