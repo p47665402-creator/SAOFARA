@@ -535,6 +535,41 @@ fn main() -> i32 {
             "Struct loop variables must use aggregate phi nodes.");
 }
 
+void test_enum_metadata_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)
+", "enum metadata lowering");
+
+    require(
+        program.module.enums.size() == 1,
+        "SAO-IR module must retain enum definitions"
+    );
+    require(
+        program.module.enums[0].name == "Shape" &&
+            program.module.enums[0].variants.size() == 3,
+        "SAO-IR enum metadata must preserve ordered variants"
+    );
+    require(
+        program.module.enums[0].variants[0].payload_types.size() == 1 &&
+            program.module.enums[0].variants[1].payload_types.size() == 2,
+        "SAO-IR enum metadata must preserve payload signatures"
+    );
+    require(
+        program.text.find("enum Shape") != std::string::npos &&
+            program.text.find("Circle(i32)") != std::string::npos,
+        "SAO-IR dump must print enum declarations and payload types"
+    );
+}
+
 void test_deterministic_dump() {
     const std::string source = R"(
 fn main() -> i32 {
@@ -1675,6 +1710,7 @@ int main() {
     test_tuple_lowering();
     test_array_lowering();
     test_struct_lowering();
+    test_enum_metadata_lowering();
     test_deterministic_dump();
     test_invalid_modules();
     test_constant_folding_and_dce();
