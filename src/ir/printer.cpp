@@ -218,13 +218,13 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
         case InstructionKind::EnumTag:
             output << "  " << value_name(instruction.result)
                    << " = enum.tag " << value_name(instruction.operands[0])
-                   << "\\n";
+                   << '\n';
             break;
         case InstructionKind::EnumPayload:
             output << "  " << value_name(instruction.result)
                    << " = enum.payload " << value_name(instruction.operands[0])
                    << ", " << instruction.symbol << '['
-                   << instruction.literal.unsigned_integer << "] checked\\n";
+                   << "] checked" << '\n';
             break;
         case InstructionKind::Field:
             output << "  " << value_name(instruction.result)
