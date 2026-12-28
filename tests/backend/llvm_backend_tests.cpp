@@ -253,6 +253,30 @@ fn main() -> i32 {
             "LLVM output must use the checked integer helper");
 }
 
+void test_llvm_payload_free_enum_emission() {
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(lower_valid(R"(
+enum Signal {
+    Low,
+    High,
+}
+
+fn current_signal() -> Signal {
+    return Signal::High;
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)", "LLVM payload-free enum emission"));
+
+    require(emitted.ok, "LLVM must emit payload-free enum construction");
+    require(
+        emitted.text.find("add i32 0, 1") != std::string::npos,
+        "LLVM enum construction must materialize the declared variant tag"
+    );
+}
+
 void test_native_arithmetic_and_calls() {
     require_native_exit(R"(
 fn add(a: i32, b: i32) -> i32 {
@@ -875,6 +899,7 @@ fn main() -> i32 {
 int main() {
     test_llvm_emission_shape();
     test_native_matches_interpreter();
+    test_llvm_payload_free_enum_emission();
     test_native_arithmetic_and_calls();
     test_native_control_flow();
     test_native_globals();
