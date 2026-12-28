@@ -296,6 +296,42 @@ void test_mutability_and_type_errors() {
     );
 }
 
+void test_numeric_cast_types() {
+    expect_valid(R"(
+fn main() -> i32 {
+    let narrow: i16 = 42 as i16;
+    let wide: i64 = narrow as i64;
+    let real: f64 = wide as f64;
+    let single: f32 = real as f32;
+    let signed: i32 = single as i32;
+    return signed;
+}
+)", "numeric cast chains");
+
+    expect_valid(
+        "fn main() -> i32 { let value: i32 = (1 + 2) as i32; return value; }",
+        "numeric cast over arithmetic expression"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = true as i32; return value; }",
+        "SAO-TYPE-008",
+        "boolean source is not numeric"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1 as str; return value; }",
+        "SAO-TYPE-008",
+        "string target is not numeric"
+    );
+
+    expect_error(
+        "fn main() -> i32 { let value: i32 = 1 as i64; return value; }",
+        "SAO-TYPE-001",
+        "cast result still obeys expected type"
+    );
+}
+
 void test_operator_errors() {
     expect_error(
         "fn main() -> i32 { let a: i32 = 1; let b: f64 = 2.0; let c: i32 = a + b; return 0; }",
@@ -1103,6 +1139,7 @@ int main() {
     test_valid_programs();
     test_scope_and_declaration_errors();
     test_mutability_and_type_errors();
+    test_numeric_cast_types();
     test_operator_errors();
     test_numeric_errors();
     test_local_type_inference();
