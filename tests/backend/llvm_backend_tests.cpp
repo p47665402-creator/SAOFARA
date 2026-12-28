@@ -123,7 +123,11 @@ void require_native_matches_interpreter(
     );
 
     if (compilation.has_errors() || !compilation.program) {
-        fail("Expected valid source: " + label);
+        std::string details;
+        for (const auto& diagnostic : compilation.diagnostics) {
+            details += " [" + diagnostic.code + "] " + diagnostic.message;
+        }
+        fail("Expected valid source: " + label + details);
     }
 
     const saofara::runtime::Interpreter::Result interpreted =
