@@ -1,6 +1,7 @@
 #include "saofara/runtime/interpreter.hpp"
 
 #include <algorithm>
+#include <functional>
 
 #include <utility>
 
@@ -405,6 +406,78 @@ Value Interpreter::eval(ast::Expr& expression) {
         }
 
         return Value::make_struct(std::move(fields));
+    }
+
+    if (auto* variant = std::get_if<ast::EnumVariantExpr>(&expression.node)) {
+        std::vector<Value> payload;
+        payload.reserve(variant->arguments.size());
+        for (auto& argument : variant->arguments) {
+            if (!argument) {
+                fail(diagnostics::runtime_codes::internal_error,
+                     "enum variant has a missing payload expression",
+                     expression.span,
+                     "This is an internal compiler error.");
+            }
+            payload.push_back(eval(*argument));
+        }
+        return Value::make_enum(
+            variant->enum_name, variant->variant, std::move(payload));
+    }
+
+    if (auto* match = std::get_if<ast::MatchExpr>(&expression.node)) {
+        if (!match->scrutinee) {
+            fail(diagnostics::runtime_codes::internal_error,
+                 "match expression has no scrutinee", expression.span,
+                 "This is an internal compiler error.");
+        }
+        const Value scrutinee = eval(*match->scrutinee);
+        if (scrutinee.kind != Value::Kind::Enum) {
+            fail(diagnostics::runtime_codes::internal_error,
+                 "non-enum value reached enum pattern matching",
+                 match->scrutinee->span,
+                 "Semantic analysis must reject non-enum match expressions.");
+        }
+
+        const auto matches = [&](const auto& self, const ast::Pattern& pattern,
+                                 const Value& value) -> bool {
+            switch (pattern.kind) {
+                case ast::Pattern::Kind::Wildcard:
+                    return true;
+                case ast::Pattern::Kind::Binding:
+                    if (scopes_.empty()) push_scope();
+                    scopes_.back()[pattern.name] =
+                        std::make_shared<Value>(value);
+                    return true;
+                case ast::Pattern::Kind::Variant:
+                    if (value.kind != Value::Kind::Enum ||
+                        value.enum_name != pattern.name ||
+                        value.enum_variant != pattern.variant ||
+                        value.enum_payload.size() != pattern.subpatterns.size()) {
+                        return false;
+                    }
+                    for (std::size_t i = 0; i < pattern.subpatterns.size(); ++i) {
+                        if (!pattern.subpatterns[i] ||
+                            !self(self, *pattern.subpatterns[i],
+                                  value.enum_payload[i])) return false;
+                    }
+                    return true;
+            }
+            return false;
+        };
+
+        for (const auto& arm : match->arms) {
+            if (!arm.pattern || !arm.body) continue;
+            push_scope();
+            if (matches(matches, *arm.pattern, scrutinee)) {
+                Value result = eval(*arm.body);
+                pop_scope();
+                return result;
+            }
+            pop_scope();
+        }
+        fail(diagnostics::runtime_codes::internal_error,
+             "exhaustive match had no matching arm", expression.span,
+             "Semantic analysis must guarantee exhaustive enum patterns.");
     }
 
     if (auto* access = std::get_if<ast::FieldAccessExpr>(&expression.node)) {
