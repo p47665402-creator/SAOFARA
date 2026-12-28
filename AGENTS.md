@@ -45,8 +45,10 @@ version 0.1.0. Enum declarations, variant construction, typed payload checking,
 implemented in the M6 feature branch for the reference interpreter. SAO-IR enum metadata and validated `enum.construct` lowering are now present on
 `feat/m6-ir-lowering`; `enum.tag` and checked `enum.payload` are validated,
 printed and exported, with runtime tag mismatch specified to trap. The test IR evaluator executes enum construction and checked extraction; the
-production compiler IR evaluator/runtime integration, `match` CFG lowering and
-LLVM/native support remain incomplete. Protocol
+the production compiler IR evaluator/runtime integration and LLVM/native support
+remain incomplete. Initial `match` CFG lowering supports top-level enum variant
+selection, binding/wildcard payload patterns, catch-all arms and `phi` result
+merges; recursive nested-pattern lowering remains incomplete. Protocol
 export includes enum declarations, payload signatures and extraction instructions.
 Borrows are checked with lexical lifetimes: moving or assigning a borrowed owner
 is rejected, conflicting borrows are rejected, references cannot escape through
