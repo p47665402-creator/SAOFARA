@@ -668,6 +668,22 @@ fn main() -> i32 {
     require(executed.ok && executed.exit_code == 7,
             "IR evaluator must construct an enum and extract its payload.");
 
+    auto tag_program = program.module;
+    auto* tag_function = tag_program.find_function("main");
+    require(tag_function != nullptr, "Enum tag test function must exist.");
+    for (auto& block : tag_function->blocks) {
+        for (const auto& instruction : block.instructions) {
+            if (instruction.kind ==
+                saofara::ir::InstructionKind::EnumTag) {
+                block.terminator.value = instruction.result;
+                break;
+            }
+        }
+    }
+    const auto tag_result = ir_test::evaluate(tag_program);
+    require(tag_result.ok && tag_result.exit_code == 0,
+            "IR evaluator must return the active enum variant tag.");
+
     auto mismatched_payload = program.module;
     auto* mismatched_function =
         mismatched_payload.find_function("main");
