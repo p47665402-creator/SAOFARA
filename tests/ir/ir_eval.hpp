@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <limits>
 #include <optional>
 #include <string>
 #include <utility>
@@ -146,8 +147,17 @@ public:
             evaluation.exit_code = 0;
         } else if (result->kind == Value::Kind::Signed) {
             evaluation.exit_code = result->signed_value;
+        } else if (
+            result->kind == Value::Kind::Unsigned &&
+            result->unsigned_value <= static_cast<std::uint64_t>(
+                std::numeric_limits<std::int64_t>::max()
+            )
+        ) {
+            evaluation.exit_code = static_cast<std::int64_t>(
+                result->unsigned_value
+            );
         } else {
-            error_ = "main returned a non-i32 value";
+            error_ = "main returned a non-integer or out-of-range value";
             return failure();
         }
 
