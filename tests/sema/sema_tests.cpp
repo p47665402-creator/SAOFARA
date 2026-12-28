@@ -411,12 +411,16 @@ void test_numeric_errors() {
 void test_local_type_inference() {
     auto compilation = test_support::compile_source(R"(
 struct Point { x: i32, y: i32 }
+enum Choice { Some(i32), None }
 fn main() -> i32 {
     let inferred = 40;
     let mut total = inferred + 2;
     let flag = true;
     let pair = (total, flag);
     let point = Point { x: pair.0, y: 0 };
+    let values = [1, 2, 3];
+    let selected = Choice::Some(values[0]);
+    let empty = Choice::None;
     total = total + point.x;
     return total;
 }
@@ -432,6 +436,9 @@ fn main() -> i32 {
     const auto& flag = std::get<saofara::ast::LetStmt>(statements[2]->node);
     const auto& pair = std::get<saofara::ast::LetStmt>(statements[3]->node);
     const auto& point = std::get<saofara::ast::LetStmt>(statements[4]->node);
+    const auto& values = std::get<saofara::ast::LetStmt>(statements[5]->node);
+    const auto& selected = std::get<saofara::ast::LetStmt>(statements[6]->node);
+    const auto& empty = std::get<saofara::ast::LetStmt>(statements[7]->node);
 
     require(inferred.type.kind == saofara::types::TypeKind::I32,
             "Integer literal inference must default to i32.");
@@ -445,6 +452,17 @@ fn main() -> i32 {
     require(point.type.kind == saofara::types::TypeKind::Struct &&
                 point.type.struct_name == "Point",
             "Struct initializer inference must preserve its nominal type.");
+    require(values.type.kind == saofara::types::TypeKind::Array &&
+                values.array_length == 3 &&
+                values.elements.size() == 1 &&
+                values.elements[0].kind == saofara::types::TypeKind::I32,
+            "Array initializer inference must preserve its element type and length.");
+    require(selected.type.kind == saofara::types::TypeKind::Enum &&
+                selected.type.enum_name == "Choice",
+            "Payload-bearing enum initializer inference must preserve its nominal type.");
+    require(empty.type.kind == saofara::types::TypeKind::Enum &&
+                empty.type.enum_name == "Choice",
+            "Payload-free enum initializer inference must preserve its nominal type.");
 
     expect_error(
         "fn main() -> i32 { let value: i64 = true; return 0; }",
