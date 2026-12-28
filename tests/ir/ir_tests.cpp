@@ -452,6 +452,89 @@ fn main() -> i32 {
             "Array loop variables must use aggregate phi nodes.");
 }
 
+void test_struct_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+struct Segment {
+    start: Point,
+    end: Point,
+}
+
+fn length(segment: Segment) -> i32 {
+    return segment.end.x - segment.start.x +
+        segment.end.y - segment.start.y;
+}
+
+fn main() -> i32 {
+    let segment: Segment = Segment {
+        end: Point { x: 20, y: 18 },
+        start: Point { x: 1, y: 2 },
+    };
+    return length(segment);
+}
+)", "struct lowering");
+
+    require(program.text.find("= struct.Point(") != std::string::npos,
+            "Struct literal must lower to a struct instruction.");
+    require(program.text.find("= struct.Segment(") != std::string::npos,
+            "Nested struct literal must lower to a struct instruction.");
+    require(program.text.find("= field ") != std::string::npos,
+            "Struct access must lower to a field instruction.");
+    require(program.text.find("fn @length(%v0: Segment) -> i32") !=
+                std::string::npos,
+            "Struct signature must be printed by name.");
+
+    const saofara::ir::Function* length =
+        program.module.find_function("length");
+    require(length != nullptr, "Length function must be lowered.");
+    require(length->parameters[0].type.kind ==
+                saofara::types::TypeKind::Struct,
+            "Length parameter must be a struct.");
+    require(length->parameters[0].type.field_names.size() == 2,
+            "Struct parameter must expose field names.");
+    require(length->parameters[0].type.field_names[0] == "start",
+            "Struct parameter field order mismatch.");
+
+    const OptimizedProgram loop = optimize_valid(lower_valid(R"(
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+fn main() -> i32 {
+    let mut point: Point = Point { x: 1, y: 2 };
+    let mut count: i32 = 0;
+    while count < 3 {
+        point = Point { x: point.x + 1, y: point.y + 2 };
+        count = count + 1;
+    }
+    return point.x * 10 + point.y;
+}
+)", "struct loop lowering"), "struct loop lowering");
+
+    const saofara::ir::Function* loop_main =
+        loop.module.find_function("main");
+    require(loop_main != nullptr, "Loop main function must be lowered.");
+
+    bool struct_phi = false;
+
+    for (const auto& block : loop_main->blocks) {
+        for (const auto& instruction : block.instructions) {
+            if (instruction.kind == saofara::ir::InstructionKind::Phi &&
+                instruction.type.kind == saofara::types::TypeKind::Struct) {
+                struct_phi = true;
+            }
+        }
+    }
+
+    require(struct_phi,
+            "Struct loop variables must use aggregate phi nodes.");
+}
+
 void test_deterministic_dump() {
     const std::string source = R"(
 fn main() -> i32 {
@@ -1397,6 +1480,7 @@ int main() {
     test_strings_and_floats();
     test_tuple_lowering();
     test_array_lowering();
+    test_struct_lowering();
     test_deterministic_dump();
     test_invalid_modules();
     test_constant_folding_and_dce();

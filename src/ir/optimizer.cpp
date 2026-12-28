@@ -44,6 +44,8 @@ using ast::LiteralValue;
         case InstructionKind::Extract:
         case InstructionKind::Array:
         case InstructionKind::ArrayGet:
+        case InstructionKind::Struct:
+        case InstructionKind::Field:
             return false;
     }
 

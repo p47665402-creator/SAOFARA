@@ -313,6 +313,13 @@ SAO-TYPE-009| Invalid function call
 SAO-TYPE-010| Missing return value
 SAO-TYPE-011| Invalid contract expression
 
+Struct diagnostics use the existing type and semantic identifiers:
+`SAO-TYPE-001` reports nominal struct mismatches and field value type mismatches,
+while `SAO-TYPE-002` reports unknown struct types, unsupported or recursive
+fields, missing or unknown fields in literals, duplicate field initializers and
+field access on a non-struct value. Duplicate struct or field declarations use
+`SAO-SEM-002`.
+
 15.2 Numeric Diagnostics
 
 Code| Description
@@ -339,7 +346,7 @@ Code| Description
 SAO-PARSE-001| Expected token
 SAO-PARSE-002| Unexpected token
 SAO-PARSE-003| Invalid top-level declaration
-SAO-PARSE-004| Expected primitive type
+SAO-PARSE-004| Expected type
 SAO-PARSE-005| Expected expression
 
 15.5 Semantic Diagnostics

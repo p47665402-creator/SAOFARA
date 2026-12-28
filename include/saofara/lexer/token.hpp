@@ -29,6 +29,7 @@ enum class TokenType {
     Let,
     Mut,
     Fn,
+    Struct,
     Return,
     If,
     Else,
@@ -99,6 +100,7 @@ token_type_name(TokenType type) noexcept {
         case TokenType::Let: return "Let";
         case TokenType::Mut: return "Mut";
         case TokenType::Fn: return "Fn";
+        case TokenType::Struct: return "Struct";
         case TokenType::Return: return "Return";
         case TokenType::If: return "If";
         case TokenType::Else: return "Else";

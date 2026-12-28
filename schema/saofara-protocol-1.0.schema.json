@@ -259,6 +259,10 @@
           "type": "array",
           "items": { "type": "object" }
         },
+        "structs": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
         "globals": {
           "type": "array",
           "items": { "type": "object" }

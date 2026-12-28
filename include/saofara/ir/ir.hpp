@@ -42,6 +42,8 @@ enum class InstructionKind {
     Extract,
     Array,
     ArrayGet,
+    Struct,
+    Field,
     Phi
 };
 

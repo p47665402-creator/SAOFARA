@@ -1,5 +1,7 @@
 #include "saofara/runtime/interpreter.hpp"
 
+#include <algorithm>
+
 #include <utility>
 
 namespace saofara::runtime {
@@ -362,6 +364,102 @@ Value Interpreter::eval(ast::Expr& expression) {
         }
 
         return base.array[position];
+    }
+
+    if (auto* literal = std::get_if<ast::StructLiteralExpr>(
+            &expression.node)) {
+        const ast::Type& type = expression.type;
+
+        if (type.kind != types::TypeKind::Struct ||
+            type.elements.size() != type.field_names.size()) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "struct literal has no resolved type",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        std::vector<Value> fields(type.elements.size(), Value::unit());
+
+        for (auto& field : literal->fields) {
+            const auto position = std::find(
+                type.field_names.begin(),
+                type.field_names.end(),
+                field.name
+            );
+
+            if (position == type.field_names.end() || !field.value) {
+                fail(
+                    diagnostics::runtime_codes::internal_error,
+                    "invalid struct literal reached the interpreter",
+                    expression.span,
+                    "This is an internal compiler error."
+                );
+            }
+
+            const std::size_t index = static_cast<std::size_t>(
+                std::distance(type.field_names.begin(), position)
+            );
+            fields[index] = eval(*field.value);
+        }
+
+        return Value::make_struct(std::move(fields));
+    }
+
+    if (auto* access = std::get_if<ast::FieldAccessExpr>(&expression.node)) {
+        if (!access->base) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "field access has no base expression",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        const ast::Type& base_type = access->base->type;
+
+        if (base_type.kind != types::TypeKind::Struct ||
+            base_type.field_names.size() != base_type.elements.size()) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "field access has no resolved struct type",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        const auto position = std::find(
+            base_type.field_names.begin(),
+            base_type.field_names.end(),
+            access->field
+        );
+
+        if (position == base_type.field_names.end()) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "field access names an unresolved field",
+                access->field_span,
+                "This is an internal compiler error."
+            );
+        }
+
+        const std::size_t index = static_cast<std::size_t>(
+            std::distance(base_type.field_names.begin(), position)
+        );
+        const Value base = eval(*access->base);
+
+        if (base.kind != Value::Kind::Struct ||
+            index >= base.structure.size()) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "invalid struct field access reached the interpreter",
+                expression.span,
+                "This is an internal compiler error."
+            );
+        }
+
+        return base.structure[index];
     }
 
     if (auto* borrow_expression = std::get_if<ast::BorrowExpr>(

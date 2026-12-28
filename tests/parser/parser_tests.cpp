@@ -245,6 +245,96 @@ fn main() -> i32 {
             "Nested array literal expected.");
 }
 
+void test_struct_syntax() {
+    auto compilation = test_support::compile_source(R"(
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+struct Segment {
+    start: Point,
+    end: Point,
+    width: i32,
+}
+
+fn origin() -> Point {
+    return Point { x: 0, y: 0 };
+}
+
+fn main() -> i32 {
+    let segment: Segment = Segment {
+        end: Point { x: 20, y: 20 },
+        start: origin(),
+        width: 2,
+    };
+    return segment.start.y + segment.end.x;
+}
+)");
+
+    require(!compilation.has_errors(), "Struct syntax must parse.");
+    const Program& program = *compilation.program;
+    require(program.structs.size() == 2, "Two struct declarations expected.");
+    require(program.structs[0].name == "Point", "First struct name mismatch.");
+    require(program.structs[0].fields.size() == 2,
+            "Point must declare two fields.");
+    require(program.structs[0].fields[0].name == "x",
+            "First Point field name mismatch.");
+    require(program.structs[0].fields[0].type.kind ==
+                saofara::types::TypeKind::I32,
+            "First Point field type mismatch.");
+    require(program.structs[1].fields[0].type.kind ==
+                saofara::types::TypeKind::Struct,
+            "Nested struct field type expected.");
+    require(program.structs[1].fields[0].type.struct_name == "Point",
+            "Nested struct field type name mismatch.");
+    require(program.functions[0].return_type.kind ==
+                saofara::types::TypeKind::Struct,
+            "Struct return type expected.");
+    require(program.functions[0].return_type.struct_name == "Point",
+            "Struct return type name mismatch.");
+
+    const auto& declaration = std::get<LetStmt>(statement(program, 1, 0).node);
+    require(declaration.type.kind == saofara::types::TypeKind::Struct,
+            "Local struct type expected.");
+    require(declaration.type.field_names.size() == 3,
+            "Local struct type must expose field names.");
+    const auto* literal =
+        std::get_if<StructLiteralExpr>(&declaration.initializer->node);
+    require(literal != nullptr, "Struct literal expected.");
+    require(literal->name == "Segment", "Struct literal name mismatch.");
+    require(literal->fields.size() == 3, "Struct literal arity mismatch.");
+    require(literal->fields[0].name == "end",
+            "Struct literal must preserve source field order.");
+
+    const auto& returned =
+        std::get<ReturnStmt>(statement(program, 1, 1).node);
+    const auto* root = std::get_if<BinaryExpr>(&returned.value->node);
+    require(root != nullptr, "Field accesses must compose with '+'.");
+    const auto* access = std::get_if<FieldAccessExpr>(&root->left->node);
+    require(access != nullptr, "Field access expected.");
+    require(access->field == "y", "Outer field name mismatch.");
+    const auto* inner = std::get_if<FieldAccessExpr>(&access->base->node);
+    require(inner != nullptr, "Nested field access expected.");
+    require(inner->field == "start", "Inner field name mismatch.");
+}
+
+void test_struct_syntax_errors() {
+    for (const char* source : {
+        "struct Empty {} fn main() { return; }",
+        "struct Point { x i32 } fn main() { return; }",
+        "struct Point { x: } fn main() { return; }",
+        "struct Point { x: i32, x: i32 } fn main() { return; }",
+        "struct Point { x: i32 } fn main() { "
+        "let point: Point = Point { x: 1 y: 2 }; return; }",
+        "struct Point { x: i32 } fn main() { "
+        "let point: Point = Point { x: 1, }; return point.; }",
+    }) {
+        auto compilation = test_support::compile_source(source);
+        require(compilation.has_errors(), "Malformed struct syntax must fail.");
+    }
+}
+
 void test_array_syntax_errors() {
     for (const char* source : {
         "fn main() { let values: [i32; 0] = []; return; }",
@@ -274,7 +364,7 @@ void test_tuple_syntax_errors() {
 void test_syntax_error_diagnostics() {
     const std::vector<std::pair<std::string, std::string_view>> cases = {
         {"fn main() { let x: i32 = 1 }", "SAO-PARSE-001"},
-        {"let x: wat = 1;", "SAO-PARSE-004"},
+        {"let x: [i32;] = 1;", "SAO-PARSE-004"},
         {"fn main() { return 1 + ; }", "SAO-PARSE-005"},
         {"if true { }", "SAO-PARSE-003"},
         {"fn main() { return (1; }", "SAO-PARSE-001"},
@@ -303,7 +393,9 @@ int main() {
     test_tuple_syntax();
     test_tuple_syntax_errors();
     test_array_syntax();
+    test_struct_syntax();
     test_array_syntax_errors();
+    test_struct_syntax_errors();
     test_syntax_error_diagnostics();
 
     std::cout << "[PASS] parser tests\n";

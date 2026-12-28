@@ -18,6 +18,10 @@ public:
 
         ++indent_;
 
+        for (const auto& declaration : program.structs) {
+            print_struct(declaration);
+        }
+
         for (const auto& global : program.globals) {
             print_global(global);
         }
@@ -35,6 +39,19 @@ private:
     void line(std::string_view text) {
         output_ << std::string(static_cast<std::size_t>(indent_ * 2), ' ')
                 << text << '\n';
+    }
+
+    void print_struct(const StructDecl& declaration) {
+        line("struct " + declaration.name);
+
+        ++indent_;
+
+        for (const auto& field : declaration.fields) {
+            line("field " + field.name + ": " +
+                 std::string(types::format_type(field.type)));
+        }
+
+        --indent_;
     }
 
     void print_global(const GlobalDecl& global) {
@@ -341,6 +358,37 @@ private:
 
             if (access->index) {
                 print_expression(*access->index);
+            }
+
+            --indent_;
+            return;
+        }
+
+        if (const auto* literal = std::get_if<StructLiteralExpr>(
+                &expression.node)) {
+            line("struct-literal " + literal->name);
+            ++indent_;
+
+            for (const auto& field : literal->fields) {
+                line("field " + field.name);
+
+                if (field.value) {
+                    ++indent_;
+                    print_expression(*field.value);
+                    --indent_;
+                }
+            }
+
+            --indent_;
+            return;
+        }
+
+        if (const auto* access = std::get_if<FieldAccessExpr>(&expression.node)) {
+            line("field-access " + access->field);
+            ++indent_;
+
+            if (access->base) {
+                print_expression(*access->base);
             }
 
             --indent_;

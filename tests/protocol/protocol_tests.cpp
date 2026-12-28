@@ -242,7 +242,7 @@ void test_inspection() {
     );
     require(
         required_member(inspection, "types", "inspection").as_array().size() ==
-            17,
+            18,
         "inspection must expose canonical language types"
     );
     require(
@@ -705,6 +705,119 @@ void test_array_export() {
     );
 }
 
+void test_struct_export() {
+    const std::string source =
+        "struct Point {\n"
+        "    x: i32,\n"
+        "    y: i32,\n"
+        "}\n"
+        "struct Segment { start: Point, end: Point }\n"
+        "fn origin() -> Point {\n"
+        "    return Point { x: 20, y: 22 };\n"
+        "}\n"
+        "fn main() -> i32 {\n"
+        "    let segment: Segment = Segment {"
+        " end: Point { x: 1, y: 2 }, start: origin() };\n"
+        "    return segment.start.x + segment.start.y;\n"
+        "}\n";
+
+    saofara::protocol::Analysis analysis =
+        saofara::protocol::analyze_source(source, "struct.sao");
+    require(!analysis.has_errors(), "struct source must be valid");
+    require(analysis.program.has_value(), "struct source must produce AST");
+
+    const auto inspection = parse_json(
+        saofara::protocol::inspect_program(*analysis.program, false).dump(),
+        "struct inspection"
+    );
+    const auto& structs = required_member(
+        inspection,
+        "structs",
+        "struct inspection"
+    ).as_array();
+    require(structs.size() == 2, "inspection must export struct declarations");
+    require(
+        required_string(structs[0], "name", "struct inspection") == "Point",
+        "inspection must export struct names"
+    );
+    const auto& fields = required_member(
+        structs[0],
+        "fields",
+        "struct inspection"
+    ).as_array();
+    require(fields.size() == 2, "inspection must export struct fields");
+    require(
+        required_string(fields[1], "name", "struct inspection") == "y",
+        "inspection must preserve struct field order"
+    );
+    require(
+        required_string(fields[1], "type", "struct inspection") == "i32",
+        "inspection must export struct field types"
+    );
+
+    const auto& functions = required_member(
+        inspection,
+        "functions",
+        "struct inspection"
+    ).as_array();
+    require(
+        required_string(functions[0], "return_type", "struct inspection") ==
+            "Point",
+        "inspection must export nominal struct return types"
+    );
+    require(
+        required_string(functions[1], "return_type", "struct inspection") ==
+            "i32",
+        "inspection must export scalar struct function returns"
+    );
+
+    const auto& parameters = required_member(
+        functions[1],
+        "parameters",
+        "struct inspection"
+    ).as_array();
+    require(
+        parameters.empty(),
+        "struct main must not expose parameters"
+    );
+
+    const auto& capabilities = required_member(
+        inspection,
+        "capabilities",
+        "struct inspection"
+    );
+    bool struct_feature = false;
+
+    for (const auto& feature :
+         required_member(capabilities, "language_features", "struct inspection")
+             .as_array()) {
+        if (feature.as_string() == "struct_types") {
+            struct_feature = true;
+        }
+    }
+
+    require(struct_feature, "capabilities must advertise struct_types");
+
+    saofara::protocol::Lowering lowering =
+        saofara::protocol::lower_program(*analysis.program, true);
+    require(lowering.module.has_value(), "struct source must lower");
+
+    const std::string text =
+        saofara::protocol::ir_module_value(*lowering.module).dump();
+    require(
+        text.find("Point") != std::string::npos,
+        "IR export must preserve struct types"
+    );
+    require(
+        text.find("\"kind\":\"struct\"") != std::string::npos,
+        "IR export must name struct instructions"
+    );
+    require(
+        text.find("\"kind\":\"field\"") != std::string::npos,
+        "IR export must name field instructions"
+    );
+}
+
 } // namespace
 
 int main() {
@@ -714,6 +827,7 @@ int main() {
     test_ir_export();
     test_tuple_export();
     test_array_export();
+    test_struct_export();
     test_transport_fixture();
     test_transport_operations();
     test_capabilities();

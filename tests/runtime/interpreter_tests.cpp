@@ -654,6 +654,70 @@ fn main() -> i32 {
 )", 22, "array contract postcondition");
 }
 
+void test_structs() {
+    expect_exit(R"(
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+struct Path {
+    start: Point,
+    end: Point,
+    weights: [i32; 2],
+}
+
+fn mirror(point: Point) -> Point {
+    return Point { y: point.y, x: point.x };
+}
+
+fn swap(path: Path) -> Path {
+    return Path {
+        start: path.end,
+        end: path.start,
+        weights: [path.weights[1], path.weights[0]],
+    };
+}
+
+fn main() -> i32 {
+    let path: Path = Path {
+        start: Point { x: 20, y: 2 },
+        end: Point { x: 22, y: 1 },
+        weights: [5, 6],
+    };
+    let mut current: Path = swap(path);
+    let mut count: i32 = 0;
+    while count < 2 {
+        current = swap(current);
+        count = count + 1;
+    }
+    let points: [Point; 2] = [current.start, mirror(current.end)];
+    return points[0].x + points[0].y + points[1].x + points[1].y +
+        current.weights[0] - current.weights[1] + 6;
+}
+)", 52, "nested structs, arrays and whole-struct reassignment");
+
+    expect_exit(R"(
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+fn shifted(point: Point) -> Point
+    requires point.x >= 0;
+    ensures result.x == point.x + 1;
+    ensures result.y == point.y;
+{
+    return Point { x: point.x + 1, y: point.y };
+}
+
+fn main() -> i32 {
+    let pair: (Point, i32) = (Point { x: 20, y: 22 }, 1);
+    return shifted(pair.0).x + shifted(pair.0).y - pair.1;
+}
+)", 42, "struct contracts and structs inside tuples");
+}
+
 void test_contracts() {
     expect_exit(R"(
 fn checked(x: i32) -> i32
@@ -712,6 +776,7 @@ int main() {
     test_runtime_traps();
     test_tuples();
     test_arrays();
+    test_structs();
     test_contracts();
 
     std::cout << "[PASS] interpreter tests\n";

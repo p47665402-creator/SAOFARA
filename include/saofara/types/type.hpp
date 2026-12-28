@@ -32,13 +32,16 @@ enum class TypeKind : std::uint8_t {
     StrRef,
     StrMutRef,
     Tuple,
-    Array
+    Array,
+    Struct
 };
 
 struct Type {
     TypeKind kind = TypeKind::Invalid;
     support::SourceSpan span{};
     std::vector<Type> elements;
+    std::vector<std::string> field_names;
+    std::string struct_name;
     std::size_t array_length = 0;
 
     constexpr Type() noexcept = default;
@@ -63,7 +66,9 @@ struct Type {
 [[nodiscard]] inline bool operator==(const Type& left, const Type& right) noexcept {
     return left.kind == right.kind &&
            left.array_length == right.array_length &&
-           left.elements == right.elements;
+           left.struct_name == right.struct_name &&
+           left.elements == right.elements &&
+           left.field_names == right.field_names;
 }
 
 [[nodiscard]] inline bool operator!=(const Type& left, const Type& right) noexcept {
@@ -94,12 +99,19 @@ struct Type {
         case TypeKind::StrMutRef: return "&mut str";
         case TypeKind::Tuple: return "tuple";
         case TypeKind::Array: return "array";
+        case TypeKind::Struct: return "struct";
     }
 
     return "invalid";
 }
 
 [[nodiscard]] inline std::string format_type(const Type& type) {
+    if (type.kind == TypeKind::Struct) {
+        return type.struct_name.empty()
+            ? std::string("<struct>")
+            : type.struct_name;
+    }
+
     if (type.kind == TypeKind::Array) {
         if (type.elements.empty()) {
             return "[]";
@@ -177,6 +189,11 @@ struct Type {
 
 [[nodiscard]] constexpr bool is_reference(TypeKind kind) noexcept {
     return kind == TypeKind::StrRef || kind == TypeKind::StrMutRef;
+}
+
+[[nodiscard]] constexpr bool is_aggregate(TypeKind kind) noexcept {
+    return kind == TypeKind::Tuple || kind == TypeKind::Array ||
+           kind == TypeKind::Struct;
 }
 
 [[nodiscard]] constexpr bool is_primitive(TypeKind kind) noexcept {

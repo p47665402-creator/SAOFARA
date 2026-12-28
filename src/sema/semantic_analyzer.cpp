@@ -78,38 +78,114 @@ using types::TypeKind;
     return types::IntegerValue{false, value.signed_integer, 0};
 }
 
-[[nodiscard]] bool contains_call(const ast::Expr& expression) {
-    if (std::holds_alternative<ast::CallExpr>(expression.node)) {
+[[nodiscard]] bool is_supported_struct_field_type(const ast::Type& type) {
+    if (type.kind == TypeKind::Invalid ||
+        type.kind == TypeKind::Str ||
+        types::is_reference(type.kind)) {
+        return false;
+    }
+
+    if (type.kind == TypeKind::Tuple) {
+        return std::all_of(
+            type.elements.begin(),
+            type.elements.end(),
+            [](const ast::Type& element) {
+                return is_supported_struct_field_type(element);
+            }
+        );
+    }
+
+    if (type.kind == TypeKind::Array) {
+        return type.elements.size() == 1 &&
+               is_supported_struct_field_type(type.elements[0]);
+    }
+
+    if (type.kind == TypeKind::Struct) {
+        return !type.struct_name.empty() && !type.elements.empty() &&
+               type.field_names.size() == type.elements.size() &&
+               std::all_of(
+                   type.elements.begin(),
+                   type.elements.end(),
+                   [](const ast::Type& element) {
+                       return is_supported_struct_field_type(element);
+                   }
+               );
+    }
+
+    return types::is_copyable(type.kind);
+}
+
+template <typename Predicate>
+[[nodiscard]] bool contains_expr(const ast::Expr& expression, Predicate predicate) {
+    if (predicate(expression)) {
         return true;
     }
 
     if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
-        return unary->operand && contains_call(*unary->operand);
+        return unary->operand && contains_expr(*unary->operand, predicate);
     }
 
     if (const auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
-        return (binary->left && contains_call(*binary->left)) ||
-               (binary->right && contains_call(*binary->right));
+        return (binary->left && contains_expr(*binary->left, predicate)) ||
+               (binary->right && contains_expr(*binary->right, predicate));
+    }
+
+    if (const auto* tuple = std::get_if<ast::TupleLiteralExpr>(&expression.node)) {
+        return std::any_of(
+            tuple->elements.begin(),
+            tuple->elements.end(),
+            [&](const ast::ExprPtr& element) {
+                return element && contains_expr(*element, predicate);
+            }
+        );
+    }
+
+    if (const auto* array = std::get_if<ast::ArrayLiteralExpr>(&expression.node)) {
+        return std::any_of(
+            array->elements.begin(),
+            array->elements.end(),
+            [&](const ast::ExprPtr& element) {
+                return element && contains_expr(*element, predicate);
+            }
+        );
+    }
+
+    if (const auto* literal = std::get_if<ast::StructLiteralExpr>(&expression.node)) {
+        return std::any_of(
+            literal->fields.begin(),
+            literal->fields.end(),
+            [&](const ast::StructFieldInit& field) {
+                return field.value && contains_expr(*field.value, predicate);
+            }
+        );
+    }
+
+    if (const auto* access = std::get_if<ast::TupleAccessExpr>(&expression.node)) {
+        return access->base && contains_expr(*access->base, predicate);
+    }
+
+    if (const auto* access = std::get_if<ast::ArrayAccessExpr>(&expression.node)) {
+        return (access->base && contains_expr(*access->base, predicate)) ||
+               (access->index && contains_expr(*access->index, predicate));
+    }
+
+    if (const auto* access = std::get_if<ast::FieldAccessExpr>(&expression.node)) {
+        return access->base && contains_expr(*access->base, predicate);
     }
 
     return false;
 }
 
+[[nodiscard]] bool contains_call(const ast::Expr& expression) {
+    return contains_expr(expression, [](const ast::Expr& candidate) {
+        return std::holds_alternative<ast::CallExpr>(candidate.node);
+    });
+}
+
 [[nodiscard]] bool contains_move(const ast::Expr& expression) {
-    if (std::holds_alternative<ast::MoveExpr>(expression.node)) {
-        return true;
-    }
-
-    if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
-        return unary->operand && contains_move(*unary->operand);
-    }
-
-    if (const auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
-        return (binary->left && contains_move(*binary->left)) ||
-               (binary->right && contains_move(*binary->right));
-    }
-
-    return false;
+    return contains_expr(expression, [](const ast::Expr& candidate) {
+        return std::holds_alternative<ast::MoveExpr>(candidate.node);
+    });
 }
 
 [[nodiscard]] bool is_string_kind(TypeKind kind) noexcept {
@@ -157,8 +233,10 @@ SemanticAnalyzer::diagnostics() const noexcept {
 }
 
 bool SemanticAnalyzer::analyze() {
+    collect_structs();
     collect_globals();
     collect_functions();
+    resolve_all_structs();
 
     for (std::size_t index = 0; index < program_.globals.size(); ++index) {
         check_global(program_.globals[index], index);
@@ -221,12 +299,195 @@ void SemanticAnalyzer::collect_functions() {
     }
 }
 
+void SemanticAnalyzer::collect_structs() {
+    for (std::size_t index = 0; index < program_.structs.size(); ++index) {
+        const ast::StructDecl& declaration = program_.structs[index];
+
+        if (structs_.contains(declaration.name)) {
+            error(
+                diagnostics::semantic_codes::duplicate_declaration,
+                diagnostics::Phase::Semantic,
+                "duplicate struct '" + declaration.name + "'",
+                declaration.name_span,
+                "Struct names must be unique within a module."
+            );
+            continue;
+        }
+
+        structs_.emplace(declaration.name, index);
+    }
+}
+
+void SemanticAnalyzer::resolve_all_structs() {
+    for (const ast::StructDecl& declaration : program_.structs) {
+        (void)resolve_struct_type(declaration.name, declaration.name_span);
+    }
+}
+
+ast::Type SemanticAnalyzer::resolve_type(
+    const ast::Type& type,
+    support::SourceSpan span
+) {
+    if (type.kind == TypeKind::Struct) {
+        if (type.struct_name.empty()) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "invalid anonymous struct type",
+                span,
+                "Struct types must name a declared struct."
+            );
+            return types::make_type(TypeKind::Invalid);
+        }
+
+        return resolve_struct_type(type.struct_name, span);
+    }
+
+    if (type.kind == TypeKind::Array) {
+        if (type.elements.size() != 1) {
+            return types::make_type(TypeKind::Invalid);
+        }
+
+        ast::Type resolved = type;
+        resolved.elements[0] = resolve_type(type.elements[0], span);
+        return resolved;
+    }
+
+    if (type.kind == TypeKind::Tuple) {
+        ast::Type resolved = type;
+
+        for (ast::Type& element : resolved.elements) {
+            element = resolve_type(element, span);
+        }
+
+        return resolved;
+    }
+
+    return type;
+}
+
+ast::Type SemanticAnalyzer::resolve_struct_type(
+    std::string_view name,
+    support::SourceSpan span
+) {
+    const auto resolved = resolved_structs_.find(std::string(name));
+
+    if (resolved != resolved_structs_.end()) {
+        return resolved->second;
+    }
+
+    const auto declaration_index = structs_.find(std::string(name));
+
+    if (declaration_index == structs_.end()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "unknown struct type '" + std::string(name) + "'",
+            span,
+            "Declare the struct with 'struct Name { field: Type, ... }' "
+            "before using it in a type annotation."
+        );
+        return types::make_type(TypeKind::Invalid);
+    }
+
+    if (std::find(
+            resolving_structs_.begin(),
+            resolving_structs_.end(),
+            name
+        ) != resolving_structs_.end()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "recursive struct type '" + std::string(name) + "' is not supported",
+            span,
+            "Structs are value types and cannot contain themselves directly "
+            "or through another struct. Allocation is not available in "
+            "version 0.1.0."
+        );
+        return types::make_type(TypeKind::Invalid);
+    }
+
+    const ast::StructDecl& declaration =
+        program_.structs[declaration_index->second];
+
+    if (declaration.fields.empty()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "struct '" + declaration.name + "' has no fields",
+            declaration.name_span,
+            "Structs must declare at least one field in version 0.1.0."
+        );
+        return types::make_type(TypeKind::Invalid);
+    }
+
+    resolving_structs_.emplace_back(name);
+
+    ast::Type result;
+    result.kind = TypeKind::Struct;
+    result.struct_name = declaration.name;
+    result.span = declaration.name_span;
+
+    for (const ast::StructFieldDecl& field : declaration.fields) {
+        const bool duplicate = std::find(
+            result.field_names.begin(),
+            result.field_names.end(),
+            field.name
+        ) != result.field_names.end();
+
+        if (duplicate) {
+            error(
+                diagnostics::semantic_codes::duplicate_declaration,
+                diagnostics::Phase::Semantic,
+                "duplicate field '" + field.name + "' in struct '" +
+                    declaration.name + "'",
+                field.name_span,
+                "Every field name in a struct must be unique."
+            );
+            continue;
+        }
+
+        ast::Type field_type = resolve_type(field.type, field.span);
+
+        if (!is_supported_struct_field_type(field_type)) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "struct field type '" +
+                    std::string(types::format_type(field_type)) +
+                    "' is not supported",
+                field.span,
+                "Struct fields must be copyable non-reference primitive "
+                "values or nested structs, tuples and arrays; 'str', '&str' "
+                "and '&mut str' are not supported yet."
+            );
+            continue;
+        }
+
+        result.elements.push_back(std::move(field_type));
+        result.field_names.push_back(field.name);
+    }
+
+    resolving_structs_.pop_back();
+    resolved_structs_.emplace(result.struct_name, result);
+    return result;
+}
+
+void SemanticAnalyzer::resolve_declared_type(
+    ast::Type& type,
+    support::SourceSpan span,
+    bool allow_aggregate
+) {
+    type = resolve_type(type, span);
+    validate_declared_type(type, span, allow_aggregate);
+}
+
 void SemanticAnalyzer::validate_declared_type(
     const ast::Type& type,
     support::SourceSpan span,
     bool allow_aggregate
 ) {
-    if (type.kind != TypeKind::Tuple && type.kind != TypeKind::Array) {
+    if (!types::is_aggregate(type.kind)) {
         return;
     }
 
@@ -234,13 +495,43 @@ void SemanticAnalyzer::validate_declared_type(
         error(
             diagnostics::type_codes::invalid_operation,
             diagnostics::Phase::TypeChecking,
-            type.kind == TypeKind::Tuple
-                ? "tuple variables are not supported at global scope"
-                : "array variables are not supported at global scope",
+            "aggregate variables are not supported at global scope",
             span,
-            "Aggregate values are currently restricted to function "
-            "parameters, returns and local variables."
+            "Struct, tuple and array values are currently restricted to "
+            "function parameters, returns and local variables."
         );
+        return;
+    }
+
+    if (type.kind == TypeKind::Struct) {
+        if (type.struct_name.empty() || type.elements.empty() ||
+            type.field_names.size() != type.elements.size()) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "invalid struct type '" + types::format_type(type) + "'",
+                span,
+                "Struct types must name a declared struct with at least one "
+                "resolved field."
+            );
+            return;
+        }
+
+        for (const ast::Type& field : type.elements) {
+            if (!is_supported_struct_field_type(field)) {
+                error(
+                    diagnostics::type_codes::invalid_operation,
+                    diagnostics::Phase::TypeChecking,
+                    "struct field type '" +
+                        std::string(types::format_type(field)) +
+                        "' is not supported",
+                    span,
+                    "Struct fields must be copyable non-reference values or "
+                    "nested aggregates."
+                );
+            }
+        }
+
         return;
     }
 
@@ -258,8 +549,7 @@ void SemanticAnalyzer::validate_declared_type(
 
         const ast::Type& element = type.elements[0];
 
-        if (element.kind == TypeKind::Tuple ||
-            element.kind == TypeKind::Array) {
+        if (types::is_aggregate(element.kind)) {
             validate_declared_type(element, span, true);
             return;
         }
@@ -294,8 +584,7 @@ void SemanticAnalyzer::validate_declared_type(
     }
 
     for (const ast::Type& element : type.elements) {
-        if (element.kind == TypeKind::Tuple ||
-            element.kind == TypeKind::Array) {
+        if (types::is_aggregate(element.kind)) {
             validate_declared_type(element, span, true);
             continue;
         }
@@ -324,7 +613,11 @@ void SemanticAnalyzer::check_global(
     checking_global_ = true;
     visible_globals_ = index;
 
-    validate_declared_type(declaration.type, declaration.name_span, false);
+    resolve_declared_type(
+        declaration.type,
+        declaration.name_span,
+        false
+    );
     if (types::is_reference(declaration.type.kind)) {
         error(
             diagnostics::ownership_codes::reference_escape,
@@ -347,10 +640,10 @@ void SemanticAnalyzer::check_global(
 }
 
 void SemanticAnalyzer::check_function(ast::FunctionDecl& function) {
-    validate_declared_type(function.return_type, function.name_span, true);
+    resolve_declared_type(function.return_type, function.name_span, true);
 
-    for (const auto& parameter : function.parameters) {
-        validate_declared_type(parameter.type, parameter.span, true);
+    for (auto& parameter : function.parameters) {
+        resolve_declared_type(parameter.type, parameter.span, true);
     }
 
     if (types::is_reference(function.return_type.kind)) {
@@ -892,6 +1185,26 @@ void SemanticAnalyzer::check_ownership_reads(const ast::Expr& expression) {
         return;
     }
 
+    if (const auto* literal = std::get_if<ast::StructLiteralExpr>(
+            &expression.node)) {
+        for (const auto& field : literal->fields) {
+            if (field.value) {
+                check_ownership_reads(*field.value);
+            }
+        }
+
+        return;
+    }
+
+    if (const auto* access = std::get_if<ast::FieldAccessExpr>(
+            &expression.node)) {
+        if (access->base) {
+            check_ownership_reads(*access->base);
+        }
+
+        return;
+    }
+
     if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
         if (unary->operand) {
             check_ownership_reads(*unary->operand);
@@ -1108,7 +1421,7 @@ void SemanticAnalyzer::check_block(ast::Block& block, bool create_scope) {
 
 void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
     if (auto* declaration = std::get_if<ast::LetStmt>(&statement.node)) {
-        validate_declared_type(
+        resolve_declared_type(
             declaration->type,
             declaration->name_span,
             true
@@ -1572,6 +1885,19 @@ ast::Type SemanticAnalyzer::check_expr(
 
     if (auto* access = std::get_if<ast::ArrayAccessExpr>(&expression.node)) {
         return check_array_access(expression, *access, expected, mismatch_code);
+    }
+
+    if (auto* literal = std::get_if<ast::StructLiteralExpr>(&expression.node)) {
+        return check_struct_literal(
+            expression,
+            *literal,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* access = std::get_if<ast::FieldAccessExpr>(&expression.node)) {
+        return check_field_access(expression, *access, expected, mismatch_code);
     }
 
     error(
@@ -2553,6 +2879,161 @@ ast::Type SemanticAnalyzer::check_array_access(
     return finish_expr(
         expression,
         base.elements[0],
+        expected,
+        mismatch_code
+    );
+}
+
+ast::Type SemanticAnalyzer::check_struct_literal(
+    ast::Expr& expression,
+    ast::StructLiteralExpr& literal,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    const ast::Type actual = resolve_struct_type(
+        literal.name,
+        literal.name_span
+    );
+
+    if (actual.kind != TypeKind::Struct || actual.elements.empty() ||
+        actual.field_names.size() != actual.elements.size()) {
+        for (const ast::StructFieldInit& field : literal.fields) {
+            if (field.value) {
+                (void)check_expr(*field.value);
+            }
+        }
+
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    std::vector<bool> initialized(actual.elements.size(), false);
+
+    for (const ast::StructFieldInit& field : literal.fields) {
+        const auto position = std::find(
+            actual.field_names.begin(),
+            actual.field_names.end(),
+            field.name
+        );
+
+        if (position == actual.field_names.end()) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "struct '" + actual.struct_name + "' has no field '" +
+                    field.name + "'",
+                field.name_span,
+                "Struct literal fields must name fields declared by the "
+                "struct type."
+            );
+
+            if (field.value) {
+                (void)check_expr(*field.value);
+            }
+
+            continue;
+        }
+
+        const std::size_t index = static_cast<std::size_t>(
+            std::distance(actual.field_names.begin(), position)
+        );
+
+        if (initialized[index]) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "duplicate initializer for field '" + field.name + "'",
+                field.name_span,
+                "Each struct field must be initialized exactly once."
+            );
+        }
+
+        initialized[index] = true;
+
+        if (field.value) {
+            (void)check_expr(
+                *field.value,
+                &actual.elements[index],
+                mismatch_code
+            );
+        }
+    }
+
+    for (std::size_t index = 0; index < initialized.size(); ++index) {
+        if (!initialized[index]) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "struct literal for '" + actual.struct_name +
+                    "' is missing field '" + actual.field_names[index] + "'",
+                literal.name_span,
+                "Every struct field must be initialized exactly once."
+            );
+        }
+    }
+
+    return finish_expr(expression, actual, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_field_access(
+    ast::Expr& expression,
+    ast::FieldAccessExpr& access,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    if (!access.base) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const ast::Type base = check_expr(*access.base);
+
+    if (base.kind == TypeKind::Invalid) {
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (base.kind != TypeKind::Struct ||
+        base.field_names.size() != base.elements.size()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "field access requires a struct value, found '" +
+                types::format_type(base) + "'",
+            expression.span,
+            "Named field access is available only on struct values."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const auto position = std::find(
+        base.field_names.begin(),
+        base.field_names.end(),
+        access.field
+    );
+
+    if (position == base.field_names.end()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "struct '" + base.struct_name + "' has no field '" +
+                access.field + "'",
+            access.field_span,
+            "Field names are case-sensitive and must be declared by the "
+            "struct type."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const std::size_t index = static_cast<std::size_t>(
+        std::distance(base.field_names.begin(), position)
+    );
+
+    return finish_expr(
+        expression,
+        base.elements[index],
         expected,
         mismatch_code
     );

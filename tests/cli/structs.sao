@@ -1,0 +1,25 @@
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+struct Segment {
+    start: Point,
+    end: Point,
+    weights: [i32; 2],
+}
+
+fn shift(point: Point, delta: i32) -> Point {
+    return Point { y: point.y + delta, x: point.x };
+}
+
+fn main() -> i32 {
+    let segment: Segment = Segment {
+        end: Point { x: 20, y: 18 },
+        start: Point { x: 20, y: 2 },
+        weights: [1, 1],
+    };
+    let shifted: Point = shift(segment.start, 0);
+    return shifted.x + segment.end.y + segment.weights[0] +
+        segment.weights[1] + 2;
+}

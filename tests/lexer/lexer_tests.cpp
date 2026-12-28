@@ -65,13 +65,14 @@ void test_empty_source() {
 }
 
 void test_keywords() {
-    Lexer lexer("let mut fn return if else while true false");
+    Lexer lexer("let mut fn struct return if else while true false");
     const auto tokens = lexer.tokenize();
 
     const std::vector<TokenType> expected = {
         TokenType::Let,
         TokenType::Mut,
         TokenType::Fn,
+        TokenType::Struct,
         TokenType::Return,
         TokenType::If,
         TokenType::Else,
@@ -96,10 +97,10 @@ void test_keywords() {
 
 void test_unreserved_words_are_identifiers() {
     const std::vector<std::string> words = {
-        "for", "in", "struct", "enum", "module", "import", "pub"
+        "for", "in", "enum", "module", "import", "pub"
     };
 
-    Lexer lexer("for in struct enum module import pub");
+    Lexer lexer("for in enum module import pub");
     const auto tokens = lexer.tokenize();
 
     require(tokens.size() == words.size() + 1, "Unreserved words must lex as identifiers.");

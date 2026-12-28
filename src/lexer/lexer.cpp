@@ -165,6 +165,7 @@ TokenType Lexer::identifier_type(
     if (identifier == "let") return TokenType::Let;
     if (identifier == "mut") return TokenType::Mut;
     if (identifier == "fn") return TokenType::Fn;
+    if (identifier == "struct") return TokenType::Struct;
     if (identifier == "return") return TokenType::Return;
     if (identifier == "if") return TokenType::If;
     if (identifier == "else") return TokenType::Else;

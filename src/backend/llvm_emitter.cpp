@@ -227,6 +227,7 @@ private:
             case TypeKind::StrMutRef: return "ptr";
             case TypeKind::Tuple:
             case TypeKind::Array:
+            case TypeKind::Struct:
             case TypeKind::Invalid: return "void";
         }
 
@@ -257,7 +258,8 @@ private:
                    llvm_type(type.elements[0]) + "]";
         }
 
-        if (type.kind != TypeKind::Tuple) {
+        if (type.kind != TypeKind::Tuple &&
+            type.kind != TypeKind::Struct) {
             return llvm_type(type.kind);
         }
 
@@ -838,6 +840,7 @@ private:
                 return {};
             case TypeKind::Tuple:
             case TypeKind::Array:
+            case TypeKind::Struct:
             case TypeKind::Unit:
             case TypeKind::Invalid:
                 fail("constant has an invalid type");
@@ -1059,6 +1062,65 @@ private:
                      << llvm_type(base.elements[0]) << " @"
                      << array_load_helper(base) << "(ptr " << slot
                      << ", i64 " << index_value << ")\n";
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::Struct: {
+                if (!instruction.has_result() ||
+                    instruction.type.kind != TypeKind::Struct ||
+                    instruction.type.elements.size() !=
+                        instruction.operands.size()) {
+                    fail("invalid struct instruction");
+                    return;
+                }
+
+                std::string aggregate = "undef";
+
+                for (std::size_t index = 0;
+                     index < instruction.operands.size();
+                     ++index) {
+                    const std::string target =
+                        index + 1 == instruction.operands.size()
+                            ? reg(instruction.result)
+                            : "%vs" + std::to_string(instruction.result) +
+                                  "." + std::to_string(index);
+                    out_ << "  " << target << " = insertvalue "
+                         << llvm_type(instruction.type) << ' ' << aggregate
+                         << ", "
+                         << typed_operand(
+                                instruction.operands[index],
+                                instruction.type.elements[index]
+                            )
+                         << ", " << index << '\n';
+                    aggregate = target;
+                }
+
+                operands_[instruction.result] = reg(instruction.result);
+                return;
+            }
+            case InstructionKind::Field: {
+                if (!instruction.has_result() ||
+                    instruction.operands.size() != 1) {
+                    fail("invalid struct field instruction");
+                    return;
+                }
+
+                const Type base =
+                    function.value_type(instruction.operands[0]);
+
+                if (base.kind != TypeKind::Struct ||
+                    instruction.literal.kind !=
+                        ast::LiteralValue::Kind::UnsignedInteger ||
+                    instruction.literal.unsigned_integer >=
+                        base.elements.size()) {
+                    fail("invalid struct field index");
+                    return;
+                }
+
+                out_ << "  " << reg(instruction.result)
+                     << " = extractvalue " << llvm_type(base) << ' '
+                     << operand(instruction.operands[0]) << ", "
+                     << instruction.literal.unsigned_integer << '\n';
                 operands_[instruction.result] = reg(instruction.result);
                 return;
             }

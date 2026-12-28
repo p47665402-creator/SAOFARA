@@ -361,6 +361,8 @@ private:
             case saofara::ir::InstructionKind::Extract:
             case saofara::ir::InstructionKind::Array:
             case saofara::ir::InstructionKind::ArrayGet:
+            case saofara::ir::InstructionKind::Struct:
+            case saofara::ir::InstructionKind::Field:
                 fail("aggregate instructions are not supported by this evaluator");
                 return std::nullopt;
             case saofara::ir::InstructionKind::Phi:

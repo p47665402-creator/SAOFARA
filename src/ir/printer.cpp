@@ -187,6 +187,27 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
                    << " = array.get " << value_name(instruction.operands[0])
                    << '[' << value_name(instruction.operands[1]) << "]\n";
             break;
+        case InstructionKind::Struct:
+            output << "  " << value_name(instruction.result) << " = struct."
+                   << types::format_type(instruction.type) << '(';
+
+            for (std::size_t index = 0;
+                 index < instruction.operands.size();
+                 ++index) {
+                if (index != 0) {
+                    output << ", ";
+                }
+
+                output << value_name(instruction.operands[index]);
+            }
+
+            output << ")\n";
+            break;
+        case InstructionKind::Field:
+            output << "  " << value_name(instruction.result)
+                   << " = field " << value_name(instruction.operands[0])
+                   << '[' << instruction.literal.unsigned_integer << "]\n";
+            break;
         case InstructionKind::Phi:
             output << "  " << value_name(instruction.result) << " = phi";
 

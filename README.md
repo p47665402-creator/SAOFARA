@@ -35,13 +35,17 @@ The 0.1.0 front end and a reference runtime are implemented in C++20:
 - fixed-size array types and literals with zero-based indexing, nested arrays,
   static constant bounds checks, runtime bounds traps and array support in the
   interpreter, SAO-IR and native backend;
+- nominal struct declarations, construction with named fields, nested field
+  access, structs in parameters, returns, tuples and arrays, plus struct support
+  in the interpreter, SAO-IR and native backend;
 - CLI commands for checking, verifying, running, token dumping, AST dumping,
   IR dumping, optimized IR dumping and native compilation;
 - versioned machine-readable compiler protocol with JSON/JSONL diagnostics,
   program inspection, structured SAO-IR export and a JSONL request transport.
 
-Not implemented yet: explicit lifetime annotations, allocation, drop, modules,
-standard library, package manager and source formatting. See
+Not implemented yet: enumerations, pattern matching, explicit lifetime
+annotations, allocation, drop, modules, standard library, package manager and
+source formatting. See
 [`ROADMAP.md`](ROADMAP.md) for the milestone plan,
 [`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md) for the
 backend contract and

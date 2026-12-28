@@ -148,6 +148,11 @@ void Parser::parse_declaration(ast::Program& program) {
         return;
     }
 
+    if (match(lexer::TokenType::Struct)) {
+        program.structs.push_back(parse_struct());
+        return;
+    }
+
     if (match(lexer::TokenType::Let)) {
         const lexer::Token let_token = previous();
         const bool mutable_ = match(lexer::TokenType::Mut);
@@ -196,8 +201,8 @@ void Parser::parse_declaration(ast::Program& program) {
         std::string("expected a function or variable declaration, found ") +
             describe(current()),
         current().span,
-        "At the top level, SAOFARA 0.1.0 accepts only function declarations "
-        "and variable declarations."
+        "At the top level, SAOFARA 0.1.0 accepts struct declarations, "
+        "function declarations and variable declarations."
     );
 }
 
@@ -266,6 +271,128 @@ ast::FunctionDecl Parser::parse_function() {
     function.body = std::make_unique<ast::Block>(std::move(body));
 
     return function;
+}
+
+ast::StructDecl Parser::parse_struct() {
+    const lexer::Token struct_token = previous();
+    const std::string name = parse_identifier("struct name");
+    const lexer::Token name_token = previous();
+
+    consume(
+        lexer::TokenType::LeftBrace,
+        "expected '{' after struct name",
+        "Struct declarations list named fields in braces."
+    );
+
+    ast::StructDecl declaration;
+    declaration.name = name;
+    declaration.name_span = name_token.span;
+
+    if (check(lexer::TokenType::RightBrace)) {
+        fail(
+            diagnostics::parse_codes::invalid_declaration,
+            "struct '" + name + "' must declare at least one field",
+            current().span,
+            "Zero-field structs are not supported in SAOFARA 0.1.0."
+        );
+    }
+
+    while (true) {
+        const std::string field_name = parse_identifier("field name");
+        const lexer::Token field_token = previous();
+
+        consume(
+            lexer::TokenType::Colon,
+            "expected ':' after field name",
+            "Struct fields use the form 'name: Type'."
+        );
+
+        ast::StructFieldDecl field;
+        field.name = field_name;
+        field.name_span = field_token.span;
+        field.type = parse_type();
+        field.span = support::SourceSpan{
+            field_token.span.start,
+            field.type.span.end
+        };
+        declaration.fields.push_back(std::move(field));
+
+        if (!match(lexer::TokenType::Comma)) {
+            break;
+        }
+
+        if (check(lexer::TokenType::RightBrace)) {
+            break;
+        }
+    }
+
+    const lexer::Token& closing = consume(
+        lexer::TokenType::RightBrace,
+        "expected '}' after struct fields",
+        "Close the struct declaration with '}'."
+    );
+
+    declaration.span = support::SourceSpan{
+        struct_token.span.start,
+        closing.span.end
+    };
+    return declaration;
+}
+
+ast::StructLiteralExpr Parser::parse_struct_literal(
+    std::string name,
+    support::SourceSpan name_span
+) {
+    (void)consume(
+        lexer::TokenType::LeftBrace,
+        "expected '{' after struct name",
+        "Struct literals use 'Name { field: value, ... }'."
+    );
+
+    ast::StructLiteralExpr literal;
+    literal.name = std::move(name);
+    literal.name_span = name_span;
+
+    while (true) {
+        const std::string field_name = parse_identifier("field name");
+        const lexer::Token field_token = previous();
+
+        consume(
+            lexer::TokenType::Colon,
+            "expected ':' after field name",
+            "Struct literal fields use the form 'name: value'."
+        );
+
+        ast::StructFieldInit field;
+        field.name = field_name;
+        field.name_span = field_token.span;
+        field.value = parse_expression();
+        field.span = support::SourceSpan{
+            field_token.span.start,
+            field.value->span.end
+        };
+        literal.fields.push_back(std::move(field));
+
+        if (!match(lexer::TokenType::Comma)) {
+            break;
+        }
+
+        if (check(lexer::TokenType::RightBrace)) {
+            break;
+        }
+    }
+
+    const lexer::Token& closing = consume(
+        lexer::TokenType::RightBrace,
+        "expected '}' after struct literal fields",
+        "Close the struct literal with '}'."
+    );
+
+    literal.span = support::SourceSpan{
+        name_span.start,
+        closing.span.end
+    };
+    return literal;
 }
 
 std::vector<ast::ContractClause> Parser::parse_contracts() {
@@ -743,14 +870,32 @@ ast::ExprPtr Parser::parse_primary() {
 
     while (true) {
         if (match(lexer::TokenType::Dot)) {
+            if (check(lexer::TokenType::Identifier)) {
+                const lexer::Token field = advance();
+                ast::FieldAccessExpr access;
+                access.base = std::move(expression);
+                access.field = field.lexeme;
+                access.field_span = field.span;
+                const support::SourceSpan base_span = access.base->span;
+
+                expression = std::make_unique<ast::Expr>(
+                    ast::Expr{
+                        support::SourceSpan{base_span.start, field.span.end},
+                        std::move(access)
+                    }
+                );
+                continue;
+            }
+
             if (!check(lexer::TokenType::IntegerLiteral) &&
                 !check(lexer::TokenType::FloatLiteral)) {
                 fail(
                     diagnostics::parse_codes::expected_token,
-                    "expected a tuple field index after '.', found " +
+                    "expected a field name or tuple index after '.', found " +
                         describe(current()),
                     current().span,
-                    "Tuple fields use zero-based decimal indices such as '.0' or '.1'."
+                    "Struct fields use names such as '.x'; tuple fields use "
+                    "zero-based decimal indices such as '.0'."
                 );
             }
 
@@ -916,6 +1061,20 @@ ast::ExprPtr Parser::parse_atom() {
 
     if (match(lexer::TokenType::Identifier)) {
         const lexer::Token name = previous();
+
+        if (check(lexer::TokenType::LeftBrace) &&
+            peek(1).type == lexer::TokenType::Identifier &&
+            peek(2).type == lexer::TokenType::Colon) {
+            ast::StructLiteralExpr literal = parse_struct_literal(
+                name.lexeme,
+                name.span
+            );
+            const support::SourceSpan span = literal.span;
+
+            return std::make_unique<ast::Expr>(
+                ast::Expr{span, std::move(literal)}
+            );
+        }
 
         if (match(lexer::TokenType::LeftParen)) {
             std::vector<ast::ExprPtr> arguments;
@@ -1230,28 +1389,25 @@ ast::Type Parser::parse_type() {
     if (!check(lexer::TokenType::Identifier)) {
         fail(
             diagnostics::parse_codes::expected_type,
-            std::string("expected a primitive type, found ") +
-                describe(current()),
+            std::string("expected a type, found ") + describe(current()),
             current().span,
-            "SAOFARA 0.1.0 supports bool, i8, i16, i32, i64, u8, u16, u32, "
-            "u64, f32, f64, str, &str and &mut str."
+            "SAOFARA 0.1.0 supports primitive types, references, tuples, "
+            "arrays and declared struct types."
         );
     }
 
     const lexer::Token token = advance();
     const auto kind = types::primitive_type_from_name(token.lexeme);
 
-    if (!kind) {
-        fail(
-            diagnostics::parse_codes::expected_type,
-            "'" + token.lexeme + "' is not a primitive type",
-            token.span,
-            "Type annotations must use one of the SAOFARA 0.1.0 primitive "
-            "types or '&str'."
-        );
+    if (kind) {
+        return ast::Type{*kind, token.span};
     }
 
-    return ast::Type{*kind, token.span};
+    ast::Type named;
+    named.kind = types::TypeKind::Struct;
+    named.struct_name = token.lexeme;
+    named.span = token.span;
+    return named;
 }
 
 std::string Parser::parse_identifier(std::string_view role) {

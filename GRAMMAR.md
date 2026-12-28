@@ -47,6 +47,7 @@ Initial reserved keywords:
 fn
 let
 mut
+struct
 if
 else
 while
@@ -98,6 +99,21 @@ Fixed-size array types use "[T; N]" with a positive decimal length:
 Array elements must be copyable non-reference primitive values or nested
 aggregates. Array variables are local values, parameters and return values; they
 are not supported at global scope. Element assignment is not implemented yet.
+
+Struct declarations introduce nominal aggregate types with at least one named
+field:
+
+struct Point { x: i32, y: i32 }
+
+Struct literals initialize every field exactly once and field access uses dot
+notation:
+
+let point: Point = Point { y: 22, x: 20 };
+let x: i32 = point.x;
+
+Struct fields must be copyable non-reference values or nested aggregates.
+Struct recursion, struct globals and field assignment are not supported in
+version 0.1.0.
 
 `&str` is an immutable string reference and `&mut str` is an exclusive mutable
 string reference. References are accepted as parameter types, local binding
@@ -212,8 +228,15 @@ Operator precedence, from highest to lowest:
 
 program        = { declaration } ;
 
-declaration    = function_decl
+declaration    = struct_decl
+               | function_decl
                | variable_decl ;
+
+struct_decl    = "struct", identifier, "{",
+                 struct_field, { ",", struct_field },
+                 [ "," ], "}" ;
+
+struct_field   = identifier, ":", type ;
 
 function_decl  = "fn", identifier, "(",
                  [ parameters ], ")",
@@ -230,6 +253,7 @@ variable_decl  = "let", [ "mut" ],
                  "=", expression, ";" ;
 
 type           = primitive_type
+               | struct_type
                | reference_type
                | tuple_type
                | array_type ;
@@ -239,6 +263,8 @@ primitive_type = "bool"
                | "u8" | "u16" | "u32" | "u64"
                | "f32" | "f64"
                | "str" ;
+
+struct_type    = identifier ;
 
 reference_type = "&", [ "mut" ], "str" ;
 
@@ -292,13 +318,13 @@ unary          = [ "!" | "-" ], primary
                | "move", identifier ;
 
 primary        = atom,
-                 { ".", integer | "[", expression, "]" } ;
+                 { ".", ( identifier | integer ) | "[", expression, "]" } ;
 
 atom           = integer
                | float
                | string
                | boolean
-               | identifier, [ call_suffix ]
+               | identifier, [ call_suffix | struct_literal ]
                | "(", expression, ")"
                | tuple_literal
                | array_literal ;
@@ -307,6 +333,11 @@ tuple_literal  = "(", expression, ",", expression,
                  { ",", expression }, ")" ;
 
 array_literal  = "[", expression, { ",", expression }, "]" ;
+
+struct_literal = identifier, "{", field_init,
+                 { ",", field_init }, [ "," ], "}" ;
+
+field_init     = identifier, ":", expression ;
 
 call_suffix    = "(", [ arguments ], ")" ;
 
@@ -415,7 +446,7 @@ fn main() -> i32 {
 
 The following features are not part of the initial grammar:
 
-- Structures and enumerations.
+- Enumerations and algebraic data types.
 - Generics.
 - Modules and imports.
 - Explicit lifetime annotations.

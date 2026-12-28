@@ -111,6 +111,26 @@ struct ArrayAccessExpr {
     SourceSpan bracket_span{};
 };
 
+struct StructFieldInit {
+    std::string name;
+    SourceSpan name_span{};
+    ExprPtr value;
+    SourceSpan span{};
+};
+
+struct StructLiteralExpr {
+    std::string name;
+    SourceSpan name_span{};
+    SourceSpan span{};
+    std::vector<StructFieldInit> fields;
+};
+
+struct FieldAccessExpr {
+    ExprPtr base;
+    std::string field;
+    SourceSpan field_span{};
+};
+
 struct Expr {
     using Node = std::variant<
         IntegerLiteralExpr,
@@ -126,7 +146,9 @@ struct Expr {
         TupleLiteralExpr,
         TupleAccessExpr,
         ArrayLiteralExpr,
-        ArrayAccessExpr
+        ArrayAccessExpr,
+        StructLiteralExpr,
+        FieldAccessExpr
     >;
 
     Expr() = default;
@@ -201,6 +223,20 @@ struct Stmt {
     > node;
 };
 
+struct StructFieldDecl {
+    std::string name;
+    SourceSpan name_span{};
+    Type type{TypeKind::Invalid};
+    SourceSpan span{};
+};
+
+struct StructDecl {
+    std::string name;
+    SourceSpan name_span{};
+    SourceSpan span{};
+    std::vector<StructFieldDecl> fields;
+};
+
 struct Parameter {
     std::string name;
     SourceSpan span;
@@ -240,6 +276,7 @@ struct GlobalDecl {
 
 struct Program {
     std::string source_name;
+    std::vector<StructDecl> structs;
     std::vector<GlobalDecl> globals;
     std::vector<FunctionDecl> functions;
 };

@@ -30,7 +30,10 @@ SAO-IR uses the primitive SAOFARA types:
   instruction;
 - fixed-size arrays, written `[T; N]`, where `T` is a valid non-unit IR type
   and `N` is a positive length. Array values are aggregates and are defined by
-  the `array` instruction.
+  the `array` instruction;
+- nominal structs, printed by name such as `Point`, with an ordered field-name
+  and field-type list. Struct values are aggregates defined by the `struct`
+  instruction.
 
 `invalid` is not a valid IR type. Implicit conversions are not represented.
 
@@ -200,17 +203,21 @@ store.indirect %reference, %value3
 
 Local stores have no result and are observable operations.
 
-### 6.8 `tuple`, `extract`, `array`, `array.get`
+### 6.8 `tuple`, `extract`, `array`, `array.get`, `struct`, `field`
 
 `tuple` builds a tuple aggregate from one operand per element. `extract`
 selects one zero-based tuple element. `array` builds a fixed-size array from
 exactly one operand per declared element, and `array.get` reads one element.
+`struct` builds a struct aggregate with operands in declaration order, and
+`field` selects one zero-based struct field.
 
 ```text
 %v2 = tuple.(i32, i32)(%v0, %v1)
 %v3 = extract %v2[0]
 %v4 = array.[i32; 2](%v0, %v1)
 %v5 = array.get %v4[%v0]
+%v6 = struct.Point(%v0, %v1)
+%v7 = field %v6[0]
 ```
 
 - the result type of `tuple` is a tuple type and its element types match the
@@ -222,8 +229,13 @@ exactly one operand per declared element, and `array.get` reads one element.
   declared length, and every operand type equals the element type;
 - `array.get` has an array operand and an integer index operand; its result
   type equals the array element type;
-- dynamic indices are bounds-checked at runtime, with a trap on failure;
-- nested tuples and arrays are represented by nested aggregate values.
+- the result type of `struct` is a nominal struct type with exactly one field
+  name and element type per operand; operands are in declaration order;
+- `field` has one struct operand and an unsigned integer field index; the index
+  must be in range and the result type must equal the selected field type;
+- dynamic array indices are bounds-checked at runtime, with a trap on failure;
+- nested structs, tuples and arrays are represented by nested aggregate
+  values.
 
 ### 6.9 `phi`
 

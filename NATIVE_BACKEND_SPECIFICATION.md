@@ -131,6 +131,13 @@ the index with the declared length, calls `sao_trap_bounds` on failure and loads
 the selected element on success. Array values may cross function boundaries and
 phi nodes.
 
+Structs use anonymous LLVM aggregate types `{ T1, T2, ... }` with fields in
+declaration order. Struct construction emits a chain of `insertvalue`
+instructions into `undef`; field access emits `extractvalue`. Nominal checking
+happens in SAO-IR, so two structurally identical LLVM aggregates still represent
+two distinct SAOFARA struct types. Struct values may cross function boundaries
+and phi nodes.
+
 ## 8. Strings and globals
 
 String literals become private null-terminated `[N x i8]` constants. String

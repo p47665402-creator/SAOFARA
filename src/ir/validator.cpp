@@ -71,7 +71,55 @@ private:
         ));
     }
 
+    [[nodiscard]] bool valid_struct_field_type(const Type& type) const {
+        if (type.kind == TypeKind::Invalid ||
+            type.kind == TypeKind::Str ||
+            types::is_reference(type.kind)) {
+            return false;
+        }
+
+        if (type.kind == TypeKind::Tuple || type.kind == TypeKind::Array ||
+            type.kind == TypeKind::Struct) {
+            if (!valid_type(type)) {
+                return false;
+            }
+
+            for (const Type& element : type.elements) {
+                if (!valid_struct_field_type(element)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        return types::is_copyable(type.kind);
+    }
+
     [[nodiscard]] bool valid_type(const Type& type) const {
+        if (type.kind == TypeKind::Struct) {
+            if (type.struct_name.empty() || type.elements.empty() ||
+                type.field_names.size() != type.elements.size()) {
+                return false;
+            }
+
+            std::set<std::string> fields;
+
+            for (const auto& name : type.field_names) {
+                if (!fields.insert(name).second) {
+                    return false;
+                }
+            }
+
+            for (const Type& field : type.elements) {
+                if (!valid_struct_field_type(field)) {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         if (type.kind == TypeKind::Array) {
             return type.array_length > 0 &&
                    type.elements.size() == 1 &&
@@ -135,7 +183,8 @@ private:
                 error(
                     "function '" + function.name + "' has an invalid return type",
                     span,
-                    "IR function return types must be primitive, tuple or unit."
+                    "IR function return types must be primitive, aggregate or "
+                    "unit."
                 );
             }
         }
@@ -1142,6 +1191,101 @@ private:
                                 instruction.span,
                                 "The result type must equal the array element "
                                 "type."
+                            );
+                        }
+
+                        break;
+                    }
+                    case InstructionKind::Struct: {
+                        if (!instruction.has_result() ||
+                            instruction.type.kind != TypeKind::Struct ||
+                            instruction.type.elements.empty() ||
+                            instruction.type.field_names.size() !=
+                                instruction.type.elements.size() ||
+                            instruction.type.elements.size() !=
+                                instruction.operands.size()) {
+                            error(
+                                "struct instruction type does not match its operands",
+                                instruction.span,
+                                "Struct values carry one field name and type "
+                                "per operand."
+                            );
+                            break;
+                        }
+
+                        for (std::size_t index = 0;
+                             index < instruction.operands.size();
+                             ++index) {
+                            if (function.value_type(instruction.operands[index]) !=
+                                instruction.type.elements[index]) {
+                                error(
+                                    "struct field type does not match its operand",
+                                    instruction.span,
+                                    "Every struct operand must match the "
+                                    "corresponding field type."
+                                );
+                            }
+                        }
+
+                        break;
+                    }
+                    case InstructionKind::Field: {
+                        if (!instruction.has_result() ||
+                            instruction.operands.size() != 1) {
+                            error(
+                                "field instruction has an invalid shape",
+                                instruction.span,
+                                "Field access requires one struct operand and "
+                                "one result value."
+                            );
+                            break;
+                        }
+
+                        const Type base =
+                            function.value_type(instruction.operands[0]);
+
+                        if (base.kind != TypeKind::Struct ||
+                            base.field_names.size() != base.elements.size()) {
+                            error(
+                                "field operand is not a struct",
+                                instruction.span,
+                                "The operand of a field access must be a "
+                                "struct value."
+                            );
+                            break;
+                        }
+
+                        if (instruction.literal.kind !=
+                            ast::LiteralValue::Kind::UnsignedInteger) {
+                            error(
+                                "field instruction has no field index",
+                                instruction.span,
+                                "Field access requires a zero-based field "
+                                "index."
+                            );
+                            break;
+                        }
+
+                        const std::uint64_t index =
+                            instruction.literal.unsigned_integer;
+
+                        if (index >= base.elements.size()) {
+                            error(
+                                "field index is out of range",
+                                instruction.span,
+                                "The field index must name an existing struct "
+                                "field."
+                            );
+                            break;
+                        }
+
+                        if (instruction.type !=
+                            base.elements[static_cast<std::size_t>(index)]) {
+                            error(
+                                "field result type does not match the field",
+                                instruction.span,
+                                "The result type must equal the selected "
+                                "struct field type."
                             );
                         }
 

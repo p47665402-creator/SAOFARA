@@ -1,5 +1,6 @@
 #include "saofara/ir/lowerer.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 #include <variant>
@@ -947,6 +948,143 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.type = expression.type;
         instruction.result = value;
         instruction.operands = {base, index};
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
+    if (const auto* literal = std::get_if<ast::StructLiteralExpr>(
+            &expression.node)) {
+        const Type& struct_type = expression.type;
+
+        if (struct_type.kind != TypeKind::Struct ||
+            struct_type.elements.size() != struct_type.field_names.size()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "struct literal has no resolved struct type",
+                expression.span,
+                "IR lowering expects the type checker to resolve struct "
+                "fields."
+            );
+            return invalid_value;
+        }
+
+        std::vector<ValueId> fields(
+            struct_type.elements.size(),
+            invalid_value
+        );
+
+        for (const auto& field : literal->fields) {
+            if (!field.value) {
+                continue;
+            }
+
+            const auto position = std::find(
+                struct_type.field_names.begin(),
+                struct_type.field_names.end(),
+                field.name
+            );
+
+            if (position == struct_type.field_names.end()) {
+                error(
+                    diagnostics::ir_codes::lowering_failure,
+                    "struct field '" + field.name + "' was not resolved",
+                    field.name_span,
+                    "IR lowering expects semantic analysis to resolve every "
+                    "struct field."
+                );
+                return invalid_value;
+            }
+
+            const std::size_t index = static_cast<std::size_t>(
+                std::distance(struct_type.field_names.begin(), position)
+            );
+            const ValueId value = lower_expression(*field.value, env);
+
+            if (value == invalid_value) {
+                return invalid_value;
+            }
+
+            fields[index] = value;
+        }
+
+        if (std::find(fields.begin(), fields.end(), invalid_value) !=
+            fields.end()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "struct literal is missing a field value",
+                expression.span,
+                "IR lowering expects all struct fields to be initialized."
+            );
+            return invalid_value;
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::Struct;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.operands = std::move(fields);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
+    if (const auto* access = std::get_if<ast::FieldAccessExpr>(
+            &expression.node)) {
+        if (!access->base) {
+            return invalid_value;
+        }
+
+        const ValueId base = lower_expression(*access->base, env);
+
+        if (base == invalid_value) {
+            return invalid_value;
+        }
+
+        const Type& base_type = access->base->type;
+
+        if (base_type.kind != TypeKind::Struct ||
+            base_type.elements.size() != base_type.field_names.size()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "field access has no resolved struct base",
+                expression.span,
+                "IR lowering expects semantic analysis to resolve every "
+                "field access."
+            );
+            return invalid_value;
+        }
+
+        const auto position = std::find(
+            base_type.field_names.begin(),
+            base_type.field_names.end(),
+            access->field
+        );
+
+        if (position == base_type.field_names.end()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "struct field '" + access->field + "' was not resolved",
+                access->field_span,
+                "IR lowering expects semantic analysis to resolve every "
+                "struct field."
+            );
+            return invalid_value;
+        }
+
+        const std::size_t index = static_cast<std::size_t>(
+            std::distance(base_type.field_names.begin(), position)
+        );
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::Field;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.op = lexer::TokenType::Dot;
+        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.unsigned_integer = index;
+        instruction.operands.push_back(base);
         instruction.span = expression.span;
         emit(std::move(instruction));
         return value;

@@ -66,6 +66,8 @@ namespace {
         case ir::InstructionKind::Extract: return "extract";
         case ir::InstructionKind::Array: return "array";
         case ir::InstructionKind::ArrayGet: return "array_get";
+        case ir::InstructionKind::Struct: return "struct";
+        case ir::InstructionKind::Field: return "field";
         case ir::InstructionKind::Phi: return "phi";
     }
 
@@ -737,6 +739,7 @@ json::Value capabilities_value(bool llvm_backend) {
         "mutable_str_borrows",
         "tuple_types",
         "fixed_size_arrays",
+        "struct_types",
         "lexical_lifetimes",
         "functions",
         "recursion",
@@ -776,7 +779,30 @@ json::Value inspect_program(const ast::Program& program, bool llvm_backend) {
     types.push(type_value("&mut str", "reference"));
     types.push(type_value("tuple", "aggregate"));
     types.push(type_value("array", "aggregate"));
+    types.push(type_value("struct", "aggregate"));
     result.set("types", std::move(types));
+
+    json::Value structs = json::Value::array();
+
+    for (const ast::StructDecl& declaration : program.structs) {
+        json::Value entry = json::Value::object();
+        entry.set("name", json::Value::string(declaration.name));
+        entry.set("span", span_value(declaration.name_span));
+
+        json::Value fields = json::Value::array();
+        for (const ast::StructFieldDecl& field : declaration.fields) {
+            json::Value field_entry = json::Value::object();
+            field_entry.set("name", json::Value::string(field.name));
+            field_entry.set("type", json::Value::string(type_text(field.type)));
+            field_entry.set("span", span_value(field.name_span));
+            fields.push(std::move(field_entry));
+        }
+
+        entry.set("fields", std::move(fields));
+        structs.push(std::move(entry));
+    }
+
+    result.set("structs", std::move(structs));
 
     json::Value symbols = json::Value::array();
     json::Value globals = json::Value::array();

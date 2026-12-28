@@ -80,9 +80,9 @@ let pair: (i32, i32) = (20, 22);
 let first: i32 = pair.0;
 
 Version 0.1.0 restricts tuple elements to copyable non-reference primitive
-types. "str", "&str" and "&mut str" elements are rejected until nested borrow
-tracking is specified. Tuples cannot be declared at global scope, and field
-assignment is not implemented yet.
+types or nested structs, tuples and arrays. "str", "&str" and "&mut str"
+elements are rejected until nested borrow tracking is specified. Tuples cannot
+be declared at global scope, and field assignment is not implemented yet.
 
 3.7 Fixed-size arrays
 
@@ -102,17 +102,65 @@ Constant indices outside "[0, N)" are rejected during type checking with
 read traps with "SAO-RUN-006".
 
 Version 0.1.0 restricts array elements to copyable non-reference primitive
-types or nested tuples and arrays. "str", "&str" and "&mut str" elements are
-rejected. Arrays cannot be declared at global scope, and element assignment is
-not implemented yet; a whole local array may be reassigned. Array types may
-appear inside tuples and vice versa.
+types or nested structs, tuples and arrays. "str", "&str" and "&mut str"
+elements are rejected. Arrays cannot be declared at global scope, and element
+assignment is not implemented yet; a whole local array may be reassigned. Array
+types may appear inside tuples, structs and other arrays.
+
+3.8 Structures
+
+A struct declaration names a nominal aggregate type and its fields:
+
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+struct Segment {
+    start: Point,
+    end: Point,
+    weights: [i32; 2],
+}
+
+Struct types are nominal: two structs with identical field types are still
+different types. A struct must declare at least one field, field names must be
+unique, and recursion through a struct is rejected because structs are value
+types in version 0.1.0. Declarations may appear in any order; named types are
+resolved before function bodies are checked.
+
+Struct values are built with a struct literal. Every field must be initialized
+exactly once; source order is irrelevant:
+
+let point: Point = Point { y: 22, x: 20 };
+let segment: Segment = Segment {
+    start: point,
+    end: Point { x: 21, y: 22 },
+    weights: [1, 2],
+};
+
+Fields are read with dot notation and can be nested:
+
+let x: i32 = segment.start.x;
+let weight: i32 = segment.weights[1];
+
+Unknown field names, missing initializers, duplicate initializers and field
+value type mismatches are rejected during type checking. Constant out-of-bounds
+array indices inside fields use the normal array rules.
+
+Struct fields must be copyable non-reference primitive values or nested
+structs, tuples and arrays. "str", "&str" and "&mut str" fields are rejected
+until aggregate ownership is specified. Struct values cannot be declared at
+global scope, and field assignment is not implemented yet; a whole local struct
+may be reassigned. Structs can be parameters, return values and elements of
+tuples and arrays.
 
 4. Copyability
 
 "str" and `&mut str` are move-only. All other primitive types, including `&str`,
-are copyable. A tuple or array is copyable when every element is copyable;
-under the 0.1.0 element restriction, all accepted tuples and arrays are
-copyable. Assigning, passing or returning an aggregate copies its value.
+are copyable. A struct, tuple or array is copyable when every component is
+copyable; under the 0.1.0 component restriction, all accepted structs, tuples
+and arrays are copyable. Assigning, passing or returning an aggregate copies
+its value.
 
 A copyable value may be read and assigned without transferring ownership.
 A move-only value has exactly one owner. Transferring a move-only value requires

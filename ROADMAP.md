@@ -60,7 +60,7 @@ match its observable behavior.
 | Area | Available now | Still missing | Target |
 | --- | --- | --- | --- |
 | Memory safety | move-only `str`, `&str`, `&mut str`, lexical lifetimes | explicit lifetimes, allocation, drop, unsafe blocks, raw pointers | M4, M10 |
-| Data types | primitives, `str`, `bool`, `unit`, `&str`, `&mut str`, tuples | arrays, structs, enums, ADTs, pattern matching, function types | M6 |
+| Data types | primitives, `str`, `bool`, `unit`, `&str`, `&mut str`, tuples, arrays, structs | enums, ADTs, pattern matching, function types | M6 |
 | Abstraction | functions, contracts | generics, traits, inference, explicit conversions, compile-time evaluation | M7 |
 | Program structure | single translation unit | modules, imports, visibility, modular compilation, module cache | M8 |
 | Errors and effects | traps, contracts | error values, propagation, recovery, panic policy, effects, async | M9 |
@@ -192,10 +192,10 @@ Implementation notes:
 
 ### M6. Composite Data Types and Pattern Matching
 
-Status: in progress. Tuple types, fixed-size arrays, aggregate literals,
-zero-based field and index access, SAO-IR aggregate instructions, interpreter
-support and LLVM lowering are implemented. Structures, enumerations and pattern
-matching remain.
+Status: in progress. Tuple types, fixed-size arrays and nominal structs,
+aggregate literals, zero-based field and index access, SAO-IR aggregate
+instructions, interpreter support and LLVM lowering are implemented.
+Enumerations and pattern matching remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
 guarantees.
@@ -207,13 +207,15 @@ Scope:
 - ~~fixed-size arrays, indexing and bounds behavior~~ (implemented: copy-only
   elements, nesting, static constant bounds checks and runtime traps; array
   iteration is expressed with `while` loops);
-- structures, field access, construction and field-level ownership;
+- ~~structures, field access and construction~~ (implemented: nominal structs,
+  named-field construction, nested field access, copy-only fields and
+  whole-struct reassignment; field assignment remains future work);
 - enumerations and algebraic data types;
 - pattern matching with exhaustiveness and reachability checks;
-- ~~aggregate values in SAO-IR~~ (implemented as `tuple`, `extract`, `array`
-  and `array.get`);
+- ~~aggregate values in SAO-IR~~ (implemented as `tuple`, `extract`, `array`,
+  `array.get`, `struct` and `field`);
 - ~~aggregate lowering to LLVM and the reference interpreter~~ (implemented for
-  tuples and arrays);
+  tuples, arrays and structs);
 - destructor/drop interactions deferred to M10 where allocation is introduced;
 - layout rules, copying rules and move rules for aggregates.
 

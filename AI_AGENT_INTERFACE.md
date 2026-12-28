@@ -360,13 +360,14 @@ implementation reference is [`docs/agent/protocol.md`](docs/agent/protocol.md).
 - `--diagnostics-format=json` emits a single response with diagnostics;
 - `--diagnostics-format=jsonl` streams diagnostic messages followed by a final
   response;
-- `inspect FILE` exports capabilities, types, globals, functions, parameters,
-  locals, symbols and spans;
+- `inspect FILE` exports capabilities, types, struct declarations, globals,
+  functions, parameters, locals, symbols and spans;
 - `--dump-ir FILE --ir-format=json` exports typed SAO-IR without addresses or
   timestamps;
 - `capabilities` reports operations, compiler stages, backends and language
-  features, including `tuple_types` for tuple types and field access and
-  `fixed_size_arrays` for array types, literals and indexing;
+  features, including `tuple_types` for tuple types and field access,
+  `fixed_size_arrays` for array types, literals and indexing, and
+  `struct_types` for nominal struct declarations, construction and field access;
 - the versioned schema is
   `schema/saofara-protocol-1.0.schema.json`;
 - JSONL fixtures live in `tests/protocol/requests.jsonl` and

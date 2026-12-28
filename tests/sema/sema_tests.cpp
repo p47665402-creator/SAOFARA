@@ -530,6 +530,157 @@ fn main() -> i32 {
     );
 }
 
+void test_struct_types() {
+    expect_valid(R"(
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+struct Segment {
+    start: Point,
+    end: Point,
+    labels: [i32; 2],
+    bounds: (Point, i32),
+}
+
+fn mirror(point: Point) -> Point {
+    return Point { y: point.y, x: point.x };
+}
+
+fn shift(segment: Segment, delta: i32) -> Segment {
+    return Segment {
+        end: Point { x: segment.end.x + delta, y: segment.end.y },
+        labels: [segment.labels[1], segment.labels[0]],
+        start: mirror(segment.start),
+        bounds: (segment.start, delta),
+    };
+}
+
+fn main() -> i32 {
+    let segment: Segment = shift(Segment {
+        start: Point { x: 1, y: 2 },
+        end: Point { x: 3, y: 4 },
+        labels: [5, 6],
+        bounds: (Point { x: 7, y: 8 }, 9),
+    }, 10);
+    let points: [Point; 2] = [segment.start, segment.end];
+    return points[0].x + points[1].y + segment.bounds.0.y;
+}
+)", "nested structs, arrays and tuples");
+
+    expect_valid(R"(
+struct Counter {
+    value: i32,
+}
+
+fn main() -> i32 {
+    let mut counter: Counter = Counter { value: 1 };
+    let mut index: i32 = 0;
+    while index < 3 {
+        counter = Counter { value: counter.value + 1 };
+        index = index + 1;
+    }
+    return counter.value;
+}
+)", "whole-struct reassignment");
+}
+
+void test_struct_errors() {
+    expect_error(
+        "fn main() -> i32 { let point: Missing = Missing { value: 1 }; "
+        "return 0; }",
+        "SAO-TYPE-002",
+        "unknown struct type"
+    );
+
+    expect_error(
+        "struct Point { x: i32 } struct Point { y: i32 } "
+        "fn main() { return; }",
+        "SAO-SEM-002",
+        "duplicate struct declaration"
+    );
+
+    expect_error(
+        "struct Point { x: i32, x: i32 } fn main() { return; }",
+        "SAO-SEM-002",
+        "duplicate struct field"
+    );
+
+    expect_error(
+        "struct Bad { text: str } fn main() { return; }",
+        "SAO-TYPE-002",
+        "unsupported string struct field"
+    );
+
+    expect_error(
+        "struct Bad { nested: (i32, str) } fn main() { return; }",
+        "SAO-TYPE-002",
+        "unsupported string field inside a tuple"
+    );
+
+    expect_error(
+        "struct Node { next: Node } fn main() { return; }",
+        "SAO-TYPE-002",
+        "recursive struct"
+    );
+
+    expect_error(
+        "struct Point { x: i32, y: i32 } "
+        "fn main() { let point: Point = Point { x: 1 }; return; }",
+        "SAO-TYPE-002",
+        "missing struct field"
+    );
+
+    expect_error(
+        "struct Point { x: i32 } "
+        "fn main() { let point: Point = Point { y: 1 }; return; }",
+        "SAO-TYPE-002",
+        "unknown struct literal field"
+    );
+
+    expect_error(
+        "struct Point { x: i32 } "
+        "fn main() { let point: Point = Point { x: 1, x: 2 }; return; }",
+        "SAO-TYPE-002",
+        "duplicate struct field initializer"
+    );
+
+    expect_error(
+        "struct Point { x: i32 } "
+        "fn main() { let point: Point = Point { x: true }; return; }",
+        "SAO-TYPE-001",
+        "struct field value type mismatch"
+    );
+
+    expect_error(
+        "struct Point { x: i32 } "
+        "fn main() -> i32 { return Point { x: 1 }.y; }",
+        "SAO-TYPE-002",
+        "unknown field access"
+    );
+
+    expect_error(
+        "fn main() -> i32 { return 1.value; }",
+        "SAO-TYPE-002",
+        "field access on a primitive"
+    );
+
+    expect_error(
+        "struct Point { x: i32 } let point: Point = Point { x: 1 }; "
+        "fn main() { return; }",
+        "SAO-TYPE-002",
+        "struct global variable"
+    );
+
+    expect_error(
+        "struct Point { x: i32 } struct Other { y: i32 } "
+        "fn main() { let point: Other = Point { x: 1 }; return; }",
+        "SAO-TYPE-001",
+        "nominal struct mismatch"
+    );
+}
+
 void test_return_errors() {
     expect_error(
         "fn value() -> i32 { }",
@@ -580,6 +731,8 @@ int main() {
     test_numeric_errors();
     test_tuple_types();
     test_array_types();
+    test_struct_types();
+    test_struct_errors();
     test_return_errors();
     test_entry_point_errors();
 

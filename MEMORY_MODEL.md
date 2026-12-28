@@ -96,10 +96,12 @@ Global variables and mutable static storage are not introduced by this specifica
 5. Value Types
 
 The primitive numeric and boolean types defined in "TYPE_SYSTEM.md" are value types.
-Tuples and fixed-size arrays of copyable values are also value types:
+Structs, tuples and fixed-size arrays of copyable values are also value types:
 assigning, passing or returning an aggregate copies it. Version 0.1.0 rejects
-move-only elements in tuples and arrays, so aggregate transfer never moves an
-owned `str`. Array reads with dynamic indices are bounds-checked at runtime.
+move-only fields or elements in structs, tuples and arrays, so aggregate
+transfer never moves an owned `str`. Array reads with dynamic indices are
+bounds-checked at runtime. Struct field assignment is not implemented; a whole
+local struct can be reassigned. Struct values cannot appear at global scope.
 
 They include:
 

@@ -73,8 +73,23 @@ private:
         ast::Type right;
     };
 
+    void collect_structs();
     void collect_globals();
     void collect_functions();
+    void resolve_all_structs();
+    [[nodiscard]] ast::Type resolve_type(
+        const ast::Type& type,
+        support::SourceSpan span
+    );
+    [[nodiscard]] ast::Type resolve_struct_type(
+        std::string_view name,
+        support::SourceSpan span
+    );
+    void resolve_declared_type(
+        ast::Type& type,
+        support::SourceSpan span,
+        bool allow_aggregate
+    );
     void check_global(ast::GlobalDecl& declaration, std::size_t index);
     void check_function(ast::FunctionDecl& function);
     void check_contract(ast::ContractClause& contract);
@@ -196,6 +211,20 @@ private:
         std::string_view mismatch_code
     );
 
+    [[nodiscard]] ast::Type check_struct_literal(
+        ast::Expr& expression,
+        ast::StructLiteralExpr& literal,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
+    [[nodiscard]] ast::Type check_field_access(
+        ast::Expr& expression,
+        ast::FieldAccessExpr& access,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
     [[nodiscard]] ast::Type check_integer_literal(
         ast::Expr& expression,
         ast::IntegerLiteralExpr& literal,
@@ -294,8 +323,11 @@ private:
     std::vector<TemporaryBorrow> temporary_borrows_;
     std::size_t next_symbol_id_ = 1;
 
+    std::unordered_map<std::string, std::size_t> structs_;
     std::unordered_map<std::string, std::size_t> functions_;
     std::unordered_map<std::string, std::size_t> globals_;
+    std::unordered_map<std::string, ast::Type> resolved_structs_;
+    std::vector<std::string> resolving_structs_;
 
     std::size_t visible_globals_ = 0;
     bool checking_global_ = false;
