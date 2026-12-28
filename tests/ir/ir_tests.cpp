@@ -570,6 +570,54 @@ fn main() -> i32 {
     );
 }
 
+void test_enum_construction_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn main() -> i32 {
+    let circle: Shape = Shape::Circle(7);
+    let rect: Shape = Shape::Rect(3, 4);
+    let empty: Shape = Shape::Empty;
+    return 0;
+}
+)
+", "enum construction lowering");
+
+    std::vector<const saofara::ir::Instruction*> constructions;
+    for (const auto& function : program.module.functions) {
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (instruction.kind ==
+                    saofara::ir::InstructionKind::EnumConstruct) {
+                    constructions.push_back(&instruction);
+                }
+            }
+        }
+    }
+
+    require(constructions.size() == 3,
+            "Each enum variant expression must lower to enum.construct.");
+    require(constructions[0]->symbol == "Circle" &&
+                constructions[0]->literal.unsigned_integer == 0 &&
+                constructions[0]->operands.size() == 1,
+            "Single-payload variant must preserve its tag and payload.");
+    require(constructions[1]->symbol == "Rect" &&
+                constructions[1]->literal.unsigned_integer == 1 &&
+                constructions[1]->operands.size() == 2,
+            "Multi-payload variant must preserve its tag and payload.");
+    require(constructions[2]->symbol == "Empty" &&
+                constructions[2]->literal.unsigned_integer == 2 &&
+                constructions[2]->operands.empty(),
+            "Unit variant must lower with an empty payload.");
+    require(program.text.find("enum.construct Shape::Circle#0") !=
+                std::string::npos,
+            "IR dump must expose enum construction instructions.");
+}
+
 void test_deterministic_dump() {
     const std::string source = R"(
 fn main() -> i32 {
@@ -1711,6 +1759,7 @@ int main() {
     test_array_lowering();
     test_struct_lowering();
     test_enum_metadata_lowering();
+    test_enum_construction_lowering();
     test_deterministic_dump();
     test_invalid_modules();
     test_constant_folding_and_dce();
