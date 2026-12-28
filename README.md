@@ -62,7 +62,8 @@ ctest --test-dir build --output-on-failure
 
 The build uses C++20 with `-Wall -Wextra -Wpedantic`. CI also runs the
 non-LLVM and LLVM configurations with `-Werror` and with AddressSanitizer plus
-UndefinedBehaviorSanitizer.
+UndefinedBehaviorSanitizer, and verifies the non-LLVM tests under MSVC on
+Windows.
 
 To build and test the native backend, install `clang` and enable
 `SAOFARA_ENABLE_LLVM`:

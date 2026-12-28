@@ -62,7 +62,8 @@ ctest --test-dir build --output-on-failure
 ```
 
 The build uses `-Wall -Wextra -Wpedantic`. Keep the build warning-free. CI
-also builds both configurations with `-Werror` and runs ASan/UBSan suites.
+also builds both configurations with `-Werror`, runs ASan/UBSan suites and
+verifies the non-LLVM tests with MSVC on Windows.
 
 ## CLI
 
