@@ -662,6 +662,28 @@ fn main() -> i32 {
     require(extracted_dump.find("enum.tag") != std::string::npos &&
                 extracted_dump.find("enum.payload") != std::string::npos,
             "IR dump must expose enum tag and checked payload extraction.");
+
+    auto invalid_payload = program.module;
+    auto* invalid_function = invalid_payload.find_function("main");
+    require(invalid_function != nullptr,
+            "Invalid extraction test function must exist.");
+    bool corrupted = false;
+    for (auto& block : invalid_function->blocks) {
+        for (auto& instruction : block.instructions) {
+            if (instruction.kind ==
+                saofara::ir::InstructionKind::EnumPayload) {
+                instruction.literal.unsigned_integer = 99;
+                corrupted = true;
+                break;
+            }
+        }
+        if (corrupted) {
+            break;
+        }
+    }
+    require(corrupted, "Payload extraction instruction must be present.");
+    require(!saofara::ir::validate_module(invalid_payload).ok,
+            "Validator must reject an out-of-range enum payload index.");
 }
 
 void test_deterministic_dump() {
