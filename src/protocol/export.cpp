@@ -821,6 +821,7 @@ json::Value inspect_program(const ast::Program& program, bool llvm_backend) {
     types.push(type_value("tuple", "aggregate"));
     types.push(type_value("array", "aggregate"));
     types.push(type_value("struct", "aggregate"));
+    types.push(type_value("enum", "aggregate"));
     result.set("types", std::move(types));
 
     json::Value structs = json::Value::array();
@@ -844,6 +845,33 @@ json::Value inspect_program(const ast::Program& program, bool llvm_backend) {
     }
 
     result.set("structs", std::move(structs));
+
+    json::Value enums = json::Value::array();
+    for (const ast::EnumDecl& declaration : program.enums) {
+        json::Value entry = json::Value::object();
+        entry.set("name", json::Value::string(declaration.name));
+        entry.set("span", span_value(declaration.name_span));
+
+        json::Value variants = json::Value::array();
+        for (const ast::EnumVariantDecl& variant : declaration.variants) {
+            json::Value variant_entry = json::Value::object();
+            variant_entry.set("name", json::Value::string(variant.name));
+            variant_entry.set("span", span_value(variant.name_span));
+
+            json::Value payload_types = json::Value::array();
+            for (const types::Type& payload : variant.payload_types) {
+                payload_types.push(
+                    json::Value::string(type_text(payload))
+                );
+            }
+            variant_entry.set("payload_types", std::move(payload_types));
+            variants.push(std::move(variant_entry));
+        }
+
+        entry.set("variants", std::move(variants));
+        enums.push(std::move(entry));
+    }
+    result.set("enums", std::move(enums));
 
     json::Value symbols = json::Value::array();
     json::Value globals = json::Value::array();
@@ -879,6 +907,33 @@ json::Value inspect_program(const ast::Program& program, bool llvm_backend) {
 json::Value ir_module_value(const ir::Module& module) {
     json::Value result = json::Value::object();
     result.set("source", json::Value::string(module.source_name));
+
+    json::Value enums = json::Value::array();
+    for (const ir::EnumDefinition& definition : module.enums) {
+        json::Value entry = json::Value::object();
+        entry.set("name", json::Value::string(definition.name));
+        entry.set("span", span_value(definition.span));
+
+        json::Value variants = json::Value::array();
+        for (const ir::EnumVariant& variant : definition.variants) {
+            json::Value variant_entry = json::Value::object();
+            variant_entry.set("name", json::Value::string(variant.name));
+            variant_entry.set("span", span_value(variant.span));
+
+            json::Value payload_types = json::Value::array();
+            for (const types::Type& payload : variant.payload_types) {
+                payload_types.push(
+                    json::Value::string(type_text(payload))
+                );
+            }
+            variant_entry.set("payload_types", std::move(payload_types));
+            variants.push(std::move(variant_entry));
+        }
+
+        entry.set("variants", std::move(variants));
+        enums.push(std::move(entry));
+    }
+    result.set("enums", std::move(enums));
 
     json::Value globals = json::Value::array();
     for (const ir::Global& global : module.globals) {
