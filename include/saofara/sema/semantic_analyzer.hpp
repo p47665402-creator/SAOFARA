@@ -77,15 +77,27 @@ private:
         ast::Type right;
     };
 
+    struct EnumInfo {
+        ast::Type type;
+        std::vector<std::string> variant_names;
+        std::vector<std::vector<ast::Type>> payloads;
+    };
+
     void collect_structs();
+    void collect_enums();
     void collect_globals();
     void collect_functions();
     void resolve_all_structs();
+    void resolve_all_enums();
     [[nodiscard]] ast::Type resolve_type(
         const ast::Type& type,
         support::SourceSpan span
     );
     [[nodiscard]] ast::Type resolve_struct_type(
+        std::string_view name,
+        support::SourceSpan span
+    );
+    [[nodiscard]] ast::Type resolve_enum_type(
         std::string_view name,
         support::SourceSpan span
     );
@@ -222,6 +234,13 @@ private:
         std::string_view mismatch_code
     );
 
+    [[nodiscard]] ast::Type check_enum_variant(
+        ast::Expr& expression,
+        ast::EnumVariantExpr& variant,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
     [[nodiscard]] ast::Type check_field_access(
         ast::Expr& expression,
         ast::FieldAccessExpr& access,
@@ -349,10 +368,13 @@ private:
     std::size_t next_symbol_id_ = 1;
 
     std::unordered_map<std::string, std::size_t> structs_;
+    std::unordered_map<std::string, std::size_t> enums_;
     std::unordered_map<std::string, std::size_t> functions_;
     std::unordered_map<std::string, std::size_t> globals_;
     std::unordered_map<std::string, ast::Type> resolved_structs_;
+    std::unordered_map<std::string, EnumInfo> resolved_enums_;
     std::vector<std::string> resolving_structs_;
+    std::vector<std::string> resolving_enums_;
 
     std::size_t visible_globals_ = 0;
     bool checking_global_ = false;

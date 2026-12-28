@@ -160,6 +160,11 @@ void Parser::parse_declaration(ast::Program& program) {
         return;
     }
 
+    if (match(lexer::TokenType::Enum)) {
+        program.enums.push_back(parse_enum());
+        return;
+    }
+
     if (match(lexer::TokenType::Let)) {
         const lexer::Token let_token = previous();
         const bool mutable_ = match(lexer::TokenType::Mut);
@@ -208,8 +213,8 @@ void Parser::parse_declaration(ast::Program& program) {
         std::string("expected a function or variable declaration, found ") +
             describe(current()),
         current().span,
-        "At the top level, SAOFARA 0.1.0 accepts struct declarations, "
-        "function declarations and variable declarations."
+        "At the top level, SAOFARA 0.1.0 accepts struct and enum "
+        "declarations, function declarations and variable declarations."
     );
 }
 
@@ -400,6 +405,127 @@ ast::StructLiteralExpr Parser::parse_struct_literal(
         closing.span.end
     };
     return literal;
+}
+
+ast::EnumDecl Parser::parse_enum() {
+    const lexer::Token enum_token = previous();
+    const std::string name = parse_identifier("enum name");
+    const lexer::Token name_token = previous();
+
+    consume(
+        lexer::TokenType::LeftBrace,
+        "expected '{' after enum name",
+        "Enum declarations list variants in braces."
+    );
+
+    ast::EnumDecl declaration;
+    declaration.name = name;
+    declaration.name_span = name_token.span;
+
+    if (check(lexer::TokenType::RightBrace)) {
+        fail(
+            diagnostics::parse_codes::invalid_declaration,
+            "enum '" + name + "' must declare at least one variant",
+            current().span,
+            "Zero-variant enums are not supported in SAOFARA 0.1.0."
+        );
+    }
+
+    while (true) {
+        const std::string variant_name = parse_identifier("variant name");
+        const lexer::Token variant_token = previous();
+
+        ast::EnumVariantDecl variant;
+        variant.name = variant_name;
+        variant.name_span = variant_token.span;
+        variant.span = variant_token.span;
+
+        if (match(lexer::TokenType::LeftParen)) {
+            if (!check(lexer::TokenType::RightParen)) {
+                do {
+                    variant.payload_types.push_back(parse_type());
+                } while (match(lexer::TokenType::Comma));
+            }
+
+            const lexer::Token& closing = consume(
+                lexer::TokenType::RightParen,
+                "expected ')' after variant payload types",
+                "Variant payloads list comma-separated types, such as "
+                "'Rect(i32, i32)'."
+            );
+
+            variant.span = support::SourceSpan{
+                variant_token.span.start,
+                closing.span.end
+            };
+        }
+
+        declaration.variants.push_back(std::move(variant));
+
+        if (!match(lexer::TokenType::Comma)) {
+            break;
+        }
+
+        if (check(lexer::TokenType::RightBrace)) {
+            break;
+        }
+    }
+
+    const lexer::Token& closing = consume(
+        lexer::TokenType::RightBrace,
+        "expected '}' after enum variants",
+        "Close the enum declaration with '}'."
+    );
+
+    declaration.span = support::SourceSpan{
+        enum_token.span.start,
+        closing.span.end
+    };
+    return declaration;
+}
+
+ast::EnumVariantExpr Parser::parse_enum_variant(
+    std::string enum_name,
+    support::SourceSpan enum_span
+) {
+    (void)consume(
+        lexer::TokenType::ColonColon,
+        "expected '::' after enum name",
+        "Enum variants are constructed with 'EnumName::Variant'."
+    );
+
+    ast::EnumVariantExpr variant;
+    variant.enum_name = std::move(enum_name);
+    variant.enum_span = enum_span;
+    variant.variant = parse_identifier("variant name");
+
+    const lexer::Token variant_token = previous();
+    variant.variant_span = variant_token.span;
+    variant.span = support::SourceSpan{
+        enum_span.start,
+        variant_token.span.end
+    };
+
+    if (match(lexer::TokenType::LeftParen)) {
+        if (!check(lexer::TokenType::RightParen)) {
+            do {
+                variant.arguments.push_back(parse_expression());
+            } while (match(lexer::TokenType::Comma));
+        }
+
+        const lexer::Token& closing = consume(
+            lexer::TokenType::RightParen,
+            "expected ')' after variant arguments",
+            "Close the variant argument list with ')'."
+        );
+
+        variant.span = support::SourceSpan{
+            enum_span.start,
+            closing.span.end
+        };
+    }
+
+    return variant;
 }
 
 std::vector<ast::ContractClause> Parser::parse_contracts() {
@@ -1086,6 +1212,18 @@ ast::ExprPtr Parser::parse_atom() {
 
             return make_expr(
                 ast::Expr{span, std::move(literal)}
+            );
+        }
+
+        if (check(lexer::TokenType::ColonColon)) {
+            ast::EnumVariantExpr variant = parse_enum_variant(
+                name.lexeme,
+                name.span
+            );
+            const support::SourceSpan span = variant.span;
+
+            return make_expr(
+                ast::Expr{span, std::move(variant)}
             );
         }
 

@@ -97,10 +97,10 @@ void test_keywords() {
 
 void test_unreserved_words_are_identifiers() {
     const std::vector<std::string> words = {
-        "for", "in", "enum", "module", "import", "pub"
+        "for", "in", "module", "import", "pub"
     };
 
-    Lexer lexer("for in enum module import pub");
+    Lexer lexer("for in module import pub");
     const auto tokens = lexer.tokenize();
 
     require(tokens.size() == words.size() + 1, "Unreserved words must lex as identifiers.");

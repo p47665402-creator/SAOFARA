@@ -22,6 +22,10 @@ public:
             print_struct(declaration);
         }
 
+        for (const auto& declaration : program.enums) {
+            print_enum(declaration);
+        }
+
         for (const auto& global : program.globals) {
             print_global(global);
         }
@@ -49,6 +53,38 @@ private:
         for (const auto& field : declaration.fields) {
             line("field " + field.name + ": " +
                  std::string(types::format_type(field.type)));
+        }
+
+        --indent_;
+    }
+
+    void print_enum(const EnumDecl& declaration) {
+        line("enum " + declaration.name);
+
+        ++indent_;
+
+        for (const auto& variant : declaration.variants) {
+            std::string text = "variant " + variant.name;
+
+            if (!variant.payload_types.empty()) {
+                text += "(";
+
+                for (std::size_t index = 0;
+                     index < variant.payload_types.size();
+                     ++index) {
+                    if (index != 0) {
+                        text += ", ";
+                    }
+
+                    text += std::string(types::format_type(
+                        variant.payload_types[index]
+                    ));
+                }
+
+                text += ")";
+            }
+
+            line(text);
         }
 
         --indent_;
@@ -377,6 +413,20 @@ private:
                     print_expression(*field.value);
                     --indent_;
                 }
+            }
+
+            --indent_;
+            return;
+        }
+
+        if (const auto* variant = std::get_if<EnumVariantExpr>(
+                &expression.node)) {
+            line("enum-variant " + variant->enum_name + "::" +
+                 variant->variant);
+            ++indent_;
+
+            for (const auto& argument : variant->arguments) {
+                print_expression(*argument);
             }
 
             --indent_;

@@ -46,9 +46,14 @@ private:
     void parse_declaration(ast::Program& program);
     ast::FunctionDecl parse_function();
     ast::StructDecl parse_struct();
+    ast::EnumDecl parse_enum();
     ast::StructLiteralExpr parse_struct_literal(
         std::string name,
         support::SourceSpan name_span
+    );
+    ast::EnumVariantExpr parse_enum_variant(
+        std::string enum_name,
+        support::SourceSpan enum_span
     );
     std::vector<ast::ContractClause> parse_contracts();
     ast::Block parse_block();

@@ -154,13 +154,59 @@ global scope, and field assignment is not implemented yet; a whole local struct
 may be reassigned. Structs can be parameters, return values and elements of
 tuples and arrays.
 
+3.9 Enumerations
+
+An enum declaration names a nominal algebraic type and its variants:
+
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+Each variant carries zero or more payload types. Enum types are nominal: two
+enums with identical variant lists are still different types, and an enum name
+must be unique within a module and cannot reuse a struct name. An enum must
+declare at least one variant, variant names must be unique, and recursion
+through an enum payload is rejected because enums are value types in version
+0.1.0. Declarations may appear in any order; named types are resolved before
+function bodies are checked.
+
+Variant values are constructed with the qualified form "Enum::Variant":
+
+let circle: Shape = Shape::Circle(3);
+let rect: Shape = Shape::Rect(3, 4);
+let empty: Shape = Shape::Empty;
+
+The construction has the enum type. Every payload type must be supplied
+exactly once, in declaration order, and the argument types must match the
+payload types. The empty argument list may be written explicitly for
+zero-payload variants, as in `Shape::Empty()`.
+
+Type checking rejects, with the usual identifiers:
+
+- an unknown enum type in a type annotation or construction ("SAO-TYPE-002");
+- an unknown variant name ("SAO-TYPE-002");
+- a construction whose argument count differs from the payload count
+  ("SAO-TYPE-009");
+- a payload argument whose type does not match ("SAO-TYPE-004");
+- an enum value used where another type is expected ("SAO-TYPE-001");
+- duplicate enum names or duplicate variant names ("SAO-SEM-002").
+
+Variant payloads must be copyable non-reference primitive values or nested
+structs, tuples, arrays and enums. "str", "&str" and "&mut str" payloads are
+rejected until aggregate ownership is specified. Enum values cannot be declared
+at global scope; they can be function parameters, return values, local
+variables and elements of tuples, arrays and structs. Pattern matching over
+enum values is specified separately.
+
 4. Copyability
 
 "str" and `&mut str` are move-only. All other primitive types, including `&str`,
-are copyable. A struct, tuple or array is copyable when every component is
-copyable; under the 0.1.0 component restriction, all accepted structs, tuples
-and arrays are copyable. Assigning, passing or returning an aggregate copies
-its value.
+are copyable. A struct, enum, tuple or array is copyable when every component
+is copyable; under the 0.1.0 component restriction, all accepted structs, enums,
+tuples and arrays are copyable. Assigning, passing or returning an aggregate
+copies its value.
 
 A copyable value may be read and assigned without transferring ownership.
 A move-only value has exactly one owner. Transferring a move-only value requires

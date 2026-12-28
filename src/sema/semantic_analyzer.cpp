@@ -112,6 +112,10 @@ using types::TypeKind;
                );
     }
 
+    if (type.kind == TypeKind::Enum) {
+        return !type.enum_name.empty();
+    }
+
     return types::is_copyable(type.kind);
 }
 
@@ -156,6 +160,17 @@ template <typename Predicate>
             literal->fields.end(),
             [&](const ast::StructFieldInit& field) {
                 return field.value && contains_expr(*field.value, predicate);
+            }
+        );
+    }
+
+    if (const auto* variant = std::get_if<ast::EnumVariantExpr>(
+            &expression.node)) {
+        return std::any_of(
+            variant->arguments.begin(),
+            variant->arguments.end(),
+            [&](const ast::ExprPtr& argument) {
+                return argument && contains_expr(*argument, predicate);
             }
         );
     }
@@ -260,9 +275,11 @@ SemanticAnalyzer::diagnostics() const noexcept {
 
 bool SemanticAnalyzer::analyze() {
     collect_structs();
+    collect_enums();
     collect_globals();
     collect_functions();
     resolve_all_structs();
+    resolve_all_enums();
 
     for (std::size_t index = 0; index < program_.globals.size(); ++index) {
         check_global(program_.globals[index], index);
@@ -344,9 +361,36 @@ void SemanticAnalyzer::collect_structs() {
     }
 }
 
+void SemanticAnalyzer::collect_enums() {
+    for (std::size_t index = 0; index < program_.enums.size(); ++index) {
+        const ast::EnumDecl& declaration = program_.enums[index];
+
+        if (enums_.contains(declaration.name) ||
+            structs_.contains(declaration.name)) {
+            error(
+                diagnostics::semantic_codes::duplicate_declaration,
+                diagnostics::Phase::Semantic,
+                "duplicate enum '" + declaration.name + "'",
+                declaration.name_span,
+                "Enum names must be unique within a module and cannot reuse "
+                "a struct name."
+            );
+            continue;
+        }
+
+        enums_.emplace(declaration.name, index);
+    }
+}
+
 void SemanticAnalyzer::resolve_all_structs() {
     for (const ast::StructDecl& declaration : program_.structs) {
         (void)resolve_struct_type(declaration.name, declaration.name_span);
+    }
+}
+
+void SemanticAnalyzer::resolve_all_enums() {
+    for (const ast::EnumDecl& declaration : program_.enums) {
+        (void)resolve_enum_type(declaration.name, declaration.name_span);
     }
 }
 
@@ -373,7 +417,27 @@ ast::Type SemanticAnalyzer::resolve_type(
             return types::make_type(TypeKind::Invalid);
         }
 
+        if (!structs_.contains(type.struct_name) &&
+            enums_.contains(type.struct_name)) {
+            return resolve_enum_type(type.struct_name, span);
+        }
+
         return resolve_struct_type(type.struct_name, span);
+    }
+
+    if (type.kind == TypeKind::Enum) {
+        if (type.enum_name.empty()) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "invalid anonymous enum type",
+                span,
+                "Enum types must name a declared enum."
+            );
+            return types::make_type(TypeKind::Invalid);
+        }
+
+        return resolve_enum_type(type.enum_name, span);
     }
 
     if (type.kind == TypeKind::Array) {
@@ -415,10 +479,11 @@ ast::Type SemanticAnalyzer::resolve_struct_type(
         error(
             diagnostics::type_codes::invalid_operation,
             diagnostics::Phase::TypeChecking,
-            "unknown struct type '" + std::string(name) + "'",
+            "unknown type '" + std::string(name) + "'",
             span,
-            "Declare the struct with 'struct Name { field: Type, ... }' "
-            "before using it in a type annotation."
+            "Declare the type with 'struct Name { field: Type, ... }' or "
+            "'enum Name { Variant, ... }' before using it in a type "
+            "annotation."
         );
         return types::make_type(TypeKind::Invalid);
     }
@@ -506,6 +571,127 @@ ast::Type SemanticAnalyzer::resolve_struct_type(
     return result;
 }
 
+ast::Type SemanticAnalyzer::resolve_enum_type(
+    std::string_view name,
+    support::SourceSpan span
+) {
+    const std::string key(name);
+    const auto resolved = resolved_enums_.find(key);
+
+    if (resolved != resolved_enums_.end()) {
+        return resolved->second.type;
+    }
+
+    const auto declaration_index = enums_.find(key);
+
+    if (declaration_index == enums_.end()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "unknown enum type '" + key + "'",
+            span,
+            "Declare the enum with 'enum Name { Variant, ... }' before using "
+            "it in a type annotation."
+        );
+        return types::make_type(TypeKind::Invalid);
+    }
+
+    if (std::find(
+            resolving_enums_.begin(),
+            resolving_enums_.end(),
+            name
+        ) != resolving_enums_.end()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "recursive enum type '" + key + "' is not supported",
+            span,
+            "Enums are value types and cannot contain themselves directly "
+            "or through another type. Allocation is not available in "
+            "version 0.1.0."
+        );
+        return types::make_type(TypeKind::Invalid);
+    }
+
+    const ast::EnumDecl& declaration =
+        program_.enums[declaration_index->second];
+
+    if (declaration.variants.empty()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "enum '" + declaration.name + "' has no variants",
+            declaration.name_span,
+            "Enums must declare at least one variant in version 0.1.0."
+        );
+        return types::make_type(TypeKind::Invalid);
+    }
+
+    resolving_enums_.emplace_back(key);
+
+    EnumInfo info;
+    info.type.kind = TypeKind::Enum;
+    info.type.enum_name = declaration.name;
+    info.type.span = declaration.name_span;
+
+    for (const ast::EnumVariantDecl& variant : declaration.variants) {
+        const bool duplicate = std::find(
+            info.variant_names.begin(),
+            info.variant_names.end(),
+            variant.name
+        ) != info.variant_names.end();
+
+        if (duplicate) {
+            error(
+                diagnostics::semantic_codes::duplicate_declaration,
+                diagnostics::Phase::Semantic,
+                "duplicate variant '" + variant.name + "' in enum '" +
+                    declaration.name + "'",
+                variant.name_span,
+                "Every variant name in an enum must be unique."
+            );
+            continue;
+        }
+
+        std::vector<ast::Type> payloads;
+
+        for (const ast::Type& payload : variant.payload_types) {
+            ast::Type resolved_payload = resolve_type(payload, payload.span);
+
+            if (resolved_payload.kind == TypeKind::Invalid) {
+                continue;
+            }
+
+            if (!is_supported_struct_field_type(resolved_payload)) {
+                error(
+                    diagnostics::type_codes::invalid_operation,
+                    diagnostics::Phase::TypeChecking,
+                    "variant payload type '" +
+                        std::string(types::format_type(resolved_payload)) +
+                        "' is not supported",
+                    payload.span,
+                    "Variant payloads must be copyable non-reference "
+                    "primitive values or nested structs, tuples, arrays and "
+                    "enums; 'str', '&str' and '&mut str' are not supported "
+                    "yet."
+                );
+                continue;
+            }
+
+            payloads.push_back(std::move(resolved_payload));
+        }
+
+        info.variant_names.push_back(variant.name);
+        info.payloads.push_back(std::move(payloads));
+    }
+
+    resolving_enums_.pop_back();
+
+    ast::Type result = info.type;
+    resolved_enums_.emplace(key, std::move(info));
+    return result;
+}
+
 void SemanticAnalyzer::resolve_declared_type(
     ast::Type& type,
     support::SourceSpan span,
@@ -530,9 +716,23 @@ void SemanticAnalyzer::validate_declared_type(
             diagnostics::Phase::TypeChecking,
             "aggregate variables are not supported at global scope",
             span,
-            "Struct, tuple and array values are currently restricted to "
-            "function parameters, returns and local variables."
+            "Struct, enum, tuple and array values are currently restricted "
+            "to function parameters, returns and local variables."
         );
+        return;
+    }
+
+    if (type.kind == TypeKind::Enum) {
+        if (type.enum_name.empty()) {
+            error(
+                diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "invalid enum type '" + types::format_type(type) + "'",
+                span,
+                "Enum types must name a declared enum."
+            );
+        }
+
         return;
     }
 
@@ -1223,6 +1423,17 @@ void SemanticAnalyzer::check_ownership_reads(const ast::Expr& expression) {
         for (const auto& field : literal->fields) {
             if (field.value) {
                 check_ownership_reads(*field.value);
+            }
+        }
+
+        return;
+    }
+
+    if (const auto* variant = std::get_if<ast::EnumVariantExpr>(
+            &expression.node)) {
+        for (const auto& argument : variant->arguments) {
+            if (argument) {
+                check_ownership_reads(*argument);
             }
         }
 
@@ -1946,6 +2157,15 @@ ast::Type SemanticAnalyzer::check_expr(
         return check_struct_literal(
             expression,
             *literal,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* variant = std::get_if<ast::EnumVariantExpr>(&expression.node)) {
+        return check_enum_variant(
+            expression,
+            *variant,
             expected,
             mismatch_code
         );
@@ -3028,6 +3248,114 @@ ast::Type SemanticAnalyzer::check_struct_literal(
     }
 
     return finish_expr(expression, actual, expected, mismatch_code);
+}
+
+ast::Type SemanticAnalyzer::check_enum_variant(
+    ast::Expr& expression,
+    ast::EnumVariantExpr& variant,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    const ast::Type enum_type = resolve_enum_type(
+        variant.enum_name,
+        variant.enum_span
+    );
+
+    const auto info = resolved_enums_.find(variant.enum_name);
+
+    if (enum_type.kind != TypeKind::Enum || info == resolved_enums_.end()) {
+        for (const auto& argument : variant.arguments) {
+            if (argument) {
+                (void)check_expr(*argument);
+            }
+        }
+
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const auto position = std::find(
+        info->second.variant_names.begin(),
+        info->second.variant_names.end(),
+        variant.variant
+    );
+
+    if (position == info->second.variant_names.end()) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "enum '" + variant.enum_name + "' has no variant '" +
+                variant.variant + "'",
+            variant.variant_span,
+            "Variant names are case-sensitive and must be declared by the "
+            "enum type."
+        );
+
+        for (const auto& argument : variant.arguments) {
+            if (argument) {
+                (void)check_expr(*argument);
+            }
+        }
+
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    const std::size_t index = static_cast<std::size_t>(
+        std::distance(info->second.variant_names.begin(), position)
+    );
+    const std::vector<ast::Type>& payloads = info->second.payloads[index];
+
+    if (variant.arguments.size() != payloads.size()) {
+        error(
+            diagnostics::type_codes::invalid_call,
+            diagnostics::Phase::TypeChecking,
+            "variant '" + variant.enum_name + "::" + variant.variant +
+                "' expects " + std::to_string(payloads.size()) +
+                " argument(s), found " +
+                std::to_string(variant.arguments.size()),
+            expression.span,
+            "An enum variant construction must supply exactly one value per "
+            "declared payload type."
+        );
+
+        for (std::size_t argument_index = 0;
+             argument_index < variant.arguments.size();
+             ++argument_index) {
+            if (!variant.arguments[argument_index]) {
+                continue;
+            }
+
+            if (argument_index < payloads.size()) {
+                (void)check_expr(
+                    *variant.arguments[argument_index],
+                    &payloads[argument_index],
+                    diagnostics::type_codes::invalid_argument
+                );
+            } else {
+                (void)check_expr(*variant.arguments[argument_index]);
+            }
+        }
+
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    for (std::size_t argument_index = 0;
+         argument_index < variant.arguments.size();
+         ++argument_index) {
+        if (!variant.arguments[argument_index]) {
+            continue;
+        }
+
+        (void)check_expr(
+            *variant.arguments[argument_index],
+            &payloads[argument_index],
+            diagnostics::type_codes::invalid_argument
+        );
+    }
+
+    return finish_expr(expression, enum_type, expected, mismatch_code);
 }
 
 ast::Type SemanticAnalyzer::check_field_access(

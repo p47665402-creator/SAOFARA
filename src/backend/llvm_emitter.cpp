@@ -230,6 +230,7 @@ private:
             case TypeKind::Tuple:
             case TypeKind::Array:
             case TypeKind::Struct:
+            case TypeKind::Enum:
             case TypeKind::Invalid: return "void";
         }
 
@@ -843,6 +844,7 @@ private:
             case TypeKind::Tuple:
             case TypeKind::Array:
             case TypeKind::Struct:
+            case TypeKind::Enum:
             case TypeKind::Unit:
             case TypeKind::Invalid:
                 fail("constant has an invalid type");
