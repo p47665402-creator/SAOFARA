@@ -42,9 +42,10 @@ variables, parameters and returns with zero-based field/index access and
 nesting; components are copyable non-reference values or nested aggregates in
 version 0.1.0. Enum declarations, variant construction, typed payload checking,
 `match` exhaustiveness/reachability checks and nested pattern execution are
-implemented in the M6 feature branch for the reference interpreter. SAO-IR,
-IR validation/evaluation, protocol export and LLVM/native support for enums and
-`match` are not implemented yet.
+implemented in the M6 feature branch for the reference interpreter. SAO-IR enum metadata and validated `enum.construct` lowering are now present on
+`feat/m6-ir-lowering`; enum tag/payload extraction, `match` CFG lowering, IR
+evaluation and LLVM/native support are still incomplete. Protocol export includes
+enum declarations and payload signatures.
 Borrows are checked with lexical lifetimes: moving or assigning a borrowed owner
 is rejected, conflicting borrows are rejected, references cannot escape through
 returns or globals, and reference bindings cannot be reassigned. Writes through
