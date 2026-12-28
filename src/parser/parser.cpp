@@ -16,9 +16,14 @@ struct ParseError {
 
 } // namespace
 
-Parser::Parser(std::vector<lexer::Token> tokens, std::string source_name)
+Parser::Parser(
+    std::vector<lexer::Token> tokens,
+    std::string source_name,
+    support::ResourceLimits limits
+)
     : tokens_(std::move(tokens)),
-      source_name_(std::move(source_name)) {
+      source_name_(std::move(source_name)),
+      limits_(limits) {
     if (tokens_.empty()) {
         tokens_.push_back(lexer::Token{});
         tokens_.back().type = lexer::TokenType::EndOfFile;
@@ -143,6 +148,8 @@ const std::vector<diagnostics::Diagnostic>& Parser::diagnostics() const noexcept
 }
 
 void Parser::parse_declaration(ast::Program& program) {
+    consume_node(current().span);
+
     if (match(lexer::TokenType::Fn)) {
         program.functions.push_back(parse_function());
         return;
@@ -425,6 +432,9 @@ std::vector<ast::ContractClause> Parser::parse_contracts() {
 }
 
 ast::Block Parser::parse_block() {
+    DepthGuard guard(*this, current().span);
+    consume_node(current().span);
+
     const lexer::Token& opening = consume(
         lexer::TokenType::LeftBrace,
         "expected '{' to start a block",
@@ -455,6 +465,8 @@ ast::Block Parser::parse_block() {
 }
 
 ast::StmtPtr Parser::parse_statement() {
+    DepthGuard guard(*this, current().span);
+
     if (match(lexer::TokenType::Let)) {
         return parse_let_statement();
     }
@@ -481,7 +493,7 @@ ast::StmtPtr Parser::parse_statement() {
         result.span = statement.block->span;
         result.node = std::move(statement);
 
-        return std::make_unique<ast::Stmt>(std::move(result));
+        return make_stmt(std::move(result));
     }
 
     if (check(lexer::TokenType::Identifier) &&
@@ -506,7 +518,7 @@ ast::StmtPtr Parser::parse_statement() {
     };
     result.node = std::move(statement);
 
-    return std::make_unique<ast::Stmt>(std::move(result));
+    return make_stmt(std::move(result));
 }
 
 ast::StmtPtr Parser::parse_let_statement() {
@@ -547,7 +559,7 @@ ast::StmtPtr Parser::parse_let_statement() {
     result.span = support::SourceSpan{let_token.span.start, semicolon.span.end};
     result.node = std::move(statement);
 
-    return std::make_unique<ast::Stmt>(std::move(result));
+    return make_stmt(std::move(result));
 }
 
 ast::StmtPtr Parser::parse_assignment_statement() {
@@ -579,7 +591,7 @@ ast::StmtPtr Parser::parse_assignment_statement() {
     };
     result.node = std::move(statement);
 
-    return std::make_unique<ast::Stmt>(std::move(result));
+    return make_stmt(std::move(result));
 }
 
 ast::StmtPtr Parser::parse_return_statement() {
@@ -599,7 +611,7 @@ ast::StmtPtr Parser::parse_return_statement() {
         };
         result.node = std::move(statement);
 
-        return std::make_unique<ast::Stmt>(std::move(result));
+        return make_stmt(std::move(result));
     }
 
     value = parse_expression();
@@ -620,7 +632,7 @@ ast::StmtPtr Parser::parse_return_statement() {
     };
     result.node = std::move(statement);
 
-    return std::make_unique<ast::Stmt>(std::move(result));
+    return make_stmt(std::move(result));
 }
 
 ast::StmtPtr Parser::parse_if_statement() {
@@ -646,7 +658,7 @@ ast::StmtPtr Parser::parse_if_statement() {
                           : statement.then_block->span.end;
     result.node = std::move(statement);
 
-    return std::make_unique<ast::Stmt>(std::move(result));
+    return make_stmt(std::move(result));
 }
 
 ast::StmtPtr Parser::parse_while_statement() {
@@ -665,10 +677,11 @@ ast::StmtPtr Parser::parse_while_statement() {
     };
     result.node = std::move(statement);
 
-    return std::make_unique<ast::Stmt>(std::move(result));
+    return make_stmt(std::move(result));
 }
 
 ast::ExprPtr Parser::parse_expression() {
+    DepthGuard guard(*this, current().span);
     return parse_logical_or();
 }
 
@@ -685,7 +698,7 @@ ast::ExprPtr Parser::parse_logical_or() {
         binary.left = std::move(expression);
         binary.right = std::move(right);
 
-        expression = std::make_unique<ast::Expr>(
+        expression = make_expr(
             ast::Expr{span, std::move(binary)}
         );
     }
@@ -706,7 +719,7 @@ ast::ExprPtr Parser::parse_logical_and() {
         binary.left = std::move(expression);
         binary.right = std::move(right);
 
-        expression = std::make_unique<ast::Expr>(
+        expression = make_expr(
             ast::Expr{span, std::move(binary)}
         );
     }
@@ -728,7 +741,7 @@ ast::ExprPtr Parser::parse_equality() {
         binary.left = std::move(expression);
         binary.right = std::move(right);
 
-        expression = std::make_unique<ast::Expr>(
+        expression = make_expr(
             ast::Expr{span, std::move(binary)}
         );
     }
@@ -752,7 +765,7 @@ ast::ExprPtr Parser::parse_comparison() {
         binary.left = std::move(expression);
         binary.right = std::move(right);
 
-        expression = std::make_unique<ast::Expr>(
+        expression = make_expr(
             ast::Expr{span, std::move(binary)}
         );
     }
@@ -774,7 +787,7 @@ ast::ExprPtr Parser::parse_additive() {
         binary.left = std::move(expression);
         binary.right = std::move(right);
 
-        expression = std::make_unique<ast::Expr>(
+        expression = make_expr(
             ast::Expr{span, std::move(binary)}
         );
     }
@@ -797,7 +810,7 @@ ast::ExprPtr Parser::parse_multiplicative() {
         binary.left = std::move(expression);
         binary.right = std::move(right);
 
-        expression = std::make_unique<ast::Expr>(
+        expression = make_expr(
             ast::Expr{span, std::move(binary)}
         );
     }
@@ -820,7 +833,7 @@ ast::ExprPtr Parser::parse_unary() {
         borrow_expression.name_span = name.span;
         borrow_expression.mutable_ = mutable_borrow;
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{
                 support::SourceSpan{keyword.span.start, name.span.end},
                 std::move(borrow_expression)
@@ -840,7 +853,7 @@ ast::ExprPtr Parser::parse_unary() {
         move_expression.name = name.lexeme;
         move_expression.name_span = name.span;
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{
                 support::SourceSpan{keyword.span.start, name.span.end},
                 std::move(move_expression)
@@ -857,7 +870,7 @@ ast::ExprPtr Parser::parse_unary() {
         unary.op = op.type;
         unary.operand = std::move(operand);
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{span, std::move(unary)}
         );
     }
@@ -878,7 +891,7 @@ ast::ExprPtr Parser::parse_primary() {
                 access.field_span = field.span;
                 const support::SourceSpan base_span = access.base->span;
 
-                expression = std::make_unique<ast::Expr>(
+                expression = make_expr(
                     ast::Expr{
                         support::SourceSpan{base_span.start, field.span.end},
                         std::move(access)
@@ -971,7 +984,7 @@ ast::ExprPtr Parser::parse_primary() {
                 access.index_span = index_span;
                 const support::SourceSpan base_span = access.base->span;
 
-                expression = std::make_unique<ast::Expr>(
+                expression = make_expr(
                     ast::Expr{
                         support::SourceSpan{base_span.start, index_span.end},
                         std::move(access)
@@ -1001,7 +1014,7 @@ ast::ExprPtr Parser::parse_primary() {
         };
         const support::SourceSpan base_span = access.base->span;
 
-        expression = std::make_unique<ast::Expr>(
+        expression = make_expr(
             ast::Expr{
                 support::SourceSpan{base_span.start, closing.span.end},
                 std::move(access)
@@ -1019,7 +1032,7 @@ ast::ExprPtr Parser::parse_atom() {
         ast::IntegerLiteralExpr literal;
         literal.lexeme = token.lexeme;
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{token.span, std::move(literal)}
         );
     }
@@ -1030,7 +1043,7 @@ ast::ExprPtr Parser::parse_atom() {
         ast::FloatLiteralExpr literal;
         literal.lexeme = token.lexeme;
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{token.span, std::move(literal)}
         );
     }
@@ -1041,7 +1054,7 @@ ast::ExprPtr Parser::parse_atom() {
         ast::StringLiteralExpr literal;
         literal.lexeme = token.lexeme;
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{token.span, std::move(literal)}
         );
     }
@@ -1054,7 +1067,7 @@ ast::ExprPtr Parser::parse_atom() {
         ast::BoolLiteralExpr literal;
         literal.value = token.lexeme == "true";
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{token.span, std::move(literal)}
         );
     }
@@ -1071,7 +1084,7 @@ ast::ExprPtr Parser::parse_atom() {
             );
             const support::SourceSpan span = literal.span;
 
-            return std::make_unique<ast::Expr>(
+            return make_expr(
                 ast::Expr{span, std::move(literal)}
             );
         }
@@ -1096,7 +1109,7 @@ ast::ExprPtr Parser::parse_atom() {
             call.callee_span = name.span;
             call.arguments = std::move(arguments);
 
-            return std::make_unique<ast::Expr>(
+            return make_expr(
                 ast::Expr{
                     support::SourceSpan{name.span.start, closing.span.end},
                     std::move(call)
@@ -1107,7 +1120,7 @@ ast::ExprPtr Parser::parse_atom() {
         ast::IdentifierExpr identifier;
         identifier.name = name.lexeme;
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{name.span, std::move(identifier)}
         );
     }
@@ -1146,7 +1159,7 @@ ast::ExprPtr Parser::parse_atom() {
             "Close the array literal with ']'."
         );
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{
                 support::SourceSpan{opening.span.start, closing.span.end},
                 std::move(array)
@@ -1200,7 +1213,7 @@ ast::ExprPtr Parser::parse_atom() {
             "Close the tuple literal with ')'."
         );
 
-        return std::make_unique<ast::Expr>(
+        return make_expr(
             ast::Expr{
                 support::SourceSpan{opening.span.start, closing.span.end},
                 std::move(tuple)
@@ -1250,6 +1263,9 @@ std::size_t Parser::parse_size_literal(
 }
 
 ast::Type Parser::parse_type() {
+    DepthGuard guard(*this, current().span);
+    consume_node(current().span);
+
     if (match(lexer::TokenType::LeftBracket)) {
         const lexer::Token opening = previous();
         ast::Type element = parse_type();
@@ -1408,6 +1424,54 @@ ast::Type Parser::parse_type() {
     named.struct_name = token.lexeme;
     named.span = token.span;
     return named;
+}
+
+ast::ExprPtr Parser::make_expr(ast::Expr expression) {
+    consume_node(expression.span);
+    return std::make_unique<ast::Expr>(std::move(expression));
+}
+
+ast::StmtPtr Parser::make_stmt(ast::Stmt statement) {
+    consume_node(statement.span);
+    return std::make_unique<ast::Stmt>(std::move(statement));
+}
+
+void Parser::consume_node(support::SourceSpan span) {
+    ++ast_nodes_;
+
+    if (ast_nodes_ <= limits_.max_ast_nodes) {
+        return;
+    }
+
+    fail(
+        diagnostics::parse_codes::node_limit,
+        "AST node count exceeds the " +
+            std::to_string(limits_.max_ast_nodes) + "-node limit",
+        span,
+        "Reduce the source size or raise the configurable compiler limit."
+    );
+}
+
+void Parser::enter_depth(support::SourceSpan span) {
+    ++parse_depth_;
+
+    if (parse_depth_ <= limits_.max_parse_depth) {
+        return;
+    }
+
+    fail(
+        diagnostics::parse_codes::nesting_too_deep,
+        "syntax nesting exceeds the " +
+            std::to_string(limits_.max_parse_depth) + "-level limit",
+        span,
+        "Simplify the expression, type or block nesting."
+    );
+}
+
+void Parser::leave_depth() noexcept {
+    if (parse_depth_ > 0) {
+        --parse_depth_;
+    }
 }
 
 std::string Parser::parse_identifier(std::string_view role) {

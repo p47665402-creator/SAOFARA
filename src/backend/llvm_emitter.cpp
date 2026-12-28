@@ -1,5 +1,7 @@
 #include "saofara/backend/llvm_backend.hpp"
 
+#include "saofara/ir/validator.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -1685,6 +1687,20 @@ private:
 } // namespace
 
 EmitResult emit_llvm(const Module& module) {
+    const ir::ValidationResult validation = ir::validate_module(module);
+
+    if (!validation.ok) {
+        EmitResult result;
+        result.ok = false;
+        result.error = "refusing to emit LLVM for invalid SAO-IR";
+
+        if (!validation.diagnostics.empty()) {
+            result.error += ": " + validation.diagnostics.front().message;
+        }
+
+        return result;
+    }
+
     Emitter emitter(module);
     return emitter.run();
 }

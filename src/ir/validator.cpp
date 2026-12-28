@@ -20,8 +20,12 @@ namespace {
 
 class Validator {
 public:
-    explicit Validator(const Module& module)
-        : module_(module) {
+    explicit Validator(
+        const Module& module,
+        const ValidationOptions& options
+    )
+        : module_(module),
+          limits_(options.limits) {
         for (const auto& global : module_.globals) {
             globals_.emplace(global.name, &global);
         }
@@ -32,6 +36,13 @@ public:
     }
 
     [[nodiscard]] ValidationResult run() {
+        if (!validate_resource_limits()) {
+            ValidationResult result;
+            result.ok = false;
+            result.diagnostics = std::move(diagnostics_);
+            return result;
+        }
+
         validate_module_header();
 
         for (const auto& function : module_.functions) {
@@ -51,6 +62,7 @@ private:
     };
 
     const Module& module_;
+    support::ResourceLimits limits_;
     std::vector<diagnostics::Diagnostic> diagnostics_;
     std::map<std::string, const Global*> globals_;
     std::map<std::string, const Function*> functions_;
@@ -58,10 +70,11 @@ private:
     void error(
         std::string_view message,
         support::SourceSpan span,
-        std::string_view explanation
+        std::string_view explanation,
+        std::string_view code = diagnostics::ir_codes::invalid_module
     ) {
         diagnostics_.push_back(diagnostics::make_diagnostic(
-            diagnostics::ir_codes::invalid_module,
+            code,
             diagnostics::Severity::Error,
             diagnostics::Phase::Verification,
             message,
@@ -71,7 +84,10 @@ private:
         ));
     }
 
-    [[nodiscard]] bool valid_struct_field_type(const Type& type) const {
+    [[nodiscard]] bool valid_struct_field_type(
+        const Type& type,
+        std::size_t depth
+    ) const {
         if (type.kind == TypeKind::Invalid ||
             type.kind == TypeKind::Str ||
             types::is_reference(type.kind)) {
@@ -80,12 +96,12 @@ private:
 
         if (type.kind == TypeKind::Tuple || type.kind == TypeKind::Array ||
             type.kind == TypeKind::Struct) {
-            if (!valid_type(type)) {
+            if (!valid_type(type, depth)) {
                 return false;
             }
 
             for (const Type& element : type.elements) {
-                if (!valid_struct_field_type(element)) {
+                if (!valid_struct_field_type(element, depth + 1)) {
                     return false;
                 }
             }
@@ -96,7 +112,14 @@ private:
         return types::is_copyable(type.kind);
     }
 
-    [[nodiscard]] bool valid_type(const Type& type) const {
+    [[nodiscard]] bool valid_type(
+        const Type& type,
+        std::size_t depth = 0
+    ) const {
+        if (depth > limits_.max_parse_depth) {
+            return false;
+        }
+
         if (type.kind == TypeKind::Struct) {
             if (type.struct_name.empty() || type.elements.empty() ||
                 type.field_names.size() != type.elements.size()) {
@@ -112,7 +135,7 @@ private:
             }
 
             for (const Type& field : type.elements) {
-                if (!valid_struct_field_type(field)) {
+                if (!valid_struct_field_type(field, depth + 1)) {
                     return false;
                 }
             }
@@ -123,7 +146,7 @@ private:
         if (type.kind == TypeKind::Array) {
             return type.array_length > 0 &&
                    type.elements.size() == 1 &&
-                   valid_type(type.elements[0]);
+                   valid_type(type.elements[0], depth + 1);
         }
 
         if (type.kind != TypeKind::Tuple) {
@@ -135,8 +158,76 @@ private:
         }
 
         for (const Type& element : type.elements) {
-            if (!valid_type(element)) {
+            if (!valid_type(element, depth + 1)) {
                 return false;
+            }
+        }
+
+        return true;
+    }
+
+    [[nodiscard]] bool validate_resource_limits() {
+        if (module_.functions.size() > limits_.max_ir_functions) {
+            error(
+                "IR function count exceeds the configured limit",
+                support::SourceSpan{},
+                "Reduce the module size or raise the configurable IR limit.",
+                diagnostics::ir_codes::resource_limit
+            );
+            return false;
+        }
+
+        std::size_t blocks = 0;
+        std::size_t values = 0;
+        std::size_t instructions = 0;
+
+        for (const auto& function : module_.functions) {
+            if (function.blocks.size() >
+                limits_.max_ir_blocks - blocks) {
+                error(
+                    "IR block count exceeds the configured limit",
+                    function.blocks.empty()
+                        ? support::SourceSpan{}
+                        : function.blocks.front().span,
+                    "Reduce the module size or raise the configurable IR "
+                    "limit.",
+                    diagnostics::ir_codes::resource_limit
+                );
+                return false;
+            }
+
+            blocks += function.blocks.size();
+
+            if (function.value_types.size() >
+                limits_.max_ir_values - values) {
+                error(
+                    "IR value count exceeds the configured limit",
+                    function.blocks.empty()
+                        ? support::SourceSpan{}
+                        : function.blocks.front().span,
+                    "Reduce the module size or raise the configurable IR "
+                    "limit.",
+                    diagnostics::ir_codes::resource_limit
+                );
+                return false;
+            }
+
+            values += function.value_types.size();
+
+            for (const auto& block : function.blocks) {
+                if (block.instructions.size() >
+                    limits_.max_ir_instructions - instructions) {
+                    error(
+                        "IR instruction count exceeds the configured limit",
+                        block.span,
+                        "Reduce the module size or raise the configurable IR "
+                        "limit.",
+                        diagnostics::ir_codes::resource_limit
+                    );
+                    return false;
+                }
+
+                instructions += block.instructions.size();
             }
         }
 
@@ -1464,8 +1555,11 @@ private:
 
 } // namespace
 
-ValidationResult validate_module(const Module& module) {
-    return Validator(module).run();
+ValidationResult validate_module(
+    const Module& module,
+    const ValidationOptions& options
+) {
+    return Validator(module, options).run();
 }
 
 } // namespace saofara::ir

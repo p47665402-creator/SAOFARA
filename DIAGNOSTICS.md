@@ -337,6 +337,8 @@ Code| Description
 SAO-LEX-001| Unexpected character
 SAO-LEX-002| Unterminated string literal
 SAO-LEX-003| Line break in string literal
+SAO-LEX-004| Source exceeds the configured byte limit
+SAO-LEX-005| Token count exceeds the configured limit
 
 These identifiers must retain their existing meanings.
 
@@ -348,6 +350,8 @@ SAO-PARSE-002| Unexpected token
 SAO-PARSE-003| Invalid top-level declaration
 SAO-PARSE-004| Expected type
 SAO-PARSE-005| Expected expression
+SAO-PARSE-006| Syntax nesting exceeds the configured depth limit
+SAO-PARSE-007| AST node count exceeds the configured limit
 
 15.5 Semantic Diagnostics
 
@@ -355,6 +359,7 @@ Code| Description
 SAO-SEM-001| Undeclared identifier or function
 SAO-SEM-002| Duplicate declaration
 SAO-SEM-003| Invalid entry point
+SAO-SEM-004| Semantic analysis nesting exceeds the configured depth limit
 
 15.6 Runtime Diagnostics
 
@@ -372,6 +377,7 @@ Code| Description
 SAO-IR-001| IR lowering failure
 SAO-IR-002| Invalid SAO-IR module
 SAO-IR-003| Unsupported construct during IR lowering
+SAO-IR-004| SAO-IR resource limit exceeded
 
 15.8 Ownership Diagnostics
 

@@ -3,6 +3,7 @@
 #include "saofara/ast/ast.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/lexer/token.hpp"
+#include "saofara/support/limits.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -382,6 +383,85 @@ void test_syntax_error_diagnostics() {
     }
 }
 
+void test_hostile_nesting_limits() {
+    saofara::support::ResourceLimits limits;
+    limits.max_parse_depth = 64;
+
+    const std::string deep_expression =
+        "fn main() -> i32 { return " +
+        std::string(256, '(') + "1" + std::string(256, ')') + "; }";
+    auto expression_compilation = test_support::compile_source(
+        deep_expression,
+        "deep-expression.sao",
+        limits
+    );
+
+    require(
+        !expression_compilation.program.has_value() &&
+            expression_compilation.has_code("SAO-PARSE-006"),
+        "Deep expressions must be rejected with SAO-PARSE-006."
+    );
+
+    std::string nested_type = "i32";
+
+    for (int index = 0; index < 128; ++index) {
+        nested_type = "[" + nested_type + "; 1]";
+    }
+
+    auto type_compilation = test_support::compile_source(
+        "fn main() { let value: " + nested_type +
+            " = 1; return; }",
+        "deep-type.sao",
+        limits
+    );
+
+    require(
+        !type_compilation.program.has_value() &&
+            type_compilation.has_code("SAO-PARSE-006"),
+        "Deep composite types must be rejected with SAO-PARSE-006."
+    );
+}
+
+void test_ast_node_limit() {
+    saofara::support::ResourceLimits limits;
+    limits.max_ast_nodes = 4;
+
+    auto compilation = test_support::compile_source(
+        "fn main() -> i32 { let value: i32 = 1 + 2; return value; }",
+        "node-limit.sao",
+        limits
+    );
+
+    require(
+        !compilation.program.has_value() &&
+            compilation.has_code("SAO-PARSE-007"),
+        "AST node limit must produce SAO-PARSE-007."
+    );
+}
+
+void test_semantic_depth_limit() {
+    saofara::support::ResourceLimits limits;
+    limits.max_parse_depth = 256;
+    limits.max_semantic_depth = 8;
+
+    std::string expression = "1";
+
+    for (int index = 0; index < 32; ++index) {
+        expression = "1 + (" + expression + ")";
+    }
+
+    auto compilation = test_support::compile_source(
+        "fn main() -> i32 { return " + expression + "; }",
+        "semantic-depth.sao",
+        limits
+    );
+
+    require(
+        compilation.has_code("SAO-SEM-004"),
+        "Semantic depth limit must produce SAO-SEM-004."
+    );
+}
+
 } // namespace
 
 int main() {
@@ -397,6 +477,9 @@ int main() {
     test_array_syntax_errors();
     test_struct_syntax_errors();
     test_syntax_error_diagnostics();
+    test_hostile_nesting_limits();
+    test_ast_node_limit();
+    test_semantic_depth_limit();
 
     std::cout << "[PASS] parser tests\n";
     return EXIT_SUCCESS;

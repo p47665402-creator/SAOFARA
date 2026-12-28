@@ -1468,6 +1468,88 @@ fn main() -> i32 {
 )", "branch-local shadowing");
 }
 
+void test_security_limits_and_optimizer_validation() {
+    LoweredProgram lowered = lower_valid(R"(
+fn main() -> i32 {
+    return 0;
+}
+)", "security limits");
+
+    saofara::ir::ValidationOptions validation_options;
+    validation_options.limits.max_ir_instructions = 0;
+    const saofara::ir::ValidationResult limited =
+        saofara::ir::validate_module(lowered.module, validation_options);
+
+    require(
+        !limited.ok && has_diagnostic(limited, "SAO-IR-004"),
+        "IR instruction limit must produce SAO-IR-004."
+    );
+
+    saofara::ir::OptimizationOptions no_iterations;
+    no_iterations.max_iterations = 0;
+    const saofara::ir::OptimizationResult bounded =
+        saofara::ir::optimize_module(lowered.module, no_iterations);
+
+    require(
+        bounded.ok && !bounded.changed,
+        "The optimizer must honor a zero iteration budget without invalid IR."
+    );
+
+    saofara::ir::Module invalid;
+    invalid.source_name = "optimizer-invalid.sao";
+
+    saofara::ir::Function function;
+    function.name = "main";
+    function.return_type = saofara::types::make_type(
+        saofara::types::TypeKind::I32
+    );
+    (void)function.add_block("entry");
+    invalid.functions.push_back(std::move(function));
+
+    const saofara::ir::OptimizationResult rejected =
+        saofara::ir::optimize_module(std::move(invalid));
+
+    require(
+        !rejected.ok && has_diagnostic(
+            saofara::ir::ValidationResult{false, rejected.diagnostics},
+            "SAO-IR-002"
+        ),
+        "The optimizer must reject invalid input IR."
+    );
+
+    saofara::ir::Module deep_type_module;
+    deep_type_module.source_name = "deep-ir-type.sao";
+
+    saofara::ir::Function deep_type_function;
+    deep_type_function.name = "main";
+    saofara::types::Type nested = saofara::types::make_type(
+        saofara::types::TypeKind::I32
+    );
+
+    for (int index = 0; index < 16; ++index) {
+        saofara::types::Type array(saofara::types::TypeKind::Array);
+        array.array_length = 1;
+        array.elements.push_back(nested);
+        nested = std::move(array);
+    }
+
+    deep_type_function.return_type = std::move(nested);
+    (void)deep_type_function.add_block("entry");
+    deep_type_function.blocks[0].terminator.kind =
+        saofara::ir::TerminatorKind::Unreachable;
+    deep_type_module.functions.push_back(std::move(deep_type_function));
+
+    saofara::ir::ValidationOptions shallow_types;
+    shallow_types.limits.max_parse_depth = 4;
+    const saofara::ir::ValidationResult deep_result =
+        saofara::ir::validate_module(deep_type_module, shallow_types);
+
+    require(
+        !deep_result.ok,
+        "IR type validation must reject nesting beyond its configured depth."
+    );
+}
+
 } // namespace
 
 int main() {
@@ -1498,6 +1580,7 @@ int main() {
     test_borrow_lowering();
     test_mutable_borrow_lowering();
     test_branch_shadowing();
+    test_security_limits_and_optimizer_validation();
 
     std::cout << "[PASS] SAO-IR tests\n";
     return EXIT_SUCCESS;

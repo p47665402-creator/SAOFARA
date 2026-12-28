@@ -222,9 +222,35 @@ template <typename Predicate>
 
 } // namespace
 
-SemanticAnalyzer::SemanticAnalyzer(ast::Program& program)
+SemanticAnalyzer::SemanticAnalyzer(
+    ast::Program& program,
+    support::ResourceLimits limits
+)
     : program_(program),
-      source_name_(program.source_name) {
+      source_name_(program.source_name),
+      limits_(limits) {
+}
+
+void SemanticAnalyzer::enter_depth(support::SourceSpan span) {
+    if (semantic_depth_ < limits_.max_semantic_depth) {
+        return;
+    }
+
+    error(
+        diagnostics::semantic_codes::semantic_depth_limit,
+        diagnostics::Phase::Semantic,
+        "semantic analysis nesting exceeds the " +
+            std::to_string(limits_.max_semantic_depth) + "-level limit",
+        span,
+        "Simplify the program nesting or raise the configurable compiler "
+        "limit."
+    );
+}
+
+void SemanticAnalyzer::leave_depth() noexcept {
+    if (semantic_depth_ > 0) {
+        --semantic_depth_;
+    }
 }
 
 const std::vector<diagnostics::Diagnostic>&
@@ -328,6 +354,13 @@ ast::Type SemanticAnalyzer::resolve_type(
     const ast::Type& type,
     support::SourceSpan span
 ) {
+    if (semantic_depth_ >= limits_.max_semantic_depth) {
+        enter_depth(span);
+        return types::make_type(TypeKind::Invalid);
+    }
+
+    DepthGuard guard(*this);
+
     if (type.kind == TypeKind::Struct) {
         if (type.struct_name.empty()) {
             error(
@@ -1406,6 +1439,13 @@ SemanticAnalyzer::lookup_variable(std::string_view name) const {
 }
 
 void SemanticAnalyzer::check_block(ast::Block& block, bool create_scope) {
+    if (semantic_depth_ >= limits_.max_semantic_depth) {
+        enter_depth(block.span);
+        return;
+    }
+
+    DepthGuard guard(*this);
+
     if (create_scope) {
         push_scope();
     }
@@ -1420,6 +1460,13 @@ void SemanticAnalyzer::check_block(ast::Block& block, bool create_scope) {
 }
 
 void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
+    if (semantic_depth_ >= limits_.max_semantic_depth) {
+        enter_depth(statement.span);
+        return;
+    }
+
+    DepthGuard guard(*this);
+
     if (auto* declaration = std::get_if<ast::LetStmt>(&statement.node)) {
         resolve_declared_type(
             declaration->type,
@@ -1795,6 +1842,14 @@ ast::Type SemanticAnalyzer::check_expr(
     const ast::Type* expected,
     std::string_view mismatch_code
 ) {
+    if (semantic_depth_ >= limits_.max_semantic_depth) {
+        enter_depth(expression.span);
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    DepthGuard guard(*this);
+
     if (auto* literal = std::get_if<ast::IntegerLiteralExpr>(&expression.node)) {
         return check_integer_literal(
             expression,

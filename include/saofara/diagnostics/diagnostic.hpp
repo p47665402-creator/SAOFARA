@@ -96,6 +96,8 @@ namespace lex_codes {
 inline constexpr std::string_view invalid_character = "SAO-LEX-001";
 inline constexpr std::string_view unterminated_string = "SAO-LEX-002";
 inline constexpr std::string_view newline_in_string = "SAO-LEX-003";
+inline constexpr std::string_view source_too_large = "SAO-LEX-004";
+inline constexpr std::string_view token_limit = "SAO-LEX-005";
 
 } // namespace lex_codes
 
@@ -106,6 +108,8 @@ inline constexpr std::string_view unexpected_token = "SAO-PARSE-002";
 inline constexpr std::string_view invalid_declaration = "SAO-PARSE-003";
 inline constexpr std::string_view expected_type = "SAO-PARSE-004";
 inline constexpr std::string_view expected_expression = "SAO-PARSE-005";
+inline constexpr std::string_view nesting_too_deep = "SAO-PARSE-006";
+inline constexpr std::string_view node_limit = "SAO-PARSE-007";
 
 } // namespace parse_codes
 
@@ -114,6 +118,7 @@ namespace semantic_codes {
 inline constexpr std::string_view undeclared_identifier = "SAO-SEM-001";
 inline constexpr std::string_view duplicate_declaration = "SAO-SEM-002";
 inline constexpr std::string_view invalid_main = "SAO-SEM-003";
+inline constexpr std::string_view semantic_depth_limit = "SAO-SEM-004";
 
 } // namespace semantic_codes
 
@@ -188,6 +193,7 @@ namespace ir_codes {
 inline constexpr std::string_view lowering_failure = "SAO-IR-001";
 inline constexpr std::string_view invalid_module = "SAO-IR-002";
 inline constexpr std::string_view unsupported_construct = "SAO-IR-003";
+inline constexpr std::string_view resource_limit = "SAO-IR-004";
 
 } // namespace ir_codes
 

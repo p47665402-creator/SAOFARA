@@ -546,6 +546,32 @@ void test_single_operator_diagnostics() {
     );
 }
 
+void test_resource_limits() {
+    saofara::support::ResourceLimits source_limits;
+    source_limits.max_source_bytes = 3;
+    Lexer oversized("abcd", "limits.sao", source_limits);
+    (void)oversized.tokenize();
+
+    require(
+        oversized.diagnostics().size() == 1 &&
+            std::string_view(oversized.diagnostics().front().code) ==
+                saofara::diagnostics::lex_codes::source_too_large,
+        "Source size limit must produce SAO-LEX-004."
+    );
+
+    saofara::support::ResourceLimits token_limits;
+    token_limits.max_tokens = 2;
+    Lexer crowded("alpha beta gamma", "limits.sao", token_limits);
+    (void)crowded.tokenize();
+
+    require(
+        crowded.diagnostics().size() == 1 &&
+            std::string_view(crowded.diagnostics().front().code) ==
+                saofara::diagnostics::lex_codes::token_limit,
+        "Token limit must produce SAO-LEX-005."
+    );
+}
+
 } // namespace
 
 int main() {
@@ -575,6 +601,7 @@ int main() {
     test_unterminated_string_diagnostic();
     test_newline_in_string_diagnostic();
     test_single_operator_diagnostics();
+    test_resource_limits();
 
     std::cout << "[PASS] All SAOFARA lexer tests passed.\n";
 

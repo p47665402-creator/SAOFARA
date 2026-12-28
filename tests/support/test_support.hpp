@@ -6,6 +6,7 @@
 #include "saofara/parser/parser.hpp"
 #include "saofara/runtime/interpreter.hpp"
 #include "saofara/sema/semantic_analyzer.hpp"
+#include "saofara/support/limits.hpp"
 
 #include <optional>
 #include <string>
@@ -43,11 +44,12 @@ struct Compilation {
 
 inline Compilation compile_source(
     std::string source,
-    std::string name = "test.sao"
+    std::string name = "test.sao",
+    saofara::support::ResourceLimits limits = {}
 ) {
     Compilation compilation;
 
-    saofara::lexer::Lexer lexer(source, name);
+    saofara::lexer::Lexer lexer(source, name, limits);
     auto tokens = lexer.tokenize();
 
     for (const auto& diagnostic : lexer.diagnostics()) {
@@ -58,7 +60,7 @@ inline Compilation compile_source(
         return compilation;
     }
 
-    saofara::parser::Parser parser(std::move(tokens), name);
+    saofara::parser::Parser parser(std::move(tokens), name, limits);
     std::optional<saofara::ast::Program> parsed = parser.parse();
 
     for (const auto& diagnostic : parser.diagnostics()) {
@@ -69,7 +71,7 @@ inline Compilation compile_source(
         return compilation;
     }
 
-    saofara::sema::SemanticAnalyzer analyzer(*parsed);
+    saofara::sema::SemanticAnalyzer analyzer(*parsed, limits);
     (void)analyzer.analyze();
 
     for (const auto& diagnostic : analyzer.diagnostics()) {

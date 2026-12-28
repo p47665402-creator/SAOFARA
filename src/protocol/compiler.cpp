@@ -93,6 +93,16 @@ Lowering lower_program(const ast::Program& program, bool optimize) {
             ir::optimize_module(std::move(module));
         module = std::move(optimized.module);
 
+        lowering.diagnostics.insert(
+            lowering.diagnostics.end(),
+            optimized.diagnostics.begin(),
+            optimized.diagnostics.end()
+        );
+
+        if (!optimized.ok) {
+            return lowering;
+        }
+
         ir::ValidationResult optimized_validation =
             ir::validate_module(module);
         lowering.diagnostics.insert(

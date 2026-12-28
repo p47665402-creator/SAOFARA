@@ -4,6 +4,7 @@
 #include "saofara/ast/ast.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/lexer/token.hpp"
+#include "saofara/support/limits.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -15,7 +16,11 @@ namespace saofara::parser {
 
 class Parser {
 public:
-    Parser(std::vector<lexer::Token> tokens, std::string source_name);
+    Parser(
+        std::vector<lexer::Token> tokens,
+        std::string source_name,
+        support::ResourceLimits limits = {}
+    );
 
     [[nodiscard]] std::optional<ast::Program> parse();
 
@@ -76,6 +81,28 @@ private:
 
     [[nodiscard]] std::string describe(const lexer::Token& token) const;
 
+    [[nodiscard]] ast::ExprPtr make_expr(ast::Expr expression);
+    [[nodiscard]] ast::StmtPtr make_stmt(ast::Stmt statement);
+    void consume_node(support::SourceSpan span);
+    void enter_depth(support::SourceSpan span);
+    void leave_depth() noexcept;
+
+    struct DepthGuard {
+        Parser& parser;
+
+        DepthGuard(Parser& owner, support::SourceSpan span)
+            : parser(owner) {
+            parser.enter_depth(span);
+        }
+
+        DepthGuard(const DepthGuard&) = delete;
+        DepthGuard& operator=(const DepthGuard&) = delete;
+
+        ~DepthGuard() {
+            parser.leave_depth();
+        }
+    };
+
     [[noreturn]] void fail(
         std::string_view code,
         std::string_view message,
@@ -86,7 +113,10 @@ private:
 private:
     std::vector<lexer::Token> tokens_;
     std::string source_name_;
+    support::ResourceLimits limits_;
     std::size_t current_ = 0;
+    std::size_t ast_nodes_ = 0;
+    std::size_t parse_depth_ = 0;
 
     std::vector<diagnostics::Diagnostic> diagnostics_;
 };

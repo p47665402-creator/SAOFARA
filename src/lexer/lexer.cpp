@@ -28,9 +28,14 @@ std::string unexpected_character_message(unsigned char value) {
 
 } // namespace
 
-Lexer::Lexer(std::string_view source, std::string_view source_name)
+Lexer::Lexer(
+    std::string_view source,
+    std::string_view source_name,
+    support::ResourceLimits limits
+)
     : source_(source),
-      source_name_(source_name) {
+      source_name_(source_name),
+      limits_(limits) {
 }
 
 bool Lexer::is_at_end() const noexcept {
@@ -499,8 +504,42 @@ std::vector<Token> Lexer::tokenize() {
     tokens_.clear();
     diagnostics_.clear();
 
+    if (source_.size() > limits_.max_source_bytes) {
+        report(
+            diagnostics::lex_codes::source_too_large,
+            "source exceeds the " +
+                std::to_string(limits_.max_source_bytes) + "-byte limit",
+            SourceSpan{position_, position_},
+            "Reduce the source size or raise the configurable compiler limit."
+        );
+
+        Token end{};
+        end.type = TokenType::EndOfFile;
+        tokens_.push_back(std::move(end));
+        return std::move(tokens_);
+    }
+
     while (true) {
         Token token = scan_token();
+
+        if (token.type != TokenType::EndOfFile &&
+            tokens_.size() >= limits_.max_tokens) {
+            report(
+                diagnostics::lex_codes::token_limit,
+                "token count exceeds the " +
+                    std::to_string(limits_.max_tokens) + "-token limit",
+                token.span,
+                "Reduce the source size or raise the configurable compiler "
+                "limit."
+            );
+
+            Token end{};
+            end.type = TokenType::EndOfFile;
+            end.span = token.span;
+            tokens_.push_back(std::move(end));
+            break;
+        }
+
         tokens_.push_back(std::move(token));
 
         if (tokens_.back().type == TokenType::EndOfFile) {

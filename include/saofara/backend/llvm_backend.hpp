@@ -3,6 +3,8 @@
 
 #include "saofara/ir/ir.hpp"
 
+#include <chrono>
+#include <cstdint>
 #include <string>
 
 namespace saofara::backend {
@@ -13,8 +15,16 @@ struct EmitResult {
     std::string error;
 };
 
+struct NativeExecutionOptions {
+    std::chrono::milliseconds timeout{10000};
+    std::chrono::milliseconds termination_grace{250};
+    std::chrono::seconds cpu_time_limit{5};
+    std::uint64_t memory_limit_bytes{256ULL * 1024ULL * 1024ULL};
+};
+
 struct NativeResult {
     bool ok = false;
+    bool timed_out = false;
     int exit_code = 0;
     std::string error;
 };
@@ -33,7 +43,10 @@ struct NativeResult {
     std::string& error
 );
 
-[[nodiscard]] NativeResult run_native(const ir::Module& module);
+[[nodiscard]] NativeResult run_native(
+    const ir::Module& module,
+    const NativeExecutionOptions& options = {}
+);
 
 [[nodiscard]] std::string clang_executable();
 

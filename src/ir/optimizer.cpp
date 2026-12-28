@@ -1,6 +1,7 @@
 #include "saofara/ir/optimizer.hpp"
 
 #include "saofara/types/numeric.hpp"
+#include "saofara/ir/validator.hpp"
 
 #include <map>
 #include <optional>
@@ -1028,43 +1029,103 @@ OptimizationResult optimize_module(
     OptimizationResult result;
     result.module = std::move(module);
 
-    for (std::size_t iteration = 0;
-         iteration < options.max_iterations;
-         ++iteration) {
+    const ValidationOptions validation_options{options.limits};
+
+    const auto validate = [&]() {
+        ValidationResult validation = validate_module(
+            result.module,
+            validation_options
+        );
+
+        if (validation.ok) {
+            return true;
+        }
+
+        result.ok = false;
+        result.diagnostics = std::move(validation.diagnostics);
+        return false;
+    };
+
+    const auto run_function_pass = [&](
+        bool enabled,
+        auto&& pass,
+        bool& iteration_changed
+    ) {
+        if (!enabled) {
+            return true;
+        }
+
         bool changed = false;
 
         for (auto& function : result.module.functions) {
-            if (options.constant_folding) {
-                changed = fold_constants(function) || changed;
-            }
-
-            if (options.copy_propagation) {
-                changed = simplify_phis(function) || changed;
-            }
-
-            if (options.common_subexpression_elimination) {
-                changed = eliminate_common_subexpressions(function) || changed;
-            }
-
-            if (options.cfg_simplification) {
-                changed = simplify_cfg(function) || changed;
-                changed = bypass_empty_blocks(function) || changed;
-            }
-
-            if (options.dead_block_elimination) {
-                changed = remove_unreachable_blocks(function) || changed;
-            }
-
-            if (options.dead_code_elimination) {
-                changed = eliminate_dead_instructions(function) || changed;
-            }
+            changed = pass(function) || changed;
         }
 
         if (!changed) {
-            break;
+            return true;
         }
 
+        iteration_changed = true;
         result.changed = true;
+        return validate();
+    };
+
+    if (!validate()) {
+        return result;
+    }
+
+    for (std::size_t iteration = 0;
+         iteration < options.max_iterations;
+         ++iteration) {
+        bool iteration_changed = false;
+
+        if (!run_function_pass(
+                options.constant_folding,
+                [](Function& function) { return fold_constants(function); },
+                iteration_changed
+            ) ||
+            !run_function_pass(
+                options.copy_propagation,
+                [](Function& function) { return simplify_phis(function); },
+                iteration_changed
+            ) ||
+            !run_function_pass(
+                options.common_subexpression_elimination,
+                [](Function& function) {
+                    return eliminate_common_subexpressions(function);
+                },
+                iteration_changed
+            ) ||
+            !run_function_pass(
+                options.cfg_simplification,
+                [](Function& function) {
+                    bool changed = simplify_cfg(function);
+                    changed = bypass_empty_blocks(function) || changed;
+                    changed = remove_unreachable_blocks(function) || changed;
+                    return changed;
+                },
+                iteration_changed
+            ) ||
+            !run_function_pass(
+                options.dead_block_elimination,
+                [](Function& function) {
+                    return remove_unreachable_blocks(function);
+                },
+                iteration_changed
+            ) ||
+            !run_function_pass(
+                options.dead_code_elimination,
+                [](Function& function) {
+                    return eliminate_dead_instructions(function);
+                },
+                iteration_changed
+            )) {
+            return result;
+        }
+
+        if (!iteration_changed) {
+            break;
+        }
     }
 
     return result;

@@ -10,6 +10,7 @@
 #include <exception>
 #include <initializer_list>
 #include <istream>
+#include <new>
 #include <optional>
 #include <ostream>
 #include <string>
@@ -418,64 +419,80 @@ int run_jsonl(
     std::string line;
     std::size_t line_number = 0;
 
-    while (true) {
-        const LineReadStatus status = read_bounded_line(input, line);
+    try {
+        while (true) {
+            const LineReadStatus status = read_bounded_line(input, line);
 
-        if (status == LineReadStatus::End) {
-            break;
+            if (status == LineReadStatus::End) {
+                break;
+            }
+
+            ++line_number;
+
+            if (status == LineReadStatus::TooLong) {
+                output << request_error(
+                    "request-" + std::to_string(line_number),
+                    "unknown",
+                    diagnostics::agent_codes::request_too_large,
+                    "JSONL request exceeds the " +
+                        std::to_string(MAX_JSONL_REQUEST_BYTES) +
+                        "-byte limit."
+                ).dump() << '\n';
+
+                continue;
+            }
+
+            if (status == LineReadStatus::Error) {
+                output << request_error(
+                    "request-" + std::to_string(line_number + 1),
+                    "unknown",
+                    diagnostics::agent_codes::internal_error,
+                    "The JSONL input stream failed."
+                ).dump() << '\n';
+                return 1;
+            }
+
+            if (line.empty()) {
+                continue;
+            }
+
+            std::string error;
+            std::optional<json::Value> request = json::parse(line, error);
+
+            if (!request) {
+                output << request_error(
+                    "request-" + std::to_string(line_number),
+                    "unknown",
+                    diagnostics::agent_codes::invalid_json,
+                    error
+                ).dump() << '\n';
+
+                continue;
+            }
+
+            try {
+                output << process_request(*request, line_number, options).dump()
+                       << '\n';
+            } catch (const std::exception& exception) {
+                output << request_error(
+                    request_identifier(*request, line_number),
+                    request_operation(*request),
+                    diagnostics::agent_codes::internal_error,
+                    exception.what()
+                ).dump() << '\n';
+            }
         }
 
-        ++line_number;
-
-        if (status == LineReadStatus::TooLong) {
-            output << request_error(
-                "request-" + std::to_string(line_number),
-                "unknown",
-                diagnostics::agent_codes::request_too_large,
-                "JSONL request exceeds the " +
-                    std::to_string(MAX_JSONL_REQUEST_BYTES) +
-                    "-byte limit."
-            ).dump() << '\n';
-
-            continue;
-        }
-
-        if (status == LineReadStatus::Error) {
-            break;
-        }
-
-        if (line.empty()) {
-            continue;
-        }
-
-        std::string error;
-        std::optional<json::Value> request = json::parse(line, error);
-
-        if (!request) {
-            output << request_error(
-                "request-" + std::to_string(line_number),
-                "unknown",
-                diagnostics::agent_codes::invalid_json,
-                error
-            ).dump() << '\n';
-
-            continue;
-        }
-
-        try {
-            output << process_request(*request, line_number, options).dump()
-                   << '\n';
-        } catch (const std::exception& exception) {
-            output << request_error(
-                request_identifier(*request, line_number),
-                request_operation(*request),
-                diagnostics::agent_codes::internal_error,
-                exception.what()
-            ).dump() << '\n';
-        }
+        return 0;
+    } catch (const std::bad_alloc&) {
+        output << request_error(
+            "request-" + std::to_string(line_number + 1),
+            "unknown",
+            diagnostics::agent_codes::internal_error,
+            "JSONL request processing exhausted available memory."
+        ).dump() << '\n';
+        return 1;
     }
-
-    return 0;
 }
 
 } // namespace saofara::protocol

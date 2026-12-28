@@ -4,7 +4,7 @@ Document: Security Specification
 Version: 0.1.0
 Status: Initial Design
 Project: SAOFARA Programming Language
-Implementation Status: Not Implemented
+Implementation Status: implemented for compiler, protocol and native process hardening; ecosystem controls remain design
 
 ---
 
@@ -292,6 +292,14 @@ The compiler should support configurable limits for:
 
 Resource exhaustion must be handled predictably.
 
+Implemented in 0.1.0: `include/saofara/support/limits.hpp` defines source bytes
+(8 MiB), tokens (1,048,576), AST nodes (1,048,576), parser and semantic depth
+(512 each), IR functions, blocks, values and instructions, and optimizer
+iterations. The lexer emits `SAO-LEX-004..005`, the parser emits
+`SAO-PARSE-006..007`, the semantic analyzer emits `SAO-SEM-004`, and the IR
+validator emits `SAO-IR-004`. The CLI rejects oversized files before loading
+their complete contents.
+
 17. Semantic Analysis Security
 
 Semantic analysis must reject invalid program structures.
@@ -347,6 +355,10 @@ Validation should cover:
 
 Malformed or inconsistent IR must be rejected before unsafe transformations or code generation.
 
+Implemented in 0.1.0: the validator checks values, types, block targets,
+terminators, SSA dominance, phi predecessors and configured size limits. The
+LLVM emitter calls the validator and refuses to emit invalid modules.
+
 20. Optimization Security
 
 Optimization passes must preserve program semantics and security guarantees.
@@ -366,6 +378,11 @@ Every optimization pass should have documented preconditions and postconditions.
 
 Critical transformations should be followed by appropriate verification.
 
+Implemented in 0.1.0: the optimizer validates its input, validates after every
+pass that changes the module, and returns `ok: false` with diagnostics if an
+invariant fails. CFG simplification removes newly unreachable blocks before the
+post-pass validation.
+
 21. LLVM Backend Security
 
 The LLVM backend must receive valid and verified compiler input.
@@ -383,6 +400,11 @@ The integration should address:
 
 The compiler must validate its own assumptions rather than relying exclusively on backend behavior.
 
+Implemented in 0.1.0: LLVM emission requires validated SAO-IR. Clang is launched
+without a shell, with separate arguments, a 60-second timeout, a 60-second CPU
+limit and a 1 GiB memory limit. Object and executable paths containing spaces or
+quotes are passed as data.
+
 22. Runtime Security
 
 The runtime should provide secure execution support.
@@ -398,6 +420,12 @@ Potential requirements include:
 - Optional isolation facilities.
 
 Runtime guarantees must be documented independently from operating-system security guarantees.
+
+Implemented in 0.1.0: `NativeExecutionOptions` defines a 10-second wall-clock
+timeout, 250 ms termination grace, 5-second CPU limit and 256 MiB memory limit.
+POSIX uses process groups and `setrlimit`; Windows uses `CreateProcessW` and job
+objects when available. These are resource guards, not a sandbox. See
+`SECURITY_AUDIT_REPORT.md`.
 
 23. Standard Library Security
 
@@ -646,6 +674,19 @@ The security architecture should be validated through:
 
 Security testing must be continuous throughout implementation.
 
+Implemented evidence for 0.1.0:
+
+- hostile parser nesting, AST-node and semantic-depth tests;
+- lexer source and token limit tests;
+- optimizer invalid-input, zero-iteration and IR-limit tests;
+- IR type-depth validation tests;
+- native timeout and process-cleanup tests;
+- shell-free object emission with spaces and quotes in the path;
+- invalid SAO-IR rejection before LLVM emission;
+- JSONL oversized-line, malformed-JSON recovery and stream-failure tests;
+- non-LLVM and LLVM warning-as-error, ASan and UBSan suites;
+- Windows MSVC CI build and test.
+
 37. Vulnerability Management
 
 The project should establish a vulnerability management process.
@@ -779,26 +820,30 @@ The security architecture should not be considered production-ready until:
 
 43. Implementation Status
 
-Current status: Initial Design.
+Current status for compiler, protocol and native process hardening: implemented
+and validated.
 
-The following components are not yet implemented or independently validated:
+Implemented:
 
-- Complete security architecture.
-- Security verification framework.
-- Compiler hardening infrastructure.
-- Runtime security mechanisms.
-- Security diagnostics.
-- Package integrity enforcement.
-- Dependency vulnerability workflow.
-- Secure release infrastructure.
-- Compiler plugin isolation.
-- Runtime sandbox integration.
-- Security audit process.
-- AI agent security validation.
+- compiler resource limits and controlled diagnostics;
+- parser and semantic recursion bounds;
+- IR validation before optimization, after changing passes and before LLVM;
+- shell-free clang and native process launch;
+- native timeout, CPU, memory and child-process cleanup;
+- JSONL size, malformed-input, stream-error and out-of-memory handling;
+- regression tests, ASan/UBSan suites and MSVC CI.
 
-This document defines proposed requirements only.
+Still outside the implemented scope:
 
-No security certification or production-readiness claim is made.
+- a complete OS sandbox for untrusted native programs;
+- package-manager and dependency integrity enforcement;
+- secure release infrastructure;
+- compiler plugin isolation;
+- a complete AI-agent security certification;
+- independent external penetration testing.
+
+This document distinguishes implemented compiler protections from proposed
+ecosystem protections. No production-readiness or sandbox claim is made.
 
 44. Conclusion
 

@@ -4,6 +4,7 @@
 
 #include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/lexer/token.hpp"
+#include "saofara/support/limits.hpp"
 
 #include <cstddef>
 #include <string>
@@ -16,7 +17,8 @@ class Lexer {
 public:
     explicit Lexer(
         std::string_view source,
-        std::string_view source_name = "<input>"
+        std::string_view source_name = "<input>",
+        support::ResourceLimits limits = {}
     );
 
     [[nodiscard]] std::vector<Token> tokenize();
@@ -75,6 +77,7 @@ private:
     SourcePosition position_{};
     SourcePosition token_start_{};
 
+    support::ResourceLimits limits_;
     std::vector<Token> tokens_;
     std::vector<diagnostics::Diagnostic> diagnostics_;
 };

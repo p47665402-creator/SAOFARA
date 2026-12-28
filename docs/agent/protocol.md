@@ -217,7 +217,8 @@ Source diagnostics are not protocol errors.
 - The local transport performs no filesystem writes, program execution or
   network access.
 - The process returns status 0 for a completed JSONL session, including
-  sessions that contain per-request protocol errors.
+  sessions that contain per-request protocol errors. An input stream failure
+  emits one structured `SAO-AGENT-007` response and returns status 1.
 
 ## Compatibility
 

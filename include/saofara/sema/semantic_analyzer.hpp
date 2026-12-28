@@ -3,6 +3,7 @@
 
 #include "saofara/ast/ast.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
+#include "saofara/support/limits.hpp"
 #include "saofara/types/numeric.hpp"
 #include "saofara/types/type.hpp"
 
@@ -17,7 +18,10 @@ namespace saofara::sema {
 
 class SemanticAnalyzer {
 public:
-    explicit SemanticAnalyzer(ast::Program& program);
+    explicit SemanticAnalyzer(
+        ast::Program& program,
+        support::ResourceLimits limits = {}
+    );
 
     [[nodiscard]] bool analyze();
 
@@ -314,9 +318,30 @@ private:
         std::string_view explanation
     );
 
+    void enter_depth(support::SourceSpan span);
+    void leave_depth() noexcept;
+
+    struct DepthGuard {
+        SemanticAnalyzer& analyzer;
+
+        explicit DepthGuard(SemanticAnalyzer& owner)
+            : analyzer(owner) {
+            ++analyzer.semantic_depth_;
+        }
+
+        DepthGuard(const DepthGuard&) = delete;
+        DepthGuard& operator=(const DepthGuard&) = delete;
+
+        ~DepthGuard() {
+            analyzer.leave_depth();
+        }
+    };
+
 private:
     ast::Program& program_;
     std::string source_name_;
+    support::ResourceLimits limits_;
+    std::size_t semantic_depth_ = 0;
 
     std::vector<diagnostics::Diagnostic> diagnostics_;
     std::vector<std::vector<Symbol>> scopes_;

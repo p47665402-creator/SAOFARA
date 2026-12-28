@@ -5,6 +5,7 @@
 #include "saofara/ir/optimizer.hpp"
 #include "saofara/ir/validator.hpp"
 
+#include <chrono>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -46,6 +47,11 @@ saofara::ir::Module lower_valid(
 
     saofara::ir::OptimizationResult optimized =
         saofara::ir::optimize_module(std::move(lowered.module));
+
+    if (!optimized.ok) {
+        fail("Expected successful optimization: " + label);
+    }
+
     const saofara::ir::ValidationResult validation =
         saofara::ir::validate_module(optimized.module);
 
@@ -700,6 +706,108 @@ fn main() -> i32 {
     std::filesystem::remove(output, ignored);
 }
 
+void test_native_timeout() {
+    saofara::backend::NativeExecutionOptions options;
+    options.timeout = std::chrono::milliseconds(100);
+    options.termination_grace = std::chrono::milliseconds(50);
+    options.cpu_time_limit = std::chrono::seconds(2);
+    options.memory_limit_bytes = 128ULL * 1024ULL * 1024ULL;
+
+    const saofara::backend::NativeResult result =
+        saofara::backend::run_native(
+            lower_valid(R"(
+fn main() -> i32 {
+    while true {
+    }
+    return 0;
+}
+)", "native timeout"),
+            options
+        );
+
+    require(!result.ok, "Timed native execution must fail.");
+    require(result.timed_out, "Timed native execution must report a timeout.");
+    require(
+        result.error.find("timed out") != std::string::npos,
+        "Timeout error must be explicit: " + result.error
+    );
+}
+
+void test_native_rejects_invalid_timeout() {
+    saofara::backend::NativeExecutionOptions options;
+    options.timeout = std::chrono::milliseconds(0);
+
+    const saofara::backend::NativeResult result =
+        saofara::backend::run_native(
+            lower_valid(R"(
+fn main() -> i32 {
+    return 0;
+}
+)", "native invalid timeout"),
+            options
+        );
+
+    require(!result.ok, "A zero native timeout must be rejected.");
+    require(
+        result.error.find("positive") != std::string::npos,
+        "Invalid timeout error must be explicit: " + result.error
+    );
+}
+
+void test_native_output_path_with_special_characters() {
+    const std::filesystem::path marker =
+        std::filesystem::current_path() / "saofara-injected-marker";
+    const std::filesystem::path output =
+        std::filesystem::temp_directory_path() /
+        "saofara';touch saofara-injected-marker;'.o";
+
+    std::error_code ignored;
+    std::filesystem::remove(marker, ignored);
+    std::filesystem::remove(output, ignored);
+
+    std::string error;
+    const bool ok = saofara::backend::emit_object(
+        lower_valid(R"(
+fn main() -> i32 {
+    return 0;
+}
+)", "native special output path"),
+        output.string(),
+        error
+    );
+
+    require(ok, "Object emission with a special path failed: " + error);
+    require(
+        std::filesystem::exists(output),
+        "Object emission must handle spaces, quotes and semicolons in paths."
+    );
+    require(
+        !std::filesystem::exists(marker),
+        "Object emission must not interpret output paths through a shell."
+    );
+
+    std::filesystem::remove(output, ignored);
+    std::filesystem::remove(marker, ignored);
+}
+
+void test_llvm_rejects_invalid_ir() {
+    saofara::ir::Module module = lower_valid(R"(
+fn main() -> i32 {
+    return 0;
+}
+)", "invalid LLVM input");
+    module.functions.front().blocks.front().terminator.value = 999;
+
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(module);
+
+    require(!emitted.ok, "LLVM emission must reject invalid IR.");
+    require(
+        emitted.error.find("invalid SAO-IR") != std::string::npos,
+        "LLVM rejection must identify invalid SAO-IR: " + emitted.error
+    );
+}
+
 } // namespace
 
 int main() {
@@ -727,6 +835,10 @@ int main() {
     test_native_arrays();
     test_native_exit_codes_and_cleanup();
     test_native_object_output();
+    test_native_timeout();
+    test_native_rejects_invalid_timeout();
+    test_native_output_path_with_special_characters();
+    test_llvm_rejects_invalid_ir();
 
     std::cout << "[PASS] LLVM backend tests\n";
     return EXIT_SUCCESS;

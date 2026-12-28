@@ -539,6 +539,61 @@ void test_transport_operations() {
     );
 }
 
+void test_transport_malformed_recovery() {
+    const std::string requests =
+        "not-json\n"
+        "{\"request_id\":\"after-json-error\",\"operation\":\"capabilities\"}\n";
+
+    std::istringstream input(requests);
+    std::ostringstream output;
+    saofara::protocol::TransportOptions options;
+    const int status = saofara::protocol::run_jsonl(input, output, options);
+    require(status == 0, "Malformed JSONL session must complete");
+
+    std::istringstream lines(output.str());
+    std::string line;
+
+    std::getline(lines, line);
+    const auto malformed = parse_json(line, "malformed request");
+    require(
+        required_string(
+            required_member(malformed, "error", "malformed request"),
+            "code",
+            "malformed request"
+        ) == "SAO-AGENT-003",
+        "Malformed JSON must use SAO-AGENT-003"
+    );
+
+    std::getline(lines, line);
+    const auto recovered = parse_json(line, "recovered request");
+    require(
+        required_string(recovered, "status", "recovered request") == "success",
+        "The transport must continue after malformed JSON"
+    );
+}
+
+void test_transport_stream_error() {
+    std::istringstream input;
+    input.setstate(std::ios::badbit);
+    std::ostringstream output;
+    saofara::protocol::TransportOptions options;
+    const int status = saofara::protocol::run_jsonl(input, output, options);
+    require(status == 1, "A failed JSONL input stream must return failure");
+
+    std::istringstream lines(output.str());
+    std::string line;
+    std::getline(lines, line);
+    const auto failed = parse_json(line, "stream failure");
+    require(
+        required_string(
+            required_member(failed, "error", "stream failure"),
+            "code",
+            "stream failure"
+        ) == "SAO-AGENT-007",
+        "A failed JSONL input stream must produce SAO-AGENT-007"
+    );
+}
+
 void test_capabilities() {
     const auto plain = parse_json(
         saofara::protocol::capabilities_value(false).dump(),
@@ -890,6 +945,8 @@ int main() {
     test_transport_fixture();
     test_transport_operations();
     test_transport_request_size_limit();
+    test_transport_malformed_recovery();
+    test_transport_stream_error();
     test_capabilities();
     test_schema_fixture();
     std::cout << "[PASS] protocol tests\n";

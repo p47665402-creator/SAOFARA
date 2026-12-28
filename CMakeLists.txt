@@ -387,6 +387,14 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         )
 
         add_test(
+            NAME saofara_cli_source_size_limit
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DWORK=${CMAKE_CURRENT_BINARY_DIR}/oversized-source.sao
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/source_size_limit.cmake
+        )
+
+        add_test(
             NAME saofara_cli_check_semantic
             COMMAND ${CMAKE_COMMAND}
                 -DSAOFARA=$<TARGET_FILE:saofara>

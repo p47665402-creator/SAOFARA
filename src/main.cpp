@@ -11,13 +11,14 @@
 #include "saofara/protocol/json.hpp"
 #include "saofara/protocol/transport.hpp"
 #include "saofara/runtime/interpreter.hpp"
+#include "saofara/support/limits.hpp"
 #include "saofara/verify/verifier.hpp"
 
 #include <cstdio>
 #include <fstream>
 #include <iostream>
+#include <new>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -98,14 +99,47 @@ bool read_file(const std::string& path, std::string& contents) {
         return false;
     }
 
-    std::ostringstream buffer;
-    buffer << input.rdbuf();
+    constexpr std::size_t chunk_size = 64U * 1024U;
+    const std::size_t limit =
+        saofara::support::ResourceLimits{}.max_source_bytes;
 
-    if (input.bad()) {
-        return false;
+    contents.clear();
+    std::string buffer(chunk_size, '\0');
+
+    while (input) {
+        input.read(
+            buffer.data(),
+            static_cast<std::streamsize>(buffer.size())
+        );
+
+        const std::streamsize count = input.gcount();
+
+        if (count > 0) {
+            const std::size_t available = limit - contents.size();
+
+            if (static_cast<std::size_t>(count) > available) {
+                return false;
+            }
+
+            contents.append(
+                buffer.data(),
+                static_cast<std::size_t>(count)
+            );
+        }
+
+        if (input.bad()) {
+            return false;
+        }
+
+        if (input.eof()) {
+            break;
+        }
+
+        if (input.fail()) {
+            return false;
+        }
     }
 
-    contents = buffer.str();
     return true;
 }
 
@@ -328,7 +362,8 @@ int dump_tokens(const std::string& path) {
     std::string source;
 
     if (!read_file(path, source)) {
-        std::cerr << "error: cannot read '" << path << "'\n";
+        std::cerr << "error: cannot read '" << path
+                  << "' or source exceeds the 8 MiB limit\n";
         return 1;
     }
 
@@ -363,7 +398,8 @@ int check_file(const std::string& path) {
     std::string source;
 
     if (!read_file(path, source)) {
-        std::cerr << "error: cannot read '" << path << "'\n";
+        std::cerr << "error: cannot read '" << path
+                  << "' or source exceeds the 8 MiB limit\n";
         return 2;
     }
 
@@ -377,7 +413,8 @@ int verify_file(const std::string& path) {
     std::string source;
 
     if (!read_file(path, source)) {
-        std::cerr << "error: cannot read '" << path << "'\n";
+        std::cerr << "error: cannot read '" << path
+                  << "' or source exceeds the 8 MiB limit\n";
         return 2;
     }
 
@@ -413,7 +450,8 @@ int dump_ast(const std::string& path) {
     std::string source;
 
     if (!read_file(path, source)) {
-        std::cerr << "error: cannot read '" << path << "'\n";
+        std::cerr << "error: cannot read '" << path
+                  << "' or source exceeds the 8 MiB limit\n";
         return 2;
     }
 
@@ -435,7 +473,8 @@ std::optional<saofara::ir::Module> prepare_ir(
     std::string source;
 
     if (!read_file(path, source)) {
-        std::cerr << "error: cannot read '" << path << "'\n";
+        std::cerr << "error: cannot read '" << path
+                  << "' or source exceeds the 8 MiB limit\n";
         exit_code = 2;
         return std::nullopt;
     }
@@ -903,7 +942,8 @@ int run_file(const std::string& path) {
     std::string source;
 
     if (!read_file(path, source)) {
-        std::cerr << "error: cannot read '" << path << "'\n";
+        std::cerr << "error: cannot read '" << path
+                  << "' or source exceeds the 8 MiB limit\n";
         return 2;
     }
 
@@ -926,7 +966,9 @@ int run_file(const std::string& path) {
 
 } // namespace
 
-int main(int argc, char* argv[]) {
+namespace {
+
+int run_cli(int argc, char* argv[]) {
     const std::vector<std::string> raw_arguments(argv + 1, argv + argc);
     std::string option_error;
     std::optional<CliOptions> parsed_options =
@@ -1141,4 +1183,15 @@ int main(int argc, char* argv[]) {
     print_usage(std::cerr);
 
     return 2;
+}
+
+} // namespace
+
+int main(int argc, char* argv[]) {
+    try {
+        return run_cli(argc, argv);
+    } catch (const std::bad_alloc&) {
+        std::cerr << "error: out of memory while processing the request\n";
+        return 1;
+    }
 }

@@ -139,6 +139,13 @@ build/saofara --protocol=jsonl
 - `main` must take no parameters and return `i32` or unit.
 - Runtime limits: 1024 call frames, 10,000,000 execution steps and 1 MiB per
   JSONL request line.
+- Compiler resource limits default to 8 MiB of source, 1,048,576 tokens,
+  1,048,576 AST nodes, 512 levels of parser and semantic nesting, and the IR
+  limits in `include/saofara/support/limits.hpp`.
+- Native execution defaults to a 10-second timeout, 5-second CPU limit and
+  256 MiB memory limit. `NativeExecutionOptions` exposes the policy. Native
+  process launch is shell-free and timeout cleanup uses process groups on POSIX
+  and job objects on Windows.
 - String escapes decoded by the implementation: `\n`, `\r`, `\t`, `\0`, `\\`, `\"`.
   Unknown escapes keep the escaped character.
 
@@ -146,15 +153,15 @@ build/saofara --protocol=jsonl
 
 Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
 
-- `SAO-LEX-001..003`
-- `SAO-PARSE-001..005`
-- `SAO-SEM-001..003`
+- `SAO-LEX-001..005`
+- `SAO-PARSE-001..007`
+- `SAO-SEM-001..004`
 - `SAO-TYPE-001..011`
 - `SAO-NUM-001..007`
 - `SAO-OWN-001..015`
 - `SAO-RUN-001..005`
 - `SAO-VER-001..002`
-- `SAO-IR-001..003`
+- `SAO-IR-001..004`
 - `SAO-AGENT-001..008`
 
 Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.

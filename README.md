@@ -198,7 +198,11 @@ Implemented rules:
   to globals declared before it. A function called during initialization that
   reads a not-yet-initialized global produces a runtime error.
 - `main` must have no parameters and return `i32` or unit.
-- The runtime limit is 1024 nested calls and 10,000,000 execution steps.
+- The interpreter limits execution to 1024 nested calls and 10,000,000 steps.
+- Native execution defaults to a 10-second wall-clock timeout, a 5-second CPU
+  limit and a 256 MiB address-space limit. The API exposes
+  `NativeExecutionOptions`; the CLI uses the safe defaults. These limits are
+  resource guards, not a sandbox.
 - String escapes decoded by the implementation are `\n`, `\r`, `\t`, `\0`,
   `\\` and `\"`. Unknown escapes keep the escaped character.
 
@@ -207,15 +211,15 @@ Implemented rules:
 Diagnostics use stable identifiers and include severity, source location,
 phase and an explanation. The implemented registries are:
 
-- `SAO-LEX-001..003`: lexical errors;
-- `SAO-PARSE-001..005`: syntax errors;
-- `SAO-SEM-001..003`: declarations, scopes and entry point;
+- `SAO-LEX-001..005`: lexical errors and source/token limits;
+- `SAO-PARSE-001..007`: syntax errors, nesting and AST limits;
+- `SAO-SEM-001..004`: declarations, scopes, entry point and depth limits;
 - `SAO-TYPE-001..011`: type checking, return checking and contract validity;
 - `SAO-NUM-001..007`: numeric validation;
 - `SAO-RUN-001..005`: runtime failures, including contract violations;
 - `SAO-OWN-001..015`: ownership transfer, borrow checking and reference safety;
 - `SAO-VER-001..002`: contract verification status and violations;
-- `SAO-IR-001..003`: IR lowering and validation failures;
+- `SAO-IR-001..004`: IR lowering, validation and resource limits;
 - `SAO-AGENT-001..008`: machine protocol requests, transport and operation errors.
 
 ## Repository layout

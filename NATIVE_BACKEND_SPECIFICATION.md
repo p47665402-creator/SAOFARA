@@ -159,17 +159,25 @@ saofara --run-native FILE
 ```
 
 `--emit-llvm` prints the textual LLVM module. `--emit-object` and `--emit-exe`
-invoke `clang` and write the requested artifact. `--run-native` compiles a
-temporary executable and returns its exact exit status, including `127` and
-`128`; process start failures and terminating signals are reported as backend
-errors.
+invoke `clang` without a shell and pass every argument separately. Output paths
+containing spaces or quotes are therefore data, not shell syntax. The compiler
+uses a 60-second timeout, 60-second CPU limit and 1 GiB memory limit for the
+clang process.
+
+`--run-native` compiles a temporary executable and returns its exact exit status,
+including `127` and `128`. Native execution defaults to a 10-second wall-clock
+timeout, a 5-second CPU limit and a 256 MiB address-space limit. On timeout the
+process group receives `SIGTERM`, then `SIGKILL` after a 250 ms grace period.
+The `NativeExecutionOptions` API overrides these values. Process start failures,
+timeouts and terminating signals are reported as backend errors.
 
 Temporary LLVM sources and executables are created in a fresh per-invocation
 directory with owner-only permissions. The directory is removed after the
 command completes.
 
-All four commands run semantic analysis, lowering, validation, optimization and
-validation again before code generation.
+All four commands run semantic analysis, lowering, validation, optimization,
+validation after every optimizer pass and a final validation before LLVM
+emission. These are resource guards and integrity checks, not a sandbox.
 
 ## 10. Tests
 
@@ -187,7 +195,10 @@ The native backend test suite covers:
 - overflow, division-by-zero and remainder-by-zero traps;
 - preconditions and postconditions, including native contract traps;
 - object emission;
-- differential execution against the reference interpreter.
+- differential execution against the reference interpreter;
+- native timeout enforcement and process cleanup;
+- object emission to paths containing spaces and quotes;
+- rejection of invalid SAO-IR before LLVM emission.
 
 The CMake test target `saofara_backend_tests` is built only when the backend is
 enabled and `clang` is available.
