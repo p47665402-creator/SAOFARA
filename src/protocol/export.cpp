@@ -70,6 +70,7 @@ namespace {
         case ir::InstructionKind::ArrayGet: return "array_get";
         case ir::InstructionKind::Struct: return "struct";
         case ir::InstructionKind::Field: return "field";
+        case ir::InstructionKind::EnumConstruct: return "enum_construct";
         case ir::InstructionKind::Phi: return "phi";
     }
 
