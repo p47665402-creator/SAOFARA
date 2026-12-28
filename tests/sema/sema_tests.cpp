@@ -369,13 +369,13 @@ fn main() -> i32 {
     );
 
     expect_error(
-        "fn main() -> i32 { let value: f32 = 1e40 as f32; return 0; }",
+        "fn main() -> i32 { let value: f32 = 340282400000000000000000000000000000000.0 as f32; return 0; }",
         "SAO-NUM-001",
         "constant f64-to-f32 overflow"
     );
 
     expect_error(
-        "fn main() -> i32 { let value: i32 = 1e40 as i32; return 0; }",
+        "fn main() -> i32 { let value: i32 = 10000000000000000000000000000000000000000.0 as i32; return 0; }",
         "SAO-NUM-001",
         "constant large float-to-integer overflow"
     );
