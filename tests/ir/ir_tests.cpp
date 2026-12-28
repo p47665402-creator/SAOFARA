@@ -1859,6 +1859,40 @@ fn main() -> i32 {
     );
 }
 
+void test_enum_match_lowering() {
+    require_optimizer_preserves(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn main() -> i32 {
+    let shape: Shape = Shape::Circle(6);
+    return match shape {
+        Shape::Circle(radius) => radius * radius,
+        Shape::Rect(width, height) => width + height,
+        Shape::Empty => 0,
+    };
+}
+)", "enum match CFG lowering and phi merge");
+
+    require_optimizer_preserves(R"(
+enum Shape {
+    Circle(i32),
+    Empty,
+}
+
+fn main() -> i32 {
+    let shape: Shape = Shape::Empty;
+    return match shape {
+        Shape::Circle(radius) => radius,
+        _ => 23,
+    };
+}
+)", "enum match wildcard fallback");
+}
+
 } // namespace
 
 int main() {
@@ -1874,6 +1908,7 @@ int main() {
     test_struct_lowering();
     test_enum_metadata_lowering();
     test_enum_construction_lowering();
+    test_enum_match_lowering();
     test_deterministic_dump();
     test_invalid_modules();
     test_constant_folding_and_dce();
