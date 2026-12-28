@@ -865,8 +865,19 @@ void SemanticAnalyzer::check_global(
     resolve_declared_type(
         declaration.type,
         declaration.name_span,
-        false
+        true
     );
+    if (types::is_aggregate(declaration.type.kind) &&
+        declaration.type.kind != TypeKind::Enum) {
+        error(
+            diagnostics::type_codes::invalid_operation,
+            diagnostics::Phase::TypeChecking,
+            "aggregate variables other than enums are not supported at global scope",
+            declaration.name_span,
+            "Global values may use enum types; structs, tuples and arrays " 
+            "remain restricted to function parameters, returns and local variables."
+        );
+    }
     if (types::is_reference(declaration.type.kind)) {
         error(
             diagnostics::ownership_codes::reference_escape,

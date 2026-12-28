@@ -130,6 +130,7 @@ public:
         emit_trap_functions();
         emit_array_load_helpers();
         emit_load_helpers();
+        emit_enum_global_load_helpers();
         emit_arithmetic_helpers();
         emit_enum_payload_helpers();
 
@@ -486,7 +487,7 @@ private:
                 out_ << '@' << symbol << " = internal global ptr null\n";
             } else {
                 out_ << '@' << symbol << " = internal global "
-                     << llvm_type(global.type.kind) << " zeroinitializer\n";
+                     << llvm_type(global.type) << " zeroinitializer\n";
             }
 
             out_ << '@' << initialized_symbol(symbol)
@@ -663,6 +664,28 @@ private:
 
         for (const TypeKind kind : kinds) {
             emit_load_helper(kind);
+        }
+    }
+
+    void emit_enum_global_load_helpers() {
+        for (const ir::EnumDefinition& definition : module_.enums) {
+            Type enum_type{TypeKind::Enum};
+            enum_type.enum_name = definition.name;
+            const std::string type = llvm_type(enum_type);
+            const std::string helper = "sao_load_enum_" + sanitize(definition.name);
+
+            out_ << "define internal " << type << " @" << helper
+                 << "(ptr %data, ptr %initialized) {\n";
+            out_ << "entry:\n";
+            out_ << "  %init = load i1, ptr %initialized\n";
+            out_ << "  br i1 %init, label %ok, label %trap\n";
+            out_ << "trap:\n";
+            out_ << "  call void @sao_trap_uninitialized_global()\n";
+            out_ << "  unreachable\n";
+            out_ << "ok:\n";
+            out_ << "  %value = load " << type << ", ptr %data\n";
+            out_ << "  ret " << type << " %value\n";
+            out_ << "}\n\n";
         }
     }
 
@@ -1651,6 +1674,17 @@ private:
                     return;
                 }
 
+                if (instruction.type.kind == TypeKind::Enum) {
+                    const std::string helper =
+                        "sao_load_enum_" + sanitize(instruction.type.enum_name);
+                    out_ << "  " << reg(instruction.result) << " = call "
+                         << llvm_type(instruction.type) << " @" << helper
+                         << "(ptr @" << symbol << ", ptr @"
+                         << initialized_symbol(symbol) << ")\n";
+                    operands_[instruction.result] = reg(instruction.result);
+                    return;
+                }
+
                 const std::string suffix = load_suffix(instruction.type.kind);
 
                 if (suffix.empty()) {
@@ -1676,7 +1710,7 @@ private:
                 out_ << "  store "
                      << typed_operand(
                             instruction.operands[0],
-                            instruction.type.kind
+                            instruction.type
                         )
                      << ", ptr @" << symbol << '\n';
                 out_ << "  store i1 true, ptr @"
