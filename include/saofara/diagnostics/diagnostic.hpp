@@ -150,6 +150,7 @@ inline constexpr std::string_view remainder_by_zero = "SAO-NUM-004";
 inline constexpr std::string_view invalid_literal_range = "SAO-NUM-005";
 inline constexpr std::string_view invalid_type_combination = "SAO-NUM-006";
 inline constexpr std::string_view invalid_float_operation = "SAO-NUM-007";
+inline constexpr std::string_view conversion_failed = "SAO-NUM-008";
 
 } // namespace numeric_codes
 
