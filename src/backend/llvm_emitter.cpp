@@ -1134,7 +1134,7 @@ private:
 
                 out_ << "  " << reg(instruction.result)
                      << " = add i32 0, "
-                     << instruction.literal.unsigned_integer << '\\n';
+                     << instruction.literal.unsigned_integer << '\n';
                 operands_[instruction.result] = reg(instruction.result);
                 return;
             }
