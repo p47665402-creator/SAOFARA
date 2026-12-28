@@ -71,6 +71,8 @@ namespace {
         case ir::InstructionKind::Struct: return "struct";
         case ir::InstructionKind::Field: return "field";
         case ir::InstructionKind::EnumConstruct: return "enum_construct";
+        case ir::InstructionKind::EnumTag: return "enum_tag";
+        case ir::InstructionKind::EnumPayload: return "enum_payload";
         case ir::InstructionKind::Phi: return "phi";
     }
 
