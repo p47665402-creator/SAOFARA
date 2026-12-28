@@ -41,6 +41,7 @@ enum class TokenType {
     Move,
     Requires,
     Ensures,
+    As,
 
     // Arithmetic operators
     Plus,
@@ -115,6 +116,7 @@ token_type_name(TokenType type) noexcept {
         case TokenType::Move: return "Move";
         case TokenType::Requires: return "Requires";
         case TokenType::Ensures: return "Ensures";
+        case TokenType::As: return "As";
         case TokenType::Plus: return "Plus";
         case TokenType::Minus: return "Minus";
         case TokenType::Star: return "Star";
