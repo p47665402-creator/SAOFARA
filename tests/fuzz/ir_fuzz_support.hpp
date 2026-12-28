@@ -49,7 +49,7 @@ inline ir::Type fuzz_type(std::uint8_t selector) {
 }
 
 inline ir::InstructionKind instruction_kind(std::uint8_t selector) {
-    static constexpr std::array<ir::InstructionKind, 19> kinds{
+    static constexpr std::array<ir::InstructionKind, 21> kinds{
         ir::InstructionKind::Constant,
         ir::InstructionKind::Unary,
         ir::InstructionKind::Binary,
@@ -67,6 +67,8 @@ inline ir::InstructionKind instruction_kind(std::uint8_t selector) {
         ir::InstructionKind::Struct,
         ir::InstructionKind::Field,
         ir::InstructionKind::EnumConstruct,
+        ir::InstructionKind::EnumTag,
+        ir::InstructionKind::EnumPayload,
         ir::InstructionKind::Phi,
         ir::InstructionKind::Constant,
     };
