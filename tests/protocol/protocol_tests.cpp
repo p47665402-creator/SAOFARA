@@ -324,7 +324,7 @@ void test_ir_export() {
         "IR export must list globals"
     );
     require(
-        text.find("\\"enum_construct\\"") != std::string::npos,
+        text.find("\"enum_construct\"") != std::string::npos,
         "IR export must expose enum construction instructions"
     );
     require(
