@@ -40,6 +40,12 @@ Lowerer::Lowerer(const ast::Program& program)
     : program_(program) {
     module_.source_name = program_.source_name;
 
+    std::vector<std::string> enum_names;
+    enum_names.reserve(program_.enums.size());
+    for (const auto& declaration : program_.enums) {
+        enum_names.push_back(declaration.name);
+    }
+
     for (const auto& declaration : program_.enums) {
         EnumDefinition definition;
         definition.name = declaration.name;
@@ -48,7 +54,25 @@ Lowerer::Lowerer(const ast::Program& program)
         for (const auto& variant : declaration.variants) {
             EnumVariant lowered_variant;
             lowered_variant.name = variant.name;
-            lowered_variant.payload_types = variant.payload_types;
+            lowered_variant.payload_types.reserve(variant.payload_types.size());
+
+            for (Type payload_type : variant.payload_types) {
+                // The parser represents named types as Struct until semantic
+                // resolution. Enum payload declarations must use the resolved
+                // enum identity in IR, otherwise a value of Inner cannot match
+                // the still-unresolved Struct(Inner) payload metadata.
+                if (payload_type.kind == TypeKind::Struct &&
+                    !payload_type.struct_name.empty() &&
+                    std::find(enum_names.begin(), enum_names.end(),
+                              payload_type.struct_name) != enum_names.end()) {
+                    payload_type.kind = TypeKind::Enum;
+                    payload_type.enum_name = payload_type.struct_name;
+                    payload_type.struct_name.clear();
+                }
+
+                lowered_variant.payload_types.push_back(std::move(payload_type));
+            }
+
             lowered_variant.span = variant.span;
             definition.variants.push_back(std::move(lowered_variant));
         }
