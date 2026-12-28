@@ -65,7 +65,7 @@ void test_empty_source() {
 }
 
 void test_keywords() {
-    Lexer lexer("let mut fn struct return if else while true false");
+    Lexer lexer("let mut fn struct return if else while true false as");
     const auto tokens = lexer.tokenize();
 
     const std::vector<TokenType> expected = {
@@ -79,6 +79,7 @@ void test_keywords() {
         TokenType::While,
         TokenType::True,
         TokenType::False,
+        TokenType::As,
         TokenType::EndOfFile
     };
 
@@ -93,6 +94,15 @@ void test_keywords() {
             "Keyword token mismatch at index " + std::to_string(i)
         );
     }
+}
+
+void test_as_is_reserved_keyword() {
+    Lexer lexer("as as_value");
+    const auto tokens = lexer.tokenize();
+    require(tokens.size() == 3, "Unexpected as keyword token count.");
+    expect_token(tokens, 0, TokenType::As, "as");
+    expect_token(tokens, 1, TokenType::Identifier, "as_value");
+    expect_token(tokens, 2, TokenType::EndOfFile, "");
 }
 
 void test_unreserved_words_are_identifiers() {
@@ -577,6 +587,7 @@ void test_resource_limits() {
 int main() {
     test_empty_source();
     test_keywords();
+    test_as_is_reserved_keyword();
     test_unreserved_words_are_identifiers();
     test_identifiers();
     test_numeric_literals();

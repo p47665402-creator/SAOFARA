@@ -74,6 +74,12 @@ struct MoveExpr {
     SourceSpan name_span{};
 };
 
+struct CastExpr {
+    ExprPtr operand;
+    Type target_type{TypeKind::Invalid};
+    SourceSpan as_span{};
+};
+
 struct UnaryExpr {
     TokenType op = TokenType::Invalid;
     ExprPtr operand;
@@ -183,6 +189,7 @@ struct Expr {
         IdentifierExpr,
         BorrowExpr,
         MoveExpr,
+        CastExpr,
         UnaryExpr,
         BinaryExpr,
         CallExpr,

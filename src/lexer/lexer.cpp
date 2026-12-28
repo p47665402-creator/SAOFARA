@@ -182,6 +182,7 @@ TokenType Lexer::identifier_type(
     if (identifier == "move") return TokenType::Move;
     if (identifier == "requires") return TokenType::Requires;
     if (identifier == "ensures") return TokenType::Ensures;
+    if (identifier == "as") return TokenType::As;
 
     return TokenType::Identifier;
 }
