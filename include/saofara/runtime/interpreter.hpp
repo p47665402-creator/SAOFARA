@@ -46,6 +46,10 @@ private:
     void initialize_globals();
 
     Value eval(ast::Expr& expression);
+    [[nodiscard]] Value eval_cast(
+        ast::Expr& expression,
+        ast::CastExpr& cast
+    );
     [[nodiscard]] Value eval_unary(
         ast::Expr& expression,
         ast::UnaryExpr& unary

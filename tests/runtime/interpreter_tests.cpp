@@ -264,6 +264,107 @@ fn main() -> i32 {
     );
 }
 
+
+void test_runtime_numeric_conversions() {
+    expect_exit(R"(
+fn widen(value: i8) -> i32 { return value as i32; }
+fn main() -> i32 { return widen(42); }
+)", 42, "runtime signed integer widening");
+
+    expect_exit(R"(
+fn narrow(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return narrow(42) as i32; }
+)", 42, "runtime checked integer narrowing");
+
+    expect_exit(R"(
+fn to_float(value: i64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let rounded: f32 = to_float(16777217);
+    if rounded == 16777216.0 { return 7; }
+    return 0;
+}
+)", 7, "runtime integer to f32 rounding");
+
+    expect_exit(R"(
+fn to_integer(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 {
+    if to_integer(3.9) == 3 && to_integer(-3.9) == -3 { return 8; }
+    return 0;
+}
+)", 8, "runtime float truncation toward zero");
+
+    expect_exit(R"(
+fn narrow(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let single: f32 = narrow(1.5);
+    let wide: f64 = single as f64;
+    if wide == 1.5 { return 9; }
+    return 0;
+}
+)", 9, "runtime float narrowing and widening");
+
+    expect_runtime_error(R"(
+fn convert(value: i32) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(-1) as i32; }
+)", "SAO-NUM-008", "negative signed-to-unsigned conversion");
+
+    expect_runtime_error(R"(
+fn convert(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(128) as i32; }
+)", "SAO-NUM-008", "runtime integer narrowing overflow");
+
+    expect_runtime_error(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(2147483648.0); }
+)", "SAO-NUM-008", "runtime float-to-integer overflow");
+
+    expect_runtime_error(R"(
+fn convert(value: f64) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(-0.5) as i32; }
+)", "SAO-NUM-008", "negative float-to-unsigned conversion");
+
+    expect_runtime_error(R"(
+fn convert(value: f64) -> i64 { return value as i64; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let nan: f64 = zero / zero;
+    return convert(nan) as i32;
+}
+)", "SAO-NUM-008", "NaN-to-integer conversion");
+
+
+    expect_exit(R"(
+fn convert(value: u64) -> u64 { return value as u64; }
+fn main() -> i32 {
+    let converted: u64 = convert(18446744073709551615);
+    if converted == 18446744073709551615 { return 10; }
+    return 0;
+}
+)", 10, "runtime unsigned 64-bit identity conversion");
+
+    expect_runtime_error(R"(
+fn convert(value: u64) -> i64 { return value as i64; }
+fn main() -> i32 { return convert(9223372036854775808) as i32; }
+)", "SAO-NUM-008", "unsigned-to-signed runtime overflow");
+
+    expect_runtime_error(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let infinity: f64 = 1.0 / zero;
+    return convert(infinity);
+}
+)", "SAO-NUM-008", "infinity-to-integer conversion");
+
+    expect_runtime_error(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let huge: f64 = 400000000000000000000000000000000000000.0;
+    return convert(huge) as i32;
+}
+)", "SAO-NUM-008", "finite float narrowing overflow");
+}
+
 void test_functions_and_recursion() {
     expect_exit(R"(
 fn factorial(n: i32) -> i32 {
@@ -822,6 +923,7 @@ int main() {
     test_arithmetic();
     test_contextual_literals();
     test_floating_point();
+    test_runtime_numeric_conversions();
     test_functions_and_recursion();
     test_control_flow_and_scopes();
     test_globals_and_strings();
