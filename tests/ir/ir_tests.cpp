@@ -663,6 +663,36 @@ fn main() -> i32 {
                 extracted_dump.find("enum.payload") != std::string::npos,
             "IR dump must expose enum tag and checked payload extraction.");
 
+    owner->terminator.value = payload.result;
+    const auto executed = ir_test::evaluate(program.module);
+    require(executed.ok && executed.exit_code == 7,
+            "IR evaluator must construct an enum and extract its payload.");
+
+    auto mismatched_payload = program.module;
+    auto* mismatched_function =
+        mismatched_payload.find_function("main");
+    require(mismatched_function != nullptr,
+            "Mismatched-tag test function must exist.");
+    bool changed_variant = false;
+    for (auto& block : mismatched_function->blocks) {
+        for (auto& instruction : block.instructions) {
+            if (instruction.kind ==
+                saofara::ir::InstructionKind::EnumPayload) {
+                instruction.symbol = "Rect";
+                changed_variant = true;
+                break;
+            }
+        }
+        if (changed_variant) {
+            break;
+        }
+    }
+    require(changed_variant, "Payload extraction must exist for mismatch test.");
+    const auto mismatch_result = ir_test::evaluate(mismatched_payload);
+    require(!mismatch_result.ok &&
+                mismatch_result.error.find("tag mismatch") != std::string::npos,
+            "IR evaluator must trap when payload extraction uses the wrong tag.");
+
     auto invalid_payload = program.module;
     auto* invalid_function = invalid_payload.find_function("main");
     require(invalid_function != nullptr,
