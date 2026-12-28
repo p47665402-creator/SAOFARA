@@ -363,6 +363,7 @@ private:
             case saofara::ir::InstructionKind::ArrayGet:
             case saofara::ir::InstructionKind::Struct:
             case saofara::ir::InstructionKind::Field:
+            case saofara::ir::InstructionKind::EnumConstruct:
                 fail("aggregate instructions are not supported by this evaluator");
                 return std::nullopt;
             case saofara::ir::InstructionKind::Phi:
