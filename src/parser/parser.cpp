@@ -1152,6 +1152,15 @@ ast::ExprPtr Parser::parse_primary() {
 }
 
 ast::ExprPtr Parser::parse_atom() {
+    if (match(lexer::TokenType::Match)) {
+        ast::MatchExpr match_expression = parse_match();
+        const support::SourceSpan span = match_expression.span;
+
+        return make_expr(
+            ast::Expr{span, std::move(match_expression)}
+        );
+    }
+
     if (match(lexer::TokenType::IntegerLiteral)) {
         const lexer::Token token = previous();
 
@@ -1366,6 +1375,154 @@ ast::ExprPtr Parser::parse_atom() {
         "Expressions are literals, identifiers, function calls, unary "
         "operations, binary operations or parenthesized expressions."
     );
+}
+
+ast::MatchExpr Parser::parse_match() {
+    DepthGuard guard(*this, previous().span);
+    const lexer::Token match_token = previous();
+
+    ast::MatchExpr match_expression;
+    match_expression.match_span = match_token.span;
+
+    if (check(lexer::TokenType::LeftBrace)) {
+        fail(
+            diagnostics::parse_codes::expected_expression,
+            "expected an expression after 'match', found '{'",
+            current().span,
+            "Match expressions inspect a value: 'match value { pattern => expression }'."
+        );
+    }
+
+    match_expression.scrutinee = parse_expression();
+
+    consume(
+        lexer::TokenType::LeftBrace,
+        "expected '{' after the matched expression",
+        "Match expressions list arms in braces: "
+        "'match value { pattern => expression, ... }'."
+    );
+
+    if (check(lexer::TokenType::RightBrace)) {
+        fail(
+            diagnostics::parse_codes::invalid_declaration,
+            "match expression must declare at least one arm",
+            current().span,
+            "Add at least one 'pattern => expression' arm."
+        );
+    }
+
+    while (true) {
+        ast::MatchArm arm;
+        arm.pattern = parse_pattern();
+
+        const lexer::Token arrow = consume(
+            lexer::TokenType::FatArrow,
+            "expected '=>' after a match pattern",
+            "Match arms use the form 'pattern => expression'."
+        );
+        arm.arrow_span = arrow.span;
+        arm.body = parse_expression();
+        arm.span = support::SourceSpan{
+            arm.pattern->span.start,
+            arm.body->span.end
+        };
+        match_expression.arms.push_back(std::move(arm));
+
+        if (!match(lexer::TokenType::Comma)) {
+            break;
+        }
+
+        if (check(lexer::TokenType::RightBrace)) {
+            break;
+        }
+    }
+
+    const lexer::Token& closing = consume(
+        lexer::TokenType::RightBrace,
+        "expected '}' after match arms",
+        "Close the match expression with '}'."
+    );
+
+    match_expression.span = support::SourceSpan{
+        match_token.span.start,
+        closing.span.end
+    };
+    return match_expression;
+}
+
+ast::PatternPtr Parser::parse_pattern() {
+    DepthGuard guard(*this, current().span);
+    consume_node(current().span);
+
+    if (!check(lexer::TokenType::Identifier)) {
+        fail(
+            diagnostics::parse_codes::expected_token,
+            "expected a pattern, found " + describe(current()),
+            current().span,
+            "Patterns are '_', a binding name, or an enum variant such as "
+            "'Shape::Circle(r)'."
+        );
+    }
+
+    const lexer::Token name = advance();
+    auto pattern = std::make_unique<ast::Pattern>();
+    pattern->span = name.span;
+    pattern->name_span = name.span;
+
+    if (name.lexeme == "_") {
+        if (check(lexer::TokenType::ColonColon)) {
+            fail(
+                diagnostics::parse_codes::unexpected_token,
+                "'_' cannot be used as an enum name in a pattern",
+                name.span,
+                "Use '_' alone as a wildcard pattern, or name an enum such as "
+                "'Shape::Circle(r)'."
+            );
+        }
+
+        pattern->kind = ast::Pattern::Kind::Wildcard;
+        return pattern;
+    }
+
+    if (match(lexer::TokenType::ColonColon)) {
+        pattern->kind = ast::Pattern::Kind::Variant;
+        pattern->name = name.lexeme;
+        pattern->name_span = name.span;
+        pattern->variant = parse_identifier("variant name");
+
+        const lexer::Token variant_token = previous();
+        pattern->variant_span = variant_token.span;
+        pattern->span = support::SourceSpan{
+            name.span.start,
+            variant_token.span.end
+        };
+
+        if (match(lexer::TokenType::LeftParen)) {
+            if (!check(lexer::TokenType::RightParen)) {
+                do {
+                    pattern->subpatterns.push_back(parse_pattern());
+                } while (match(lexer::TokenType::Comma));
+            }
+
+            const lexer::Token& closing = consume(
+                lexer::TokenType::RightParen,
+                "expected ')' after variant pattern arguments",
+                "Variant patterns list one pattern per payload, such as "
+                "'Shape::Rect(w, h)'."
+            );
+
+            pattern->span = support::SourceSpan{
+                name.span.start,
+                closing.span.end
+            };
+        }
+
+        return pattern;
+    }
+
+    pattern->kind = ast::Pattern::Kind::Binding;
+    pattern->name = name.lexeme;
+    return pattern;
 }
 
 std::size_t Parser::parse_size_literal(

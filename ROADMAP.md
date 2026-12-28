@@ -2,7 +2,7 @@
 
 Status: active
 Baseline: SAOFARA 0.1.0
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## 1. How To Read This Roadmap
 
@@ -60,7 +60,7 @@ match its observable behavior.
 | Area | Available now | Still missing | Target |
 | --- | --- | --- | --- |
 | Memory safety | move-only `str`, `&str`, `&mut str`, lexical lifetimes | explicit lifetimes, allocation, drop, unsafe blocks, raw pointers | M4, M10 |
-| Data types | primitives, `str`, `bool`, `unit`, `&str`, `&mut str`, tuples, arrays, structs | enums, ADTs, pattern matching, function types | M6 |
+| Data types | primitives, tuples, arrays, structs, enum declarations, enum construction, checked `match` in the reference interpreter | SAO-IR and LLVM enum/match execution, function types | M6 |
 | Abstraction | functions, contracts | generics, traits, inference, explicit conversions, compile-time evaluation | M7 |
 | Program structure | single translation unit | modules, imports, visibility, modular compilation, module cache | M8 |
 | Errors and effects | traps, contracts | error values, propagation, recovery, panic policy, effects, async | M9 |
@@ -192,10 +192,25 @@ Implementation notes:
 
 ### M6. Composite Data Types and Pattern Matching
 
-Status: in progress. Tuple types, fixed-size arrays and nominal structs,
-aggregate literals, zero-based field and index access, SAO-IR aggregate
-instructions, interpreter support and LLVM lowering are implemented.
-Enumerations and pattern matching remain.
+Status: in progress. Tuple types, fixed-size arrays and nominal structs are
+implemented across the interpreter, SAO-IR and LLVM. Enum declarations,
+variant construction, `match` parsing, exhaustiveness/reachability/type checks,
+and enum/match execution in the reference interpreter are implemented on the
+current M6 feature branch. SAO-IR enum-definition metadata is now carried from the AST into the module,
+validated for unique names and supported payload types, shown in IR dumps, and
+included in protocol inspection/module export. `enum.construct` is now emitted
+for variant expressions, checked by the IR validator, printed in dumps, retained
+as a non-removable operation by the optimizer, and included in the fuzz
+instruction corpus. Focused lowering tests cover unit, single-payload and
+multi-payload variants. `enum.tag` and checked `enum.payload` instructions are
+now defined, validated against enum metadata, printed, exported by the protocol,
+and included in fuzz generation. Payload extraction traps on a runtime tag
+mismatch. The focused IR test evaluator now executes enum construction, tag reads
+and checked payload extraction, and traps on a mismatched runtime tag. The first
+SAO-IR `match` CFG lowering slice now emits tag comparisons, arm branches,
+payload bindings for top-level variant patterns, wildcard/binding catch-alls and
+`phi` result merges. Recursive nested-pattern lowering, production runtime
+integration, LLVM representation and native/interpreter differential tests remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
 guarantees.
@@ -210,8 +225,13 @@ Scope:
 - ~~structures, field access and construction~~ (implemented: nominal structs,
   named-field construction, nested field access, copy-only fields and
   whole-struct reassignment; field assignment remains future work);
-- enumerations and algebraic data types;
-- pattern matching with exhaustiveness and reachability checks;
+- ~~enum declarations, variant construction and semantic validation~~ (implemented for copyable payload types);
+- ~~`match` parsing, nested patterns, bindings, exhaustiveness and reachability checks~~ (implemented);
+- ~~reference-interpreter execution of enum construction and `match`~~ (implemented);
+- SAO-IR enum representation, construction, tag/payload extraction and initial top-level match control-flow lowering (recursive nested patterns remain);
+- IR validation and execution for enum instructions and match control flow;
+- LLVM representation and lowering for enum construction, payload extraction and match branches;
+- native/interpreter differential tests for nested patterns, payloads and all variants;
 - ~~aggregate values in SAO-IR~~ (implemented as `tuple`, `extract`, `array`,
   `array.get`, `struct` and `field`);
 - ~~aggregate lowering to LLVM and the reference interpreter~~ (implemented for
@@ -580,14 +600,21 @@ the same vocabulary: implemented, partial, planned or decision required.
 
 Ordered by dependency and risk:
 
-1. Define the JSON diagnostic schema and add `--diagnostics-format=json` with
-   schema fixtures.
-2. Add golden SAO-IR fixtures for every 0.1.0 grammar construct and remaining
-   dominance/phi edge cases.
-3. Add property-based tests for the type checker and ownership state merging.
-4. Establish the 1.0 conformance corpus structure before adding composite types.
-5. Define the first standard-library module interfaces only after M6-M10
-   ownership and allocation rules are settled.
+1. Complete M6 step 3 across every IR consumer: add typed construction/tag/
+   payload instructions in `ir.hpp`; lower variants and `match` CFGs in
+   `lowerer.cpp`; validate instructions in `validator.cpp`; preserve them in
+   `optimizer.cpp`; export them in `protocol/export.cpp`; and extend
+   `tests/ir/ir_eval.hpp` plus `tests/fuzz/ir_fuzz_support.hpp`. Enum-definition
+   metadata, payload validation, textual declarations, protocol export and
+focused metadata/inspection tests are now present.
+2. Complete M6 step 4: add LLVM enum type definitions and lowering in
+   `llvm_emitter.cpp`, then add native/interpreter differential tests in
+   `tests/backend/llvm_backend_tests.cpp`.
+3. Add golden SAO-IR fixtures for aggregate and enum constructs, including
+   dominance and phi edge cases.
+4. Add property-based tests for the type checker and ownership state merging.
+5. Establish the 1.0 conformance corpus structure and define standard-library
+   interfaces only after M6-M10 ownership and allocation rules are settled.
 
 ## 9. Definition Of Done
 
@@ -608,7 +635,7 @@ A milestone is done only when:
 Until their milestones are reached:
 
 - explicit lifetime annotations and allocation before their milestones;
-- composite types before M6;
+- additional composite-type features outside the implemented M6 subset;
 - generics and traits before M7;
 - modules before M8;
 - async and effects before M9;

@@ -52,6 +52,7 @@ enum
 if
 else
 while
+match
 return
 true
 false
@@ -131,8 +132,32 @@ let unit: Shape = Shape::Empty();
 
 Variant payload types must be copyable non-reference values or nested
 aggregates, enums included. Enum recursion, enum globals and enum payloads that
-are references are not supported in version 0.1.0. Pattern matching over enum
-values is specified separately and is not part of version 0.1.0.
+are references are not supported in version 0.1.0.
+
+Enum values are inspected with a match expression:
+
+let area: i32 = match shape {
+    Shape::Circle(r) => r,
+    Shape::Rect(w, h) => w + h,
+    Shape::Empty => 0,
+};
+
+A match expression names one scrutinee, which must have an enum type, and lists
+one or more arms separated by commas. Each arm is a pattern followed by "=>" and
+a result expression. Patterns are:
+
+- a variant pattern `Enum::Variant`, optionally carrying one pattern per payload
+  in parentheses, such as `Shape::Rect(w, h)`;
+- a binding pattern, which is a bare identifier such as `other` that matches any
+  value and binds it under that name for the arm body;
+- the wildcard pattern `_`, which matches any value and binds nothing.
+
+Variant patterns name the enum explicitly; unqualified variant names are not
+patterns. A trailing comma is allowed after the last arm. The arms must cover
+every variant of the matched enum, either directly or with a binding or wildcard
+arm, and an arm that can never be selected is rejected. Pattern matching is
+implemented through semantic analysis in version 0.1.1; lowering to SAO-IR, the
+interpreter and the native backend follow in a later step.
 
 `&str` is an immutable string reference and `&mut str` is an exclusive mutable
 string reference. References are accepted as parameter types, local binding
@@ -233,7 +258,7 @@ move
 
 Operator precedence, from highest to lowest:
 
-1. Function calls and parentheses.
+1. Function calls, match expressions and parentheses.
 2. Unary operators, string borrows and ownership transfer.
 3. Multiplication, division and remainder.
 4. Addition and subtraction.
@@ -357,7 +382,8 @@ atom           = integer
                              | enum_construction ]
                | "(", expression, ")"
                | tuple_literal
-               | array_literal ;
+               | array_literal
+               | match_expression ;
 
 tuple_literal  = "(", expression, ",", expression,
                  { ",", expression }, ")" ;
@@ -372,6 +398,16 @@ field_init     = identifier, ":", expression ;
 call_suffix    = "(", [ arguments ], ")" ;
 
 enum_construction = "::", identifier, [ call_suffix ] ;
+
+match_expression = "match", expression, "{",
+                   match_arm, { ",", match_arm }, [ "," ], "}" ;
+
+match_arm      = pattern, "=>", expression ;
+
+pattern        = "_"
+               | identifier, "::", identifier,
+                 [ "(", [ pattern, { ",", pattern } ], ")" ]
+               | identifier ;
 
 arguments      = expression, { ",", expression } ;
 
@@ -486,7 +522,6 @@ The following features are not part of the initial grammar:
 - Contract declarations.
 - Effect declarations.
 - Async programming.
-- Pattern matching.
 
 These features require separate specifications before implementation.
 
@@ -508,6 +543,10 @@ non-normative choices:
 - Integer literals are checked against their expected type. The literal `128`
   is rejected for `i8`, while `-128` is accepted because the unary minus is
   applied to the mathematical magnitude.
+- Match expressions are parsed and type checked in version 0.1.1. The
+  interpreter, SAO-IR lowering and native backend do not lower match expressions
+  yet, so an executable program cannot contain one until the next milestone
+  step.
 - The reference runtime limits execution to 512 nested calls and 10,000,000
   steps. Integer overflow, underflow, division by zero and remainder by zero
   terminate execution with a runtime diagnostic.

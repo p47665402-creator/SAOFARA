@@ -40,7 +40,16 @@ both immutable `&str` and exclusive mutable `&mut str` references are supported.
 Tuple types, fixed-size arrays and nominal structs are supported for local
 variables, parameters and returns with zero-based field/index access and
 nesting; components are copyable non-reference values or nested aggregates in
-version 0.1.0.
+version 0.1.0. Enum declarations, variant construction, typed payload checking,
+`match` exhaustiveness/reachability checks and nested pattern execution are
+implemented in the M6 feature branch for the reference interpreter. SAO-IR enum metadata and validated `enum.construct` lowering are now present on
+`feat/m6-ir-lowering`; `enum.tag` and checked `enum.payload` are validated,
+printed and exported, with runtime tag mismatch specified to trap. The test IR evaluator executes enum construction and checked extraction; the
+the production compiler IR evaluator/runtime integration and LLVM/native support
+remain incomplete. Initial `match` CFG lowering supports top-level enum variant
+selection, binding/wildcard payload patterns, catch-all arms and `phi` result
+merges; recursive nested-pattern lowering remains incomplete. Protocol
+export includes enum declarations, payload signatures and extraction instructions.
 Borrows are checked with lexical lifetimes: moving or assigning a borrowed owner
 is rejected, conflicting borrows are rejected, references cannot escape through
 returns or globals, and reference bindings cannot be reassigned. Writes through
@@ -123,6 +132,11 @@ build/saofara --run-native --native-sandbox=required FILE
   dynamic out-of-bounds reads trap with `SAO-RUN-006`. Array globals and element
   assignment are not implemented. SAO-IR uses `array` and `array.get`; the
   LLVM backend emits `[N x T]` values and bounds-checked load helpers.
+- Enum declarations are `enum Name { Variant, Variant(Type, ...) }`. Variants
+  are constructed as `Name::Variant(...)`; `match` supports variant patterns,
+  nested subpatterns, bindings and `_`. The checker rejects invalid payloads,
+  non-exhaustive matches and unreachable arms. This subset currently runs only
+  in the reference interpreter; do not claim SAO-IR or native support.
 - Struct declarations are `struct Name { field: Type, ... }` with at least one
   unique field. Struct types are nominal. Literals are
   `Name { field: value, ... }`; fields are read as `value.field`. Every field

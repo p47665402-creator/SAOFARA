@@ -40,6 +40,22 @@ Lowerer::Lowerer(const ast::Program& program)
     : program_(program) {
     module_.source_name = program_.source_name;
 
+    for (const auto& declaration : program_.enums) {
+        EnumDefinition definition;
+        definition.name = declaration.name;
+        definition.span = declaration.span;
+
+        for (const auto& variant : declaration.variants) {
+            EnumVariant lowered_variant;
+            lowered_variant.name = variant.name;
+            lowered_variant.payload_types = variant.payload_types;
+            lowered_variant.span = variant.span;
+            definition.variants.push_back(std::move(lowered_variant));
+        }
+
+        module_.enums.push_back(std::move(definition));
+    }
+
     for (const auto& global : program_.globals) {
         Global entry;
         entry.name = global.name;
@@ -638,6 +654,244 @@ void Lowerer::lower_while(const ast::WhileStmt& statement, Env& env) {
     env = std::move(header_env);
 }
 
+ValueId Lowerer::lower_match(
+    const ast::MatchExpr& expression,
+    Env& env,
+    Type result_type,
+    support::SourceSpan span
+) {
+    if (!expression.scrutinee || expression.arms.empty() ||
+        expression.scrutinee->type.kind != TypeKind::Enum) {
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "match expression has no valid enum scrutinee or arms",
+            span,
+            "IR lowering expects a semantically validated enum match."
+        );
+        return invalid_value;
+    }
+
+    const ValueId scrutinee = lower_expression(*expression.scrutinee, env);
+    if (scrutinee == invalid_value) {
+        return invalid_value;
+    }
+
+    const Type enum_type = expression.scrutinee->type;
+    const auto definition = std::find_if(
+        module_.enums.begin(),
+        module_.enums.end(),
+        [&](const EnumDefinition& item) {
+            return item.name == enum_type.enum_name;
+        }
+    );
+    if (definition == module_.enums.end()) {
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "match enum declaration was not found",
+            expression.scrutinee->span,
+            "Every match scrutinee must reference a declared enum."
+        );
+        return invalid_value;
+    }
+
+    struct ArmResult {
+        BlockId block = invalid_block;
+        ValueId value = invalid_value;
+    };
+    std::vector<ArmResult> completed_arms;
+    BlockId test_block = current_block_;
+
+    for (const auto& arm : expression.arms) {
+        current_block_ = test_block;
+        if (!arm.pattern || !arm.body || test_block == invalid_block) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "match arm is incomplete",
+                arm.span,
+                "Every match arm must contain a pattern and body."
+            );
+            return invalid_value;
+        }
+
+        const ast::Pattern& pattern = *arm.pattern;
+        ValueId condition = invalid_value;
+
+        if (pattern.kind == ast::Pattern::Kind::Wildcard ||
+            pattern.kind == ast::Pattern::Kind::Binding) {
+            condition = emit_bool_constant(true, pattern.span);
+        } else {
+            if (pattern.name != enum_type.enum_name ||
+                pattern.type.kind != TypeKind::Enum) {
+                error(
+                    diagnostics::ir_codes::lowering_failure,
+                    "match pattern enum does not match its scrutinee",
+                    pattern.span,
+                    "A variant pattern must refer to the scrutinee enum."
+                );
+                return invalid_value;
+            }
+
+            const auto variant = std::find_if(
+                definition->variants.begin(),
+                definition->variants.end(),
+                [&](const EnumVariant& item) {
+                    return item.name == pattern.variant;
+                }
+            );
+            if (variant == definition->variants.end()) {
+                error(
+                    diagnostics::ir_codes::lowering_failure,
+                    "match variant '" + pattern.variant + "' was not found",
+                    pattern.variant_span,
+                    "Every variant pattern must reference a declared enum variant."
+                );
+                return invalid_value;
+            }
+            if (variant->payload_types.size() != pattern.subpatterns.size()) {
+                error(
+                    diagnostics::ir_codes::lowering_failure,
+                    "match pattern payload arity does not match its variant",
+                    pattern.span,
+                    "A variant pattern must contain one subpattern per payload field."
+                );
+                return invalid_value;
+            }
+
+            const ValueId tag = create_value(types::make_type(TypeKind::U32));
+            Instruction read_tag;
+            read_tag.kind = InstructionKind::EnumTag;
+            read_tag.type = types::make_type(TypeKind::U32);
+            read_tag.result = tag;
+            read_tag.operands.push_back(scrutinee);
+            read_tag.span = pattern.span;
+            emit(std::move(read_tag));
+
+            const ValueId expected_tag = create_value(
+                types::make_type(TypeKind::U32)
+            );
+            Instruction tag_constant;
+            tag_constant.kind = InstructionKind::Constant;
+            tag_constant.type = types::make_type(TypeKind::U32);
+            tag_constant.result = expected_tag;
+            tag_constant.literal.kind =
+                ast::LiteralValue::Kind::UnsignedInteger;
+            tag_constant.literal.unsigned_integer = static_cast<std::uint64_t>(
+                std::distance(definition->variants.begin(), variant)
+            );
+            tag_constant.span = pattern.span;
+            emit(std::move(tag_constant));
+
+            condition = emit_binary(
+                lexer::TokenType::EqualEqual,
+                tag,
+                expected_tag,
+                types::make_type(TypeKind::Bool),
+                pattern.span
+            );
+        }
+
+        const BlockId arm_block = function().add_block(
+            next_block_name("match.arm")
+        );
+        const BlockId next_test = function().add_block(
+            next_block_name("match.next")
+        );
+        current_block_ = test_block;
+        emit_conditional_branch(condition, arm_block, next_test, pattern.span);
+
+        current_block_ = arm_block;
+        Env arm_env = env;
+
+        if (pattern.kind == ast::Pattern::Kind::Binding) {
+            arm_env[pattern.name] = Binding{
+                scrutinee, invalid_value, pattern.type
+            };
+        } else if (pattern.kind == ast::Pattern::Kind::Variant) {
+            for (std::size_t index = 0; index < pattern.subpatterns.size(); ++index) {
+                const ast::Pattern& subpattern = *pattern.subpatterns[index];
+                if (subpattern.kind == ast::Pattern::Kind::Wildcard) {
+                    continue;
+                }
+                if (subpattern.kind != ast::Pattern::Kind::Binding) {
+                    error(
+                        diagnostics::ir_codes::unsupported_construct,
+                        "nested enum pattern lowering is not implemented yet",
+                        subpattern.span,
+                        "Nested patterns are accepted by semantic analysis but "
+                        "require recursive short-circuit pattern lowering."
+                    );
+                    return invalid_value;
+                }
+
+                const ValueId payload = create_value(subpattern.type);
+                Instruction extract;
+                extract.kind = InstructionKind::EnumPayload;
+                extract.type = subpattern.type;
+                extract.result = payload;
+                extract.operands.push_back(scrutinee);
+                extract.symbol = pattern.variant;
+                extract.literal.kind =
+                    ast::LiteralValue::Kind::UnsignedInteger;
+                extract.literal.unsigned_integer = index;
+                extract.span = subpattern.span;
+                emit(std::move(extract));
+                arm_env[subpattern.name] = Binding{
+                    payload, invalid_value, subpattern.type
+                };
+            }
+        }
+
+        const ValueId arm_value = lower_expression(*arm.body, arm_env);
+        if (arm.body->type.kind != TypeKind::Unit &&
+            arm_value == invalid_value) {
+            return invalid_value;
+        }
+        if (current_block_ != invalid_block) {
+            completed_arms.push_back(ArmResult{current_block_, arm_value});
+        }
+        current_block_ = invalid_block;
+        test_block = next_test;
+    }
+
+    if (test_block != invalid_block) {
+        current_block_ = test_block;
+        terminate(Terminator{
+            TerminatorKind::Unreachable,
+            invalid_value,
+            invalid_block,
+            invalid_block,
+            invalid_value,
+            span,
+            {}
+        });
+    }
+
+    if (completed_arms.empty()) {
+        current_block_ = invalid_block;
+        return invalid_value;
+    }
+
+    const BlockId merge = function().add_block(next_block_name("match.end"));
+    std::vector<PhiIncoming> incoming;
+    incoming.reserve(completed_arms.size());
+    for (const auto& arm : completed_arms) {
+        current_block_ = arm.block;
+        emit_branch(merge, span);
+        if (result_type.kind != TypeKind::Unit) {
+            incoming.push_back(PhiIncoming{arm.value, arm.block});
+        }
+    }
+
+    current_block_ = merge;
+    if (result_type.kind == TypeKind::Unit) {
+        return invalid_value;
+    }
+    if (incoming.size() == 1) {
+        return incoming.front().value;
+    }
+    return emit_phi(result_type, std::move(incoming), span);
+}
+
 ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
     if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
         if (unary->operand && is_literal_expression(*unary->operand) &&
@@ -1030,6 +1284,102 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         return value;
     }
 
+    if (const auto* variant = std::get_if<ast::EnumVariantExpr>(
+            &expression.node)) {
+        if (expression.type.kind != TypeKind::Enum ||
+            expression.type.enum_name != variant->enum_name) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "enum variant has no resolved enum type",
+                expression.span,
+                "IR lowering expects semantic analysis to resolve the enum type."
+            );
+            return invalid_value;
+        }
+
+        const auto definition = std::find_if(
+            module_.enums.begin(),
+            module_.enums.end(),
+            [&](const EnumDefinition& item) {
+                return item.name == variant->enum_name;
+            }
+        );
+        if (definition == module_.enums.end()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "enum declaration '" + variant->enum_name + "' was not found",
+                variant->enum_span,
+                "Every enum construction must reference a module declaration."
+            );
+            return invalid_value;
+        }
+
+        const auto selected = std::find_if(
+            definition->variants.begin(),
+            definition->variants.end(),
+            [&](const EnumVariant& item) {
+                return item.name == variant->variant;
+            }
+        );
+        if (selected == definition->variants.end()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "enum variant '" + variant->variant + "' was not found",
+                variant->variant_span,
+                "Every enum construction must reference a declared variant."
+            );
+            return invalid_value;
+        }
+
+        const std::size_t tag = static_cast<std::size_t>(
+            std::distance(definition->variants.begin(), selected)
+        );
+        if (selected->payload_types.size() != variant->arguments.size()) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "enum variant payload arity does not match its declaration",
+                expression.span,
+                "The number of constructed payload values must match the variant signature."
+            );
+            return invalid_value;
+        }
+
+        std::vector<ValueId> payload;
+        payload.reserve(variant->arguments.size());
+        for (std::size_t index = 0; index < variant->arguments.size(); ++index) {
+            if (!variant->arguments[index]) {
+                return invalid_value;
+            }
+            const ValueId value = lower_expression(*variant->arguments[index], env);
+            if (value == invalid_value) {
+                return invalid_value;
+            }
+            if (function().value_type(value) != selected->payload_types[index]) {
+                error(
+                    diagnostics::ir_codes::lowering_failure,
+                    "enum variant payload type does not match its declaration",
+                    variant->arguments[index]->span,
+                    "Each payload operand must have the declared variant payload type."
+                );
+                return invalid_value;
+            }
+            payload.push_back(value);
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::EnumConstruct;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.symbol = variant->variant;
+        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.unsigned_integer = tag;
+        instruction.operands = std::move(payload);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
     if (const auto* access = std::get_if<ast::FieldAccessExpr>(
             &expression.node)) {
         if (!access->base) {
@@ -1088,6 +1438,10 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.span = expression.span;
         emit(std::move(instruction));
         return value;
+    }
+
+    if (const auto* match = std::get_if<ast::MatchExpr>(&expression.node)) {
+        return lower_match(*match, env, expression.type, expression.span);
     }
 
     if (const auto* call = std::get_if<ast::CallExpr>(&expression.node)) {

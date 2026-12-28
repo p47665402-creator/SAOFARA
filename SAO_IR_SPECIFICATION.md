@@ -64,6 +64,7 @@ A module contains:
 
 - an optional source name;
 - global declarations;
+- enum definitions, each with an ordered variant list and payload types;
 - functions.
 
 Global and function names are unique within a module.
@@ -237,7 +238,45 @@ exactly one operand per declared element, and `array.get` reads one element.
 - nested structs, tuples and arrays are represented by nested aggregate
   values.
 
-### 6.9 `phi`
+### 6.9 Enum instructions
+
+Enums are nominal value types. The module carries each enum definition, including
+variant names and ordered payload types. Variant indices are stable within a
+definition and follow declaration order. The current language subset permits
+only copyable payload values; recursive enum layouts and owning payloads remain
+out of scope until the allocation/drop model is implemented.
+
+`enum.construct` creates one variant. Its result type names the enum, its symbol
+names the variant, and its operands match the variant payload types in order.
+The instruction metadata records the variant's zero-based declaration index.
+
+`enum.tag` reads the active variant index and returns `u32`.
+`enum.payload` extracts one payload field from a named variant. Its symbol
+identifies the variant and its unsigned literal stores the zero-based payload
+field index. The validator checks the source enum, variant, field index and
+result type. The operation is checked at runtime: if the active tag does not
+match the named variant, execution traps before reading the payload. This
+explicit check keeps the instruction memory-safe even before match CFG
+dominance validation is implemented.
+
+```text
+%shape = enum.construct Shape::Circle(%radius)
+%tag = enum.tag %shape
+%radius2 = enum.payload %shape, Shape::Circle[0] checked
+```
+
+Pattern matching evaluates its scrutinee exactly once. Each variant arm is
+lowered to a tag comparison and conditional branch. Payload extraction and
+binding initialization occur only in that variant's matching block. Nested
+variant patterns generate nested guarded tests. A wildcard or binding pattern
+uses the fallback path. The initial IR uses existing conditional-branch
+terminators; a dedicated `switch` terminator is not required for M6.
+
+If a `match` expression returns a value, its arm results merge through a `phi`
+in the join block. Every arm must have the same result type, as guaranteed by
+semantic analysis. Unreachable arms must not produce reachable IR blocks.
+
+### 6.10 `phi`
 
 Merges one value per predecessor edge.
 
@@ -373,6 +412,8 @@ A module is valid only if all of the following hold.
 
 ### 10.2 Function rules
 
+- enum names and variant names are unique within the module;
+- enum variant payload types are valid IR value types;
 - the function has at least one block;
 - the entry block exists;
 - block identifiers match their vector positions;
@@ -398,6 +439,9 @@ A module is valid only if all of the following hold.
 - unary and binary operators satisfy their type rules;
 - call arguments match the callee signature;
 - global loads and stores match the global type;
+- `enum.construct` names a declared enum variant and supplies exactly the declared payload types;
+- `enum.tag` consumes an enum and produces `i32`;
+- `enum.payload` names a valid variant and payload field, with a result type matching that field;
 - phi edges match the CFG predecessors.
 
 Validation diagnostics use `SAO-IR-002`.
@@ -431,6 +475,8 @@ Validation diagnostics use `SAO-IR-002`.
   the updated value flows through the SSA graph;
 - unary and binary operations become instructions;
 - calls become `call` instructions;
+- enum variant expressions become `enum.construct` instructions;
+- `match` evaluates its scrutinee once, emits guarded tag comparisons, extracts payloads only in matching blocks, and merges arm values with `phi` nodes;
 - `requires` and `ensures` clauses become `contracttrap` terminators;
 - `&&` and `||` become conditional control flow with a `phi` result, preserving
   short-circuit evaluation;
@@ -500,6 +546,7 @@ object file or executable. The backend contract is in
 ## 13. Future work
 
 - standalone binary serialization;
+- dedicated `switch` terminator if tag-comparison chains become a measurable code-generation bottleneck;
 - structured instruction metadata;
 - verifier coverage for dominance edge cases and unreachable regions;
 - source maps for native diagnostics.

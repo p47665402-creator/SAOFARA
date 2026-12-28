@@ -20,7 +20,8 @@ struct Value {
         Reference,
         Tuple,
         Array,
-        Struct
+        Struct,
+        Enum
     };
 
     Kind kind = Kind::Unit;
@@ -34,6 +35,9 @@ struct Value {
     std::vector<Value> tuple;
     std::vector<Value> array;
     std::vector<Value> structure;
+    std::string enum_name;
+    std::string enum_variant;
+    std::vector<Value> enum_payload;
 
     [[nodiscard]] static Value unit() {
         return Value{};
@@ -92,6 +96,19 @@ struct Value {
         Value result;
         result.kind = Kind::Struct;
         result.structure = std::move(values);
+        return result;
+    }
+
+    [[nodiscard]] static Value make_enum(
+        std::string name,
+        std::string variant,
+        std::vector<Value> payload
+    ) {
+        Value result;
+        result.kind = Kind::Enum;
+        result.enum_name = std::move(name);
+        result.enum_variant = std::move(variant);
+        result.enum_payload = std::move(payload);
         return result;
     }
 

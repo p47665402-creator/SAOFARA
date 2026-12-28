@@ -67,6 +67,8 @@ private:
     void lower_statement(const ast::Stmt& statement, Env& env);
     void lower_if(const ast::IfStmt& statement, Env& env);
     void lower_while(const ast::WhileStmt& statement, Env& env);
+    [[nodiscard]] ValueId lower_match(const ast::MatchExpr& expression, Env& env,
+                                      Type result_type, support::SourceSpan span);
     [[nodiscard]] ValueId lower_expression(const ast::Expr& expression, Env& env);
     [[nodiscard]] ValueId lower_logical(
         const ast::BinaryExpr& binary,

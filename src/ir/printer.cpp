@@ -203,6 +203,29 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
 
             output << ")\n";
             break;
+        case InstructionKind::EnumConstruct:
+            output << "  " << value_name(instruction.result) << " = enum.construct "
+                   << instruction.type.enum_name << "::" << instruction.symbol
+                   << "#" << instruction.literal.unsigned_integer << '(';
+            for (std::size_t index = 0; index < instruction.operands.size(); ++index) {
+                if (index != 0) {
+                    output << ", ";
+                }
+                output << value_name(instruction.operands[index]);
+            }
+            output << ")\n";
+            break;
+        case InstructionKind::EnumTag:
+            output << "  " << value_name(instruction.result)
+                   << " = enum.tag " << value_name(instruction.operands[0])
+                   << '\n';
+            break;
+        case InstructionKind::EnumPayload:
+            output << "  " << value_name(instruction.result)
+                   << " = enum.payload " << value_name(instruction.operands[0])
+                   << ", " << instruction.symbol << '['
+                   << instruction.literal.unsigned_integer << "] checked" << '\n';
+            break;
         case InstructionKind::Field:
             output << "  " << value_name(instruction.result)
                    << " = field " << value_name(instruction.operands[0])
@@ -306,6 +329,31 @@ std::string dump_module(const Module& module) {
     }
 
     output << '\n';
+
+    for (const auto& definition : module.enums) {
+        output << "enum " << definition.name << " {\n";
+
+        for (const auto& variant : definition.variants) {
+            output << "  " << variant.name;
+
+            if (!variant.payload_types.empty()) {
+                output << '(';
+                for (std::size_t index = 0;
+                     index < variant.payload_types.size();
+                     ++index) {
+                    if (index != 0) {
+                        output << ", ";
+                    }
+                    output << types::format_type(variant.payload_types[index]);
+                }
+                output << ')';
+            }
+
+            output << '\n';
+        }
+
+        output << "}\n\n";
+    }
 
     for (const auto& global : module.globals) {
         output << "global @" << global.name << " : "

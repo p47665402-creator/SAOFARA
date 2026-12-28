@@ -47,7 +47,11 @@ using ast::LiteralValue;
         case InstructionKind::ArrayGet:
         case InstructionKind::Struct:
         case InstructionKind::Field:
+        case InstructionKind::EnumConstruct:
+        case InstructionKind::EnumPayload:
             return false;
+        case InstructionKind::EnumTag:
+            return true;
     }
 
     return false;

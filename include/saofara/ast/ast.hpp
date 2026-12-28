@@ -140,6 +140,40 @@ struct FieldAccessExpr {
     SourceSpan field_span{};
 };
 
+struct Pattern;
+using PatternPtr = std::unique_ptr<Pattern>;
+
+struct Pattern {
+    enum class Kind {
+        Wildcard,
+        Binding,
+        Variant
+    };
+
+    Kind kind = Kind::Wildcard;
+    SourceSpan span{};
+    std::string name;
+    SourceSpan name_span{};
+    std::string variant;
+    SourceSpan variant_span{};
+    std::vector<PatternPtr> subpatterns;
+    Type type{TypeKind::Invalid};
+};
+
+struct MatchArm {
+    PatternPtr pattern;
+    SourceSpan arrow_span{};
+    ExprPtr body;
+    SourceSpan span{};
+};
+
+struct MatchExpr {
+    ExprPtr scrutinee;
+    SourceSpan match_span{};
+    SourceSpan span{};
+    std::vector<MatchArm> arms;
+};
+
 struct Expr {
     using Node = std::variant<
         IntegerLiteralExpr,
@@ -158,7 +192,8 @@ struct Expr {
         ArrayAccessExpr,
         StructLiteralExpr,
         EnumVariantExpr,
-        FieldAccessExpr
+        FieldAccessExpr,
+        MatchExpr
     >;
 
     Expr() = default;

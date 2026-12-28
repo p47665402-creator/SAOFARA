@@ -95,7 +95,8 @@ private:
         }
 
         if (type.kind == TypeKind::Tuple || type.kind == TypeKind::Array ||
-            type.kind == TypeKind::Struct) {
+            type.kind == TypeKind::Struct ||
+            type.kind == TypeKind::Enum) {
             if (!valid_type(type, depth)) {
                 return false;
             }
@@ -112,12 +113,29 @@ private:
         return types::is_copyable(type.kind);
     }
 
+    [[nodiscard]] const EnumDefinition* find_enum(
+        std::string_view name
+    ) const {
+        for (const auto& definition : module_.enums) {
+            if (definition.name == name) {
+                return &definition;
+            }
+        }
+        return nullptr;
+    }
+
     [[nodiscard]] bool valid_type(
         const Type& type,
         std::size_t depth = 0
     ) const {
         if (depth > limits_.max_parse_depth) {
             return false;
+        }
+
+        if (type.kind == TypeKind::Enum) {
+            const EnumDefinition* definition = find_enum(type.enum_name);
+            return definition != nullptr && !definition->variants.empty() &&
+                   type.elements.empty() && type.field_names.empty();
         }
 
         if (type.kind == TypeKind::Struct) {
@@ -235,6 +253,53 @@ private:
     }
 
     void validate_module_header() {
+        std::set<std::string> enum_names;
+
+        for (const auto& definition : module_.enums) {
+            if (definition.name.empty() ||
+                !enum_names.insert(definition.name).second) {
+                error(
+                    "enum definition has an empty or duplicate name",
+                    definition.span,
+                    "Enum names must be non-empty and unique within a module."
+                );
+            }
+
+            if (definition.variants.empty()) {
+                error(
+                    "enum '" + definition.name + "' has no variants",
+                    definition.span,
+                    "Every enum must declare at least one variant."
+                );
+            }
+
+            std::set<std::string> variant_names;
+            for (const auto& variant : definition.variants) {
+                if (variant.name.empty() ||
+                    !variant_names.insert(variant.name).second) {
+                    error(
+                        "enum '" + definition.name +
+                            "' has an empty or duplicate variant name",
+                        variant.span,
+                        "Variant names must be non-empty and unique within an enum."
+                    );
+                }
+
+                for (const Type& payload : variant.payload_types) {
+                    if (!valid_type(payload) ||
+                        payload.kind == TypeKind::Str ||
+                        types::is_reference(payload.kind)) {
+                        error(
+                            "enum variant has an unsupported payload type",
+                            variant.span,
+                            "The initial SAO-IR enum subset permits valid copyable "
+                            "payload types only."
+                        );
+                    }
+                }
+            }
+        }
+
         std::set<std::string> global_names;
         std::set<std::string> function_names;
 
@@ -1318,6 +1383,149 @@ private:
                             }
                         }
 
+                        break;
+                    }
+                    case InstructionKind::EnumConstruct: {
+                        if (!instruction.has_result() ||
+                            instruction.type.kind != TypeKind::Enum ||
+                            instruction.literal.kind !=
+                                ast::LiteralValue::Kind::UnsignedInteger) {
+                            error(
+                                "enum construction has an invalid shape",
+                                instruction.span,
+                                "Enum construction requires an enum result type and a variant tag."
+                            );
+                            break;
+                        }
+
+                        const EnumDefinition* definition =
+                            find_enum(instruction.type.enum_name);
+                        const std::uint64_t tag =
+                            instruction.literal.unsigned_integer;
+                        if (definition == nullptr ||
+                            tag >= definition->variants.size()) {
+                            error(
+                                "enum construction references an unknown variant tag",
+                                instruction.span,
+                                "The variant tag must index a declared variant of the result enum."
+                            );
+                            break;
+                        }
+
+                        const EnumVariant& variant =
+                            definition->variants[static_cast<std::size_t>(tag)];
+                        if (instruction.symbol != variant.name ||
+                            instruction.operands.size() !=
+                                variant.payload_types.size()) {
+                            error(
+                                "enum construction does not match its variant signature",
+                                instruction.span,
+                                "The variant name and payload arity must match the selected enum declaration."
+                            );
+                            break;
+                        }
+
+                        for (std::size_t index = 0;
+                             index < instruction.operands.size();
+                             ++index) {
+                            if (function.value_type(instruction.operands[index]) !=
+                                variant.payload_types[index]) {
+                                error(
+                                    "enum payload operand has an invalid type",
+                                    instruction.span,
+                                    "Every enum payload operand must match its declared payload type."
+                                );
+                            }
+                        }
+                        break;
+                    }
+                    case InstructionKind::EnumTag: {
+                        if (!instruction.has_result() ||
+                            instruction.operands.size() != 1 ||
+                            instruction.type.kind != TypeKind::U32) {
+                            error(
+                                "enum tag instruction has an invalid shape",
+                                instruction.span,
+                                "enum.tag requires one enum operand and produces u32."
+                            );
+                            break;
+                        }
+
+                        const Type source =
+                            function.value_type(instruction.operands[0]);
+                        if (source.kind != TypeKind::Enum ||
+                            find_enum(source.enum_name) == nullptr) {
+                            error(
+                                "enum tag operand is not a declared enum",
+                                instruction.span,
+                                "enum.tag must read a value whose enum metadata exists in the module."
+                            );
+                        }
+                        break;
+                    }
+                    case InstructionKind::EnumPayload: {
+                        if (!instruction.has_result() ||
+                            instruction.operands.size() != 1 ||
+                            instruction.literal.kind !=
+                                ast::LiteralValue::Kind::UnsignedInteger ||
+                            instruction.symbol.empty()) {
+                            error(
+                                "enum payload instruction has an invalid shape",
+                                instruction.span,
+                                "enum.payload requires one enum operand, a variant name, a payload index and a result."
+                            );
+                            break;
+                        }
+
+                        const Type source =
+                            function.value_type(instruction.operands[0]);
+                        if (source.kind != TypeKind::Enum) {
+                            error(
+                                "enum payload operand is not an enum",
+                                instruction.span,
+                                "enum.payload can only extract from an enum value."
+                            );
+                            break;
+                        }
+
+                        const EnumDefinition* definition =
+                            find_enum(source.enum_name);
+                        if (definition == nullptr) {
+                            error(
+                                "enum payload references an unknown enum",
+                                instruction.span,
+                                "The source enum must have a declaration in module metadata."
+                            );
+                            break;
+                        }
+
+                        const auto variant = std::find_if(
+                            definition->variants.begin(),
+                            definition->variants.end(),
+                            [&](const EnumVariant& item) {
+                                return item.name == instruction.symbol;
+                            }
+                        );
+                        const std::uint64_t index =
+                            instruction.literal.unsigned_integer;
+                        if (variant == definition->variants.end() ||
+                            index >= variant->payload_types.size()) {
+                            error(
+                                "enum payload references an unknown variant field",
+                                instruction.span,
+                                "The variant and payload index must exist in the source enum declaration."
+                            );
+                            break;
+                        }
+
+                        if (instruction.type !=
+                            variant->payload_types[static_cast<std::size_t>(index)]) {
+                            error(
+                                "enum payload result type does not match its declaration",
+                                instruction.span,
+                                "The result type must equal the selected variant payload type."
+                            );
+                        }
                         break;
                     }
                     case InstructionKind::Field: {

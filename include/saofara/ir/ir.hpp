@@ -44,6 +44,9 @@ enum class InstructionKind {
     ArrayGet,
     Struct,
     Field,
+    EnumConstruct,
+    EnumTag,
+    EnumPayload,
     Phi
 };
 
@@ -159,6 +162,18 @@ struct Function {
     }
 };
 
+struct EnumVariant {
+    std::string name;
+    std::vector<Type> payload_types;
+    support::SourceSpan span{};
+};
+
+struct EnumDefinition {
+    std::string name;
+    std::vector<EnumVariant> variants;
+    support::SourceSpan span{};
+};
+
 struct Global {
     std::string name;
     Type type{TypeKind::Invalid};
@@ -168,6 +183,7 @@ struct Global {
 
 struct Module {
     std::string source_name;
+    std::vector<EnumDefinition> enums;
     std::vector<Global> globals;
     std::vector<Function> functions;
 
@@ -175,6 +191,16 @@ struct Module {
         for (const auto& global : globals) {
             if (global.name == name) {
                 return &global;
+            }
+        }
+
+        return nullptr;
+    }
+
+    [[nodiscard]] Function* find_function(std::string_view name) {
+        for (auto& function : functions) {
+            if (function.name == name) {
+                return &function;
             }
         }
 

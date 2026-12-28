@@ -197,8 +197,54 @@ Variant payloads must be copyable non-reference primitive values or nested
 structs, tuples, arrays and enums. "str", "&str" and "&mut str" payloads are
 rejected until aggregate ownership is specified. Enum values cannot be declared
 at global scope; they can be function parameters, return values, local
-variables and elements of tuples, arrays and structs. Pattern matching over
-enum values is specified separately.
+variables and elements of tuples, arrays and structs. Enum values are inspected
+with match expressions, specified in section 3.10.
+
+3.10 Pattern Matching
+
+A match expression inspects one scrutinee value, which must have an enum type,
+and selects the first arm whose pattern matches:
+
+let area: i32 = match shape {
+    Shape::Circle(r) => r,
+    Shape::Rect(w, h) => w + h,
+    Shape::Empty => 0,
+};
+
+Patterns are:
+
+- a wildcard `_`, which matches every value and binds nothing;
+- a binding pattern, a bare identifier such as `other`, which matches every
+  value and binds it under that name;
+- a variant pattern `Enum::Variant` with one sub-pattern per payload, such as
+  `Shape::Rect(w, h)`. The sub-patterns are themselves patterns, so nested
+  enums can be refined, as in `Inner::Wrap(Shape::Circle(r))`.
+
+Typing rules:
+
+- The scrutinee must have an enum type ("SAO-TYPE-014" otherwise).
+- A variant pattern must name the enum of the scrutinee ("SAO-TYPE-014" for a
+  different enum or an unknown variant) and must supply exactly one
+  sub-pattern per payload type ("SAO-TYPE-009" otherwise).
+- A sub-pattern is typed against the payload type at the same position, so a
+  binding inside a variant pattern receives that payload's type.
+- Bindings are immutable and visible only in their own arm body; a duplicate
+  binding name in one arm is rejected ("SAO-SEM-002") and a binding is not
+  visible in another arm ("SAO-SEM-001").
+- Every arm body must have the same type. The first arm fixes the arm type,
+  which is also the type of the match expression ("SAO-TYPE-001" when a later
+  arm differs). When the context supplies an expected type, the first arm is
+  checked against it.
+- The match must be exhaustive: every variant of the matched enum must be
+  covered by a variant pattern, a binding or a wildcard, or by a set of
+  variant patterns whose sub-patterns cover the payload exhaustively
+  ("SAO-TYPE-012" otherwise). The diagnostic lists the missing variants.
+- An arm that can never be selected is rejected ("SAO-TYPE-013"): an arm after
+  a catch-all binding or wildcard arm, and a variant arm whose variant is
+  already fully covered by earlier arms.
+
+Match expressions are type-checked in version 0.1.1. They are not lowered to
+SAO-IR, the interpreter or the native backend yet.
 
 4. Copyability
 
@@ -495,6 +541,10 @@ Code| Description
 "SAO-TYPE-008"| Invalid operand combination
 "SAO-TYPE-009"| Invalid function call
 "SAO-TYPE-010"| Missing return value
+"SAO-TYPE-011"| Invalid contract expression
+"SAO-TYPE-012"| Non-exhaustive match expression
+"SAO-TYPE-013"| Unreachable match arm
+"SAO-TYPE-014"| Invalid match pattern
 
 Ownership diagnostics use the `SAO-OWN-*` category and are documented in
 `DIAGNOSTICS.md`.
@@ -555,6 +605,11 @@ string references (`&str`) are type-checked with lexical borrow scopes; they are
 copyable and do not transfer ownership. Mutable string references (`&mut str`)
 are exclusive, move-only and write through to their owner. Lifetimes are
 inferred lexically and references cannot escape.
+
+Enumerations are type-checked nominally, and match expressions over enum values
+are type-checked with arm typing, exhaustiveness and unreachable-arm checks.
+Match expressions are not yet lowered to SAO-IR, the interpreter or the native
+backend.
 
 Machine-readable type information is exported by `saofara inspect FILE` for
 declarations and by structured SAO-IR export for typed values. Explicit lifetime

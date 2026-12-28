@@ -535,6 +535,203 @@ fn main() -> i32 {
             "Struct loop variables must use aggregate phi nodes.");
 }
 
+void test_enum_metadata_lowering() {
+    const LoweredProgram program = lower_valid(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)", "enum metadata lowering");
+
+    require(
+        program.module.enums.size() == 1,
+        "SAO-IR module must retain enum definitions"
+    );
+    require(
+        program.module.enums[0].name == "Shape" &&
+            program.module.enums[0].variants.size() == 3,
+        "SAO-IR enum metadata must preserve ordered variants"
+    );
+    require(
+        program.module.enums[0].variants[0].payload_types.size() == 1 &&
+            program.module.enums[0].variants[1].payload_types.size() == 2,
+        "SAO-IR enum metadata must preserve payload signatures"
+    );
+    require(
+        program.text.find("enum Shape") != std::string::npos &&
+            program.text.find("Circle(i32)") != std::string::npos,
+        "SAO-IR dump must print enum declarations and payload types"
+    );
+}
+
+void test_enum_construction_lowering() {
+    LoweredProgram program = lower_valid(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn main() -> i32 {
+    let circle: Shape = Shape::Circle(7);
+    let rect: Shape = Shape::Rect(3, 4);
+    let empty: Shape = Shape::Empty;
+    return 0;
+}
+)", "enum construction lowering");
+
+    std::vector<const saofara::ir::Instruction*> constructions;
+    for (const auto& function : program.module.functions) {
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (instruction.kind ==
+                    saofara::ir::InstructionKind::EnumConstruct) {
+                    constructions.push_back(&instruction);
+                }
+            }
+        }
+    }
+
+    require(constructions.size() == 3,
+            "Each enum variant expression must lower to enum.construct.");
+    require(constructions[0]->symbol == "Circle" &&
+                constructions[0]->literal.unsigned_integer == 0 &&
+                constructions[0]->operands.size() == 1,
+            "Single-payload variant must preserve its tag and payload.");
+    require(constructions[1]->symbol == "Rect" &&
+                constructions[1]->literal.unsigned_integer == 1 &&
+                constructions[1]->operands.size() == 2,
+            "Multi-payload variant must preserve its tag and payload.");
+    require(constructions[2]->symbol == "Empty" &&
+                constructions[2]->literal.unsigned_integer == 2 &&
+                constructions[2]->operands.empty(),
+            "Unit variant must lower with an empty payload.");
+    require(program.text.find("enum.construct Shape::Circle#0") !=
+                std::string::npos,
+            "IR dump must expose enum construction instructions.");
+
+    auto* function = program.module.find_function("main");
+    require(function != nullptr, "Enum test function must exist.");
+    saofara::ir::ValueId circle = saofara::ir::invalid_value;
+    saofara::ir::BasicBlock* owner = nullptr;
+    for (auto& block : function->blocks) {
+        for (const auto& instruction : block.instructions) {
+            if (instruction.kind ==
+                    saofara::ir::InstructionKind::EnumConstruct &&
+                instruction.symbol == "Circle") {
+                circle = instruction.result;
+                owner = &block;
+                break;
+            }
+        }
+        if (owner != nullptr) {
+            break;
+        }
+    }
+    require(circle != saofara::ir::invalid_value && owner != nullptr,
+            "Circle construction must be available for extraction tests.");
+
+    saofara::ir::Instruction tag;
+    tag.kind = saofara::ir::InstructionKind::EnumTag;
+    tag.type = saofara::types::make_type(saofara::types::TypeKind::U32);
+    tag.result = function->add_value(tag.type);
+    tag.operands = {circle};
+    owner->instructions.push_back(tag);
+
+    saofara::ir::Instruction payload;
+    payload.kind = saofara::ir::InstructionKind::EnumPayload;
+    payload.type = saofara::types::make_type(saofara::types::TypeKind::I32);
+    payload.result = function->add_value(payload.type);
+    payload.operands = {circle};
+    payload.symbol = "Circle";
+    payload.literal.kind =
+        saofara::ast::LiteralValue::Kind::UnsignedInteger;
+    payload.literal.unsigned_integer = 0;
+    owner->instructions.push_back(payload);
+
+    const auto validation = saofara::ir::validate_module(program.module);
+    require(validation.ok,
+            "Well-formed enum tag and checked payload instructions must validate.");
+    const std::string extracted_dump =
+        saofara::ir::dump_module(program.module);
+    require(extracted_dump.find("enum.tag") != std::string::npos &&
+                extracted_dump.find("enum.payload") != std::string::npos,
+            "IR dump must expose enum tag and checked payload extraction.");
+
+    owner->terminator.value = payload.result;
+    const auto executed = ir_test::evaluate(program.module);
+    require(executed.ok && executed.exit_code == 7,
+            "IR evaluator must construct an enum and extract its payload.");
+
+    auto tag_program = program.module;
+    auto* tag_function = tag_program.find_function("main");
+    require(tag_function != nullptr, "Enum tag test function must exist.");
+    for (auto& block : tag_function->blocks) {
+        for (const auto& instruction : block.instructions) {
+            if (instruction.kind ==
+                saofara::ir::InstructionKind::EnumTag) {
+                block.terminator.value = instruction.result;
+                break;
+            }
+        }
+    }
+    const auto tag_result = ir_test::evaluate(tag_program);
+    require(tag_result.ok && tag_result.exit_code == 0,
+            "IR evaluator must return the active enum variant tag.");
+
+    auto mismatched_payload = program.module;
+    auto* mismatched_function =
+        mismatched_payload.find_function("main");
+    require(mismatched_function != nullptr,
+            "Mismatched-tag test function must exist.");
+    bool changed_variant = false;
+    for (auto& block : mismatched_function->blocks) {
+        for (auto& instruction : block.instructions) {
+            if (instruction.kind ==
+                saofara::ir::InstructionKind::EnumPayload) {
+                instruction.symbol = "Rect";
+                changed_variant = true;
+                break;
+            }
+        }
+        if (changed_variant) {
+            break;
+        }
+    }
+    require(changed_variant, "Payload extraction must exist for mismatch test.");
+    const auto mismatch_result = ir_test::evaluate(mismatched_payload);
+    require(!mismatch_result.ok &&
+                mismatch_result.error.find("tag mismatch") != std::string::npos,
+            "IR evaluator must trap when payload extraction uses the wrong tag.");
+
+    auto invalid_payload = program.module;
+    auto* invalid_function = invalid_payload.find_function("main");
+    require(invalid_function != nullptr,
+            "Invalid extraction test function must exist.");
+    bool corrupted = false;
+    for (auto& block : invalid_function->blocks) {
+        for (auto& instruction : block.instructions) {
+            if (instruction.kind ==
+                saofara::ir::InstructionKind::EnumPayload) {
+                instruction.literal.unsigned_integer = 99;
+                corrupted = true;
+                break;
+            }
+        }
+        if (corrupted) {
+            break;
+        }
+    }
+    require(corrupted, "Payload extraction instruction must be present.");
+    require(!saofara::ir::validate_module(invalid_payload).ok,
+            "Validator must reject an out-of-range enum payload index.");
+}
+
 void test_deterministic_dump() {
     const std::string source = R"(
 fn main() -> i32 {
@@ -1662,6 +1859,40 @@ fn main() -> i32 {
     );
 }
 
+void test_enum_match_lowering() {
+    require_optimizer_preserves(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn main() -> i32 {
+    let shape: Shape = Shape::Circle(6);
+    return match shape {
+        Shape::Circle(radius) => radius * radius,
+        Shape::Rect(width, height) => width + height,
+        Shape::Empty => 0,
+    };
+}
+)", "enum match CFG lowering and phi merge");
+
+    require_optimizer_preserves(R"(
+enum Shape {
+    Circle(i32),
+    Empty,
+}
+
+fn main() -> i32 {
+    let shape: Shape = Shape::Empty;
+    return match shape {
+        Shape::Circle(radius) => radius,
+        _ => 23,
+    };
+}
+)", "enum match wildcard fallback");
+}
+
 } // namespace
 
 int main() {
@@ -1675,6 +1906,9 @@ int main() {
     test_tuple_lowering();
     test_array_lowering();
     test_struct_lowering();
+    test_enum_metadata_lowering();
+    test_enum_construction_lowering();
+    test_enum_match_lowering();
     test_deterministic_dump();
     test_invalid_modules();
     test_constant_folding_and_dce();

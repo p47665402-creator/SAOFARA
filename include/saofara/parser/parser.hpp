@@ -75,6 +75,8 @@ private:
     ast::ExprPtr parse_unary();
     ast::ExprPtr parse_primary();
     ast::ExprPtr parse_atom();
+    ast::MatchExpr parse_match();
+    ast::PatternPtr parse_pattern();
 
     ast::Type parse_type();
     std::size_t parse_size_literal(
