@@ -243,8 +243,11 @@ Typing rules:
   a catch-all binding or wildcard arm, and a variant arm whose variant is
   already fully covered by earlier arms.
 
-Match expressions are type-checked in version 0.1.1. They are not lowered to
-SAO-IR, the interpreter or the native backend yet.
+Match expressions are lowered recursively to SAO-IR and LLVM and execute in
+both the reference interpreter and native backend. Enum payloads and accepted
+aggregate components are restricted to copyable values in the current language
+subset; move-only payloads and owning recursive enum layouts are deferred to
+the allocation/drop work in M10.
 
 4. Copyability
 
@@ -606,10 +609,11 @@ copyable and do not transfer ownership. Mutable string references (`&mut str`)
 are exclusive, move-only and write through to their owner. Lifetimes are
 inferred lexically and references cannot escape.
 
-Enumerations are type-checked nominally, and match expressions over enum values
-are type-checked with arm typing, exhaustiveness and unreachable-arm checks.
-Match expressions are not yet lowered to SAO-IR, the interpreter or the native
-backend.
+Enumerations are nominally type-checked. Match expressions are checked for arm
+typing, recursive payload-pattern compatibility, exhaustiveness and
+unreachable arms, then executed by the reference interpreter and lowered through
+SAO-IR to LLVM native code. The supported enum payload and aggregate component
+subset remains copyable-only; move-only payload ownership is deferred to M10.
 
 Machine-readable type information is exported by `saofara inspect FILE` for
 declarations and by structured SAO-IR export for typed values. Explicit lifetime
