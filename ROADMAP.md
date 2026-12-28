@@ -192,61 +192,69 @@ Implementation notes:
 
 ### M6. Composite Data Types and Pattern Matching
 
-Status: in progress. Tuple types, fixed-size arrays and nominal structs are
-implemented across the interpreter, SAO-IR and LLVM. Enum declarations,
-variant construction, `match` parsing, exhaustiveness/reachability/type checks,
-and enum/match execution in the reference interpreter are implemented on the
-current M6 feature branch. SAO-IR enum-definition metadata is now carried from the AST into the module,
-validated for unique names and supported payload types, shown in IR dumps, and
-included in protocol inspection/module export. `enum.construct` is now emitted
-for variant expressions, checked by the IR validator, printed in dumps, retained
-as a non-removable operation by the optimizer, and included in the fuzz
-instruction corpus. Focused lowering tests cover unit, single-payload and
-multi-payload variants. `enum.tag` and checked `enum.payload` instructions are
-now defined, validated against enum metadata, printed, exported by the protocol,
-and included in fuzz generation. Payload extraction traps on a runtime tag
-mismatch. The focused IR test evaluator now executes enum construction, tag reads
-and checked payload extraction, and traps on a mismatched runtime tag. The first
-SAO-IR `match` CFG lowering slice now emits tag comparisons, arm branches,
-payload bindings for top-level variant patterns, wildcard/binding catch-alls and
-`phi` result merges. Recursive nested-pattern lowering, production runtime
-integration, LLVM representation and native/interpreter differential tests remain.
+Status: done for the current 0.3 language scope. Tuples, fixed-size arrays and
+nominal structs are implemented across the reference interpreter, SAO-IR and
+LLVM, with copy-only aggregate components. Enum declarations, variant
+construction, nested pattern checking and exhaustive `match` execution are
+implemented. SAO-IR carries enum metadata, validates enum instructions and
+lowers recursive match patterns into guarded tag tests, payload extraction,
+branches and `phi` merges. The test IR evaluator executes enum construction,
+tag reads, checked payload extraction and match control flow. The LLVM backend
+emits enum values and native match branches. Differential tests compare the
+interpreter and native backend for nested patterns and enum variants; IR tests
+also compare unoptimized and optimized execution against the interpreter.
 
-Goal: move beyond primitive values while preserving ownership and borrow
-guarantees.
+The current value model intentionally limits enum payloads and aggregate
+components to copyable values. Move-only aggregate payloads, recursive owning
+enum layouts, allocation and destructor/drop behavior remain in M10. Struct
+field assignment remains deferred; whole-local-struct reassignment is supported.
+
+Goal: provide composite values and exhaustive pattern matching while preserving
+ownership and borrow guarantees.
 
 Scope:
 
-- ~~tuples and tuple types~~ (implemented: copy-only primitive elements,
-  nesting and zero-based field access);
-- ~~fixed-size arrays, indexing and bounds behavior~~ (implemented: copy-only
-  elements, nesting, static constant bounds checks and runtime traps; array
-  iteration is expressed with `while` loops);
+- ~~tuples and tuple types~~ (implemented: nested tuples, copy-only elements
+  and zero-based field extraction);
+- ~~fixed-size arrays, indexing and bounds behavior~~ (implemented: nested
+  arrays, copy-only elements, static constant bounds checks and runtime traps;
+  iteration uses `while` loops);
 - ~~structures, field access and construction~~ (implemented: nominal structs,
   named-field construction, nested field access, copy-only fields and
-  whole-struct reassignment; field assignment remains future work);
-- ~~enum declarations, variant construction and semantic validation~~ (implemented for copyable payload types);
-- ~~`match` parsing, nested patterns, bindings, exhaustiveness and reachability checks~~ (implemented);
-- ~~reference-interpreter execution of enum construction and `match`~~ (implemented);
-- SAO-IR enum representation, construction, tag/payload extraction and initial top-level match control-flow lowering (recursive nested patterns remain);
-- IR validation and execution for enum instructions and match control flow;
-- LLVM representation and lowering for enum construction, payload extraction and match branches;
-- native/interpreter differential tests for nested patterns, payloads and all variants;
+  whole-local-struct reassignment; field assignment remains deferred);
+- ~~enum declarations, variant construction and semantic validation~~
+  (implemented for copyable payload types);
+- ~~`match` parsing, nested patterns, bindings, exhaustiveness and reachability
+  checks~~ (implemented);
+- ~~reference-interpreter execution of enum construction and `match`~~
+  (implemented);
+- ~~SAO-IR enum metadata, construction, tag/payload extraction and recursive
+  match CFG lowering~~ (implemented with guarded payload extraction and `phi`
+  result merges);
+- ~~IR validation and test evaluation for enum instructions and match control
+  flow~~ (implemented, including checked tag mismatch traps);
+- ~~LLVM enum representation and lowering for construction, payload extraction
+  and match branches~~ (implemented);
+- ~~native/interpreter and unoptimized/optimized IR differential tests~~
+  (implemented for enum payloads, nested patterns and variant paths);
 - ~~aggregate values in SAO-IR~~ (implemented as `tuple`, `extract`, `array`,
   `array.get`, `struct` and `field`);
-- ~~aggregate lowering to LLVM and the reference interpreter~~ (implemented for
-  tuples, arrays and structs);
-- destructor/drop interactions deferred to M10 where allocation is introduced;
-- layout rules, copying rules and move rules for aggregates.
+- ~~aggregate lowering to LLVM and the reference interpreter~~ (implemented
+  for tuples, arrays and structs);
+- ~~layout, copy and move rules for the supported aggregate subset~~
+  (implemented: accepted aggregate components are copyable);
+- destructor/drop interactions, move-only payloads and recursive owning enum
+  layouts deferred to M10;
+- struct field assignment deferred beyond the current M6 subset.
 
 Exit criteria:
 
-- aggregates are typed, movable or copyable according to explicit rules;
+- aggregates are typed and their supported copy semantics are explicit;
 - pattern matching is exhaustive or rejected;
-- IR validation covers aggregate operations;
-- native and interpreter results match on the conformance corpus;
-- grammar, type system, memory model, IR and diagnostics are updated.
-
+- IR validation covers aggregate and enum operations;
+- native and interpreter results match on the enum/match conformance tests;
+- grammar, type system, memory model, IR and diagnostics describe the
+  implemented behavior and its explicit limitations.
 ### M7. Generics, Traits, Inference and Conversions
 
 Status: planned.
