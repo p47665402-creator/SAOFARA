@@ -217,6 +217,7 @@ void test_diagnostic_schema() {
 
 void test_inspection() {
     const std::string source =
+        "enum Shape { Circle(i32), Empty }\n"
         "let mut global: i32 = 1;\n"
         "fn add(a: i32, b: i32) -> i32 {\n"
         "    let sum: i32 = a + b;\n"
@@ -242,13 +243,18 @@ void test_inspection() {
     );
     require(
         required_member(inspection, "types", "inspection").as_array().size() ==
-            18,
+            19,
         "inspection must expose canonical language types"
     );
     require(
         required_member(inspection, "globals", "inspection").as_array().size() ==
             1,
         "inspection must expose globals"
+    );
+    require(
+        required_member(inspection, "enums", "inspection").as_array().size() ==
+            1,
+        "inspection must expose enum declarations"
     );
     require(
         required_member(inspection, "functions", "inspection")
