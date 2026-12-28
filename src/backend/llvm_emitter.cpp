@@ -521,8 +521,8 @@ private:
             {"sao_msg_uninitialized_global", "SAOFARA runtime error: load of an uninitialized global\n"},
             {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"},
             {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"},
-            {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n",
-            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\\n"}
+            {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"},
+            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"}
         };
 
         for (const auto& [symbol, message] : traps) {
