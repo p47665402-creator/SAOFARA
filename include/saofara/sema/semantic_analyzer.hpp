@@ -182,6 +182,13 @@ private:
 
     [[nodiscard]] bool is_string_like(const ast::Expr& expression) const;
 
+    [[nodiscard]] ast::Type check_cast(
+        ast::Expr& expression,
+        ast::CastExpr& cast,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+
     [[nodiscard]] ast::Type check_unary(
         ast::Expr& expression,
         ast::UnaryExpr& unary,
