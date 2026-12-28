@@ -332,6 +332,31 @@ fn main() -> i32 {
 }
 )", "SAO-NUM-008", "NaN-to-integer conversion");
 
+
+    expect_exit(R"(
+fn convert(value: u64) -> u64 { return value as u64; }
+fn main() -> i32 {
+    let converted: u64 = convert(18446744073709551615);
+    if converted == 18446744073709551615 { return 10; }
+    return 0;
+}
+)
+", 10, "runtime unsigned 64-bit identity conversion");
+
+    expect_runtime_error(R"(
+fn convert(value: u64) -> i64 { return value as i64; }
+fn main() -> i32 { return convert(9223372036854775808) as i32; }
+)", "SAO-NUM-008", "unsigned-to-signed runtime overflow");
+
+    expect_runtime_error(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let infinity: f64 = 1.0 / zero;
+    return convert(infinity);
+}
+)", "SAO-NUM-008", "infinity-to-integer conversion");
+
     expect_runtime_error(R"(
 fn convert(value: f64) -> f32 { return value as f32; }
 fn main() -> i32 {
