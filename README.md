@@ -60,7 +60,9 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-The build uses C++20 with `-Wall -Wextra -Wpedantic`.
+The build uses C++20 with `-Wall -Wextra -Wpedantic`. CI also runs the
+non-LLVM and LLVM configurations with `-Werror` and with AddressSanitizer plus
+UndefinedBehaviorSanitizer.
 
 To build and test the native backend, install `clang` and enable
 `SAOFARA_ENABLE_LLVM`:
@@ -117,8 +119,8 @@ Every message carries `protocol_version`, `language`, `language_version`,
   diagnostics.
 - `--diagnostics-format=jsonl` streams one diagnostic object per line followed
   by a final response object.
-- `inspect FILE` exports capabilities, primitive types, globals, functions,
-  parameters, local symbols and source spans.
+- `inspect FILE` exports capabilities, primitive and aggregate types, struct
+  declarations, globals, functions, parameters, local symbols and source spans.
 - `--dump-ir FILE --ir-format=json` and the same option with `--dump-ir-opt`
   export typed SAO-IR as JSON, without pointers, addresses or timestamps.
 - `capabilities` reports the supported operations, compiler stages, backends
@@ -127,12 +129,14 @@ Every message carries `protocol_version`, `language`, `language_version`,
   writes one response object per line on standard output. The supported
   operations are `analyze`, `check`, `compile`, `validate`, `diagnostics`,
   `verify`, `inspect` and `capabilities`. `format` is recognized but returns
-  `SAO-AGENT-005` until the formatter is implemented.
+  `SAO-AGENT-005` until the formatter is implemented. Request lines are limited
+  to 1 MiB; an oversized line is discarded and reported as `SAO-AGENT-008`
+  without terminating the session.
 
 The implementation reference is
 [`docs/agent/protocol.md`](docs/agent/protocol.md) and the compatibility schema
 is [`schema/saofara-protocol-1.0.schema.json`](schema/saofara-protocol-1.0.schema.json).
-Protocol error codes are `SAO-AGENT-001..007`.
+Protocol error codes are `SAO-AGENT-001..008`.
 
 ## Language core (0.1.0)
 
@@ -211,7 +215,7 @@ phase and an explanation. The implemented registries are:
 - `SAO-OWN-001..015`: ownership transfer, borrow checking and reference safety;
 - `SAO-VER-001..002`: contract verification status and violations;
 - `SAO-IR-001..003`: IR lowering and validation failures;
-- `SAO-AGENT-001..007`: machine protocol requests, transport and operation errors.
+- `SAO-AGENT-001..008`: machine protocol requests, transport and operation errors.
 
 ## Repository layout
 

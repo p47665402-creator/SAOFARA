@@ -90,6 +90,86 @@ struct ArithmeticResult {
     return {false, {}, error};
 }
 
+namespace numeric_detail {
+
+[[nodiscard]] inline bool signed_add_overflows(
+    std::int64_t left,
+    std::int64_t right
+) noexcept {
+    if (right > 0 &&
+        left > std::numeric_limits<std::int64_t>::max() - right) {
+        return true;
+    }
+
+    if (right < 0 &&
+        left < std::numeric_limits<std::int64_t>::min() - right) {
+        return true;
+    }
+
+    return false;
+}
+
+[[nodiscard]] inline bool signed_subtract_overflows(
+    std::int64_t left,
+    std::int64_t right
+) noexcept {
+    if (right > 0 &&
+        left < std::numeric_limits<std::int64_t>::min() + right) {
+        return true;
+    }
+
+    if (right < 0 &&
+        left > std::numeric_limits<std::int64_t>::max() + right) {
+        return true;
+    }
+
+    return false;
+}
+
+[[nodiscard]] inline bool signed_multiply_overflows(
+    std::int64_t left,
+    std::int64_t right
+) noexcept {
+    if (left == 0 || right == 0) {
+        return false;
+    }
+
+    if ((left == -1 &&
+         right == std::numeric_limits<std::int64_t>::min()) ||
+        (right == -1 &&
+         left == std::numeric_limits<std::int64_t>::min())) {
+        return true;
+    }
+
+    if (left > 0) {
+        if (right > 0 &&
+            left > std::numeric_limits<std::int64_t>::max() / right) {
+            return true;
+        }
+
+        if (right < 0 &&
+            right < std::numeric_limits<std::int64_t>::min() / left) {
+            return true;
+        }
+
+        return false;
+    }
+
+    if (right > 0 &&
+        left < std::numeric_limits<std::int64_t>::min() / right) {
+        return true;
+    }
+
+    if (right < 0 &&
+        left < std::numeric_limits<std::int64_t>::max() / right) {
+        return true;
+    }
+
+    return false;
+}
+
+} // namespace numeric_detail
+
 [[nodiscard]] inline ArithmeticResult checked_negate(
     TypeKind kind,
     IntegerValue operand
@@ -140,10 +220,12 @@ struct ArithmeticResult {
 
         std::int64_t result = 0;
 
-        if (__builtin_add_overflow(a, b, &result)) {
+        if (numeric_detail::signed_add_overflows(a, b)) {
             return failure((a > 0 && b > 0) ? ArithmeticError::Overflow
                                            : ArithmeticError::Underflow);
         }
+
+        result = a + b;
 
         const IntegerValue value{false, result, 0};
 
@@ -165,8 +247,13 @@ struct ArithmeticResult {
 
     std::uint64_t result = 0;
 
-    if (__builtin_add_overflow(a, b, &result) ||
-        result > bounds.max_unsigned) {
+    if (b > std::numeric_limits<std::uint64_t>::max() - a) {
+        return failure(ArithmeticError::Overflow);
+    }
+
+    result = a + b;
+
+    if (result > bounds.max_unsigned) {
         return failure(ArithmeticError::Overflow);
     }
 
@@ -194,10 +281,12 @@ struct ArithmeticResult {
 
         std::int64_t result = 0;
 
-        if (__builtin_sub_overflow(a, b, &result)) {
+        if (numeric_detail::signed_subtract_overflows(a, b)) {
             return failure(b > 0 ? ArithmeticError::Underflow
                                  : ArithmeticError::Overflow);
         }
+
+        result = a - b;
 
         const IntegerValue value{false, result, 0};
 
@@ -219,9 +308,11 @@ struct ArithmeticResult {
 
     std::uint64_t result = 0;
 
-    if (__builtin_sub_overflow(a, b, &result)) {
+    if (a < b) {
         return failure(ArithmeticError::Underflow);
     }
+
+    result = a - b;
 
     if (result > bounds.max_unsigned) {
         return failure(ArithmeticError::Overflow);
@@ -251,11 +342,13 @@ struct ArithmeticResult {
 
         std::int64_t result = 0;
 
-        if (__builtin_mul_overflow(a, b, &result)) {
+        if (numeric_detail::signed_multiply_overflows(a, b)) {
             const bool same_sign = (a > 0) == (b > 0);
             return failure(same_sign ? ArithmeticError::Overflow
                                      : ArithmeticError::Underflow);
         }
+
+        result = a * b;
 
         const IntegerValue value{false, result, 0};
 
@@ -277,8 +370,14 @@ struct ArithmeticResult {
 
     std::uint64_t result = 0;
 
-    if (__builtin_mul_overflow(a, b, &result) ||
-        result > bounds.max_unsigned) {
+    if (a != 0 &&
+        b > std::numeric_limits<std::uint64_t>::max() / a) {
+        return failure(ArithmeticError::Overflow);
+    }
+
+    result = a * b;
+
+    if (result > bounds.max_unsigned) {
         return failure(ArithmeticError::Overflow);
     }
 

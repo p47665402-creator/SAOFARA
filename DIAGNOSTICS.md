@@ -408,6 +408,7 @@ SAO-AGENT-004| Unsupported protocol operation
 SAO-AGENT-005| Source formatting is not supported
 SAO-AGENT-006| Requested source is unavailable
 SAO-AGENT-007| Internal protocol failure
+SAO-AGENT-008| JSONL request exceeds the size limit
 
 Additional categories require dedicated diagnostic definitions before implementation.
 

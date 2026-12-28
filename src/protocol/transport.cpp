@@ -21,6 +21,54 @@ namespace saofara::protocol {
 
 namespace {
 
+enum class LineReadStatus {
+    End,
+    Line,
+    TooLong,
+    Error
+};
+
+[[nodiscard]] LineReadStatus read_bounded_line(
+    std::istream& input,
+    std::string& line
+) {
+    line.clear();
+    char character = '\0';
+
+    while (input.get(character)) {
+        if (character == '\n') {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+
+            return LineReadStatus::Line;
+        }
+
+        if (line.size() >= MAX_JSONL_REQUEST_BYTES) {
+            while (input.get(character) && character != '\n') {
+            }
+
+            return LineReadStatus::TooLong;
+        }
+
+        line.push_back(character);
+    }
+
+    if (input.bad()) {
+        return LineReadStatus::Error;
+    }
+
+    if (!line.empty()) {
+        if (line.back() == '\r') {
+            line.pop_back();
+        }
+
+        return LineReadStatus::Line;
+    }
+
+    return LineReadStatus::End;
+}
+
 [[nodiscard]] std::string request_identifier(
     const json::Value& request,
     std::size_t line_number
@@ -370,8 +418,31 @@ int run_jsonl(
     std::string line;
     std::size_t line_number = 0;
 
-    while (std::getline(input, line)) {
+    while (true) {
+        const LineReadStatus status = read_bounded_line(input, line);
+
+        if (status == LineReadStatus::End) {
+            break;
+        }
+
         ++line_number;
+
+        if (status == LineReadStatus::TooLong) {
+            output << request_error(
+                "request-" + std::to_string(line_number),
+                "unknown",
+                diagnostics::agent_codes::request_too_large,
+                "JSONL request exceeds the " +
+                    std::to_string(MAX_JSONL_REQUEST_BYTES) +
+                    "-byte limit."
+            ).dump() << '\n';
+
+            continue;
+        }
+
+        if (status == LineReadStatus::Error) {
+            break;
+        }
 
         if (line.empty()) {
             continue;

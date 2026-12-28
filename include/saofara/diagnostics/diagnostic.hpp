@@ -200,6 +200,7 @@ inline constexpr std::string_view unsupported_operation = "SAO-AGENT-004";
 inline constexpr std::string_view format_not_supported = "SAO-AGENT-005";
 inline constexpr std::string_view source_unavailable = "SAO-AGENT-006";
 inline constexpr std::string_view internal_error = "SAO-AGENT-007";
+inline constexpr std::string_view request_too_large = "SAO-AGENT-008";
 
 } // namespace agent_codes
 

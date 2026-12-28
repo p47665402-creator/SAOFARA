@@ -195,7 +195,7 @@ Example:
   }
 }
 
-Protocol errors use `SAO-AGENT-001..007` and follow the diagnostic conventions
+Protocol errors use `SAO-AGENT-001..008` and follow the diagnostic conventions
 defined in "DIAGNOSTICS.md". Source diagnostics are not protocol errors: an
 invalid program still returns `status: "success"` with `result.valid: false`
 and a populated `result.diagnostics` array.
@@ -355,8 +355,8 @@ The implementation must eventually include tests for:
 Compiler protocol 1.0 is implemented for the local command-line transport. The
 implementation reference is [`docs/agent/protocol.md`](docs/agent/protocol.md).
 
-- `saofara --protocol=jsonl` reads one request per line from standard input and
-  writes one response per line to standard output;
+- `saofara --protocol=jsonl` reads one request per line, bounded to 1 MiB, from
+  standard input and writes one response per line to standard output;
 - `--diagnostics-format=json` emits a single response with diagnostics;
 - `--diagnostics-format=jsonl` streams diagnostic messages followed by a final
   response;

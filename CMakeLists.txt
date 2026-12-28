@@ -124,6 +124,10 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
         src/main.cpp
     )
 
+    target_compile_definitions(saofara
+        PRIVATE SAOFARA_PROJECT_VERSION="${PROJECT_VERSION}"
+    )
+
     target_link_libraries(saofara
         PRIVATE
             saofara_runtime
@@ -224,6 +228,20 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_sema_tests
     )
 
+    # Numeric arithmetic tests
+    add_executable(saofara_numeric_tests
+        tests/numeric/numeric_tests.cpp
+    )
+
+    target_link_libraries(saofara_numeric_tests
+        PRIVATE saofara_sema
+    )
+
+    add_test(
+        NAME saofara_numeric_tests
+        COMMAND saofara_numeric_tests
+    )
+
     # Interpreter unit tests
     add_executable(saofara_interpreter_tests
         tests/runtime/interpreter_tests.cpp
@@ -313,6 +331,12 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
             NAME saofara_backend_tests
             COMMAND saofara_backend_tests
         )
+
+        set_tests_properties(
+            saofara_backend_tests
+            PROPERTIES
+                RUN_SERIAL TRUE
+        )
     endif()
 
     # CLI integration test
@@ -327,6 +351,18 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
             saofara_cli_dump_tokens
             PROPERTIES
                 PASS_REGULAR_EXPRESSION "EndOfFile"
+        )
+
+        add_test(
+            NAME saofara_cli_banner
+            COMMAND saofara
+        )
+
+        set_tests_properties(
+            saofara_cli_banner
+            PROPERTIES
+                PASS_REGULAR_EXPRESSION
+                    "Version: 0.1.0;Compiler status: .*SAO-IR.*interpreter"
         )
 
         add_test(
@@ -666,6 +702,24 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                     -DSAOFARA=$<TARGET_FILE:saofara>
                     -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/structs.sao
                     -DEXPECTED=42
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_native_exit_127
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/exit_127.sao
+                    -DEXPECTED=127
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_native_exit_128
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/exit_128.sao
+                    -DEXPECTED=128
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_exit.cmake
             )
 

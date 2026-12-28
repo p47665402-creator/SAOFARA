@@ -367,6 +367,65 @@ void test_transport_fixture() {
     );
 }
 
+void test_transport_request_size_limit() {
+    std::string requests(
+        saofara::protocol::MAX_JSONL_REQUEST_BYTES,
+        ' '
+    );
+    requests.push_back('\n');
+    requests.append(
+        saofara::protocol::MAX_JSONL_REQUEST_BYTES + 1,
+        ' '
+    );
+    requests.push_back('\n');
+    requests +=
+        "{\"request_id\":\"after-limit\",\"operation\":\"capabilities\"}\n";
+
+    std::istringstream input(requests);
+    std::ostringstream output;
+    saofara::protocol::TransportOptions options;
+    const int status = saofara::protocol::run_jsonl(input, output, options);
+    require(status == 0, "JSONL size-limit session must complete");
+
+    std::istringstream lines(output.str());
+    std::string line;
+
+    std::getline(lines, line);
+    const auto boundary = parse_json(line, "boundary request");
+    require(
+        required_string(
+            required_member(boundary, "error", "boundary request"),
+            "code",
+            "boundary request"
+        ) == "SAO-AGENT-003",
+        "A request exactly at the byte limit must reach JSON parsing"
+    );
+
+    std::getline(lines, line);
+    const auto oversized = parse_json(line, "oversized request");
+    require(
+        required_string(
+            required_member(oversized, "error", "oversized request"),
+            "code",
+            "oversized request"
+        ) == "SAO-AGENT-008",
+        "An oversized request must use SAO-AGENT-008"
+    );
+
+    std::getline(lines, line);
+    const auto after = parse_json(line, "request after limit");
+    require(
+        required_string(after, "status", "request after limit") == "success",
+        "The transport must continue after an oversized request"
+    );
+
+    std::getline(lines, line);
+    require(
+        line.empty(),
+        "The size-limit session must produce exactly three responses"
+    );
+}
+
 void test_transport_operations() {
     const std::string requests =
         "{\"protocol_version\":\"1.0\",\"request_id\":\"inspect-ok\","
@@ -830,6 +889,7 @@ int main() {
     test_struct_export();
     test_transport_fixture();
     test_transport_operations();
+    test_transport_request_size_limit();
     test_capabilities();
     test_schema_fixture();
     std::cout << "[PASS] protocol tests\n";

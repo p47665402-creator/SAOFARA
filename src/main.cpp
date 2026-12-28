@@ -25,8 +25,12 @@
 
 namespace saofara {
 
+#ifndef SAOFARA_PROJECT_VERSION
+#define SAOFARA_PROJECT_VERSION "0.1.0"
+#endif
+
 constexpr std::string_view PROJECT_NAME = "SAOFARA";
-constexpr std::string_view PROJECT_VERSION = "0.1.0";
+constexpr std::string_view PROJECT_VERSION = SAOFARA_PROJECT_VERSION;
 
 void print_banner() {
     std::cout << "================================\n";
@@ -34,7 +38,13 @@ void print_banner() {
     std::cout << "================================\n";
     std::cout << "Version: " << PROJECT_VERSION << '\n';
     std::cout << "AI-native programming language\n";
-    std::cout << "Compiler status: parser, type checker and interpreter\n";
+#if defined(SAOFARA_HAS_LLVM_BACKEND)
+    std::cout << "Compiler status: front end, SAO-IR, interpreter, protocol "
+                 "and native backend\n";
+#else
+    std::cout << "Compiler status: front end, SAO-IR, interpreter and "
+                 "protocol\n";
+#endif
     std::cout << "================================\n";
 }
 

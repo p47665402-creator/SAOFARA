@@ -61,7 +61,8 @@ cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-The build uses `-Wall -Wextra -Wpedantic`. Keep the build warning-free.
+The build uses `-Wall -Wextra -Wpedantic`. Keep the build warning-free. CI
+also builds both configurations with `-Werror` and runs ASan/UBSan suites.
 
 ## CLI
 
@@ -135,7 +136,8 @@ build/saofara --protocol=jsonl
 - Global initializers run in source order. An initializer can only refer to earlier
   globals. A function called during initialization that reads a later global traps.
 - `main` must take no parameters and return `i32` or unit.
-- Runtime limits: 1024 call frames and 10,000,000 execution steps.
+- Runtime limits: 1024 call frames, 10,000,000 execution steps and 1 MiB per
+  JSONL request line.
 - String escapes decoded by the implementation: `\n`, `\r`, `\t`, `\0`, `\\`, `\"`.
   Unknown escapes keep the escaped character.
 
@@ -152,7 +154,7 @@ Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
 - `SAO-RUN-001..005`
 - `SAO-VER-001..002`
 - `SAO-IR-001..003`
-- `SAO-AGENT-001..007`
+- `SAO-AGENT-001..008`
 
 Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 

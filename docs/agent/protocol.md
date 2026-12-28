@@ -200,6 +200,7 @@ Protocol failures use `status: "error"` with `error.code` and `error.message`.
 | `SAO-AGENT-005` | Source formatting unsupported |
 | `SAO-AGENT-006` | Requested source unavailable |
 | `SAO-AGENT-007` | Internal protocol failure |
+| `SAO-AGENT-008` | JSONL request exceeds the size limit |
 
 Source diagnostics are not protocol errors.
 
@@ -211,6 +212,8 @@ Source diagnostics are not protocol errors.
 - Diagnostics and IR export avoid unstable pointers, addresses and timestamps.
 - JSON parsing enforces a maximum nesting depth of 128 and rejects trailing
   content, invalid escapes, unpaired surrogates and leading zeros.
+- JSONL request lines are limited to 1 MiB. An oversized line is consumed
+  without buffering and returns `SAO-AGENT-008`; subsequent requests continue.
 - The local transport performs no filesystem writes, program execution or
   network access.
 - The process returns status 0 for a completed JSONL session, including

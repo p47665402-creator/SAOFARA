@@ -160,7 +160,13 @@ saofara --run-native FILE
 
 `--emit-llvm` prints the textual LLVM module. `--emit-object` and `--emit-exe`
 invoke `clang` and write the requested artifact. `--run-native` compiles a
-temporary executable and returns its exit status.
+temporary executable and returns its exact exit status, including `127` and
+`128`; process start failures and terminating signals are reported as backend
+errors.
+
+Temporary LLVM sources and executables are created in a fresh per-invocation
+directory with owner-only permissions. The directory is removed after the
+command completes.
 
 All four commands run semantic analysis, lowering, validation, optimization and
 validation again before code generation.

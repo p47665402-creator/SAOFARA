@@ -632,6 +632,50 @@ fn main() -> i32 {
             "LLVM output must contain a bounds-checked load helper");
 }
 
+std::size_t temporary_directory_count() {
+    std::error_code code;
+    const std::filesystem::path directory =
+        std::filesystem::temp_directory_path(code);
+
+    if (code) {
+        return 0;
+    }
+
+    std::size_t count = 0;
+
+    for (std::filesystem::directory_iterator iterator(directory, code);
+         !code && iterator != std::filesystem::directory_iterator();
+         iterator.increment(code)) {
+        const std::string name = iterator->path().filename().string();
+
+        if (name.rfind("saofara-native-", 0) == 0) {
+            ++count;
+        }
+    }
+
+    return count;
+}
+
+void test_native_exit_codes_and_cleanup() {
+    const std::size_t before = temporary_directory_count();
+
+    require_native_exit(R"(
+fn main() -> i32 {
+    return 127;
+}
+)", 127, "native exit status 127");
+
+    require_native_exit(R"(
+fn main() -> i32 {
+    return 128;
+}
+)", 128, "native exit status 128");
+
+    const std::size_t after = temporary_directory_count();
+    require(after == before,
+            "Native execution must remove its temporary directory");
+}
+
 void test_native_object_output() {
     const std::filesystem::path output =
         std::filesystem::temp_directory_path() / "saofara-backend-test.o";
@@ -681,6 +725,7 @@ int main() {
     test_native_borrows();
     test_native_tuples();
     test_native_arrays();
+    test_native_exit_codes_and_cleanup();
     test_native_object_output();
 
     std::cout << "[PASS] LLVM backend tests\n";
