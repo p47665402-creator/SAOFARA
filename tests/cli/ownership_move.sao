@@ -1,0 +1,14 @@
+fn pass(value: str) -> str {
+    return move value;
+}
+
+fn main() -> i32 {
+    let source: str = "sao";
+    let result: str = pass(move source);
+
+    if result == "sao" {
+        return 0;
+    }
+
+    return 1;
+}

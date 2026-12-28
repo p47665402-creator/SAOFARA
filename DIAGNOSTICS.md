@@ -70,6 +70,7 @@ Examples:
 - "SAO-PARSE-001"
 - "SAO-TYPE-001"
 - "SAO-NUM-001"
+- "SAO-OWN-001"
 - "SAO-MEM-001"
 - "SAO-VER-001"
 
@@ -85,6 +86,7 @@ PARSE| Syntax analysis
 SEM| Semantic analysis
 TYPE| Type checking
 NUM| Numeric operations
+OWN| Ownership and move checking
 IR| Intermediate representation lowering and validation
 MEM| Memory safety
 VER| Program verification and contracts
@@ -356,7 +358,17 @@ SAO-IR-001| IR lowering failure
 SAO-IR-002| Invalid SAO-IR module
 SAO-IR-003| Unsupported construct during IR lowering
 
-15.8 Verification Diagnostics
+15.8 Ownership Diagnostics
+
+Code| Description
+SAO-OWN-001| Use after move
+SAO-OWN-002| Non-copyable value requires explicit move
+SAO-OWN-003| Cannot move a global variable
+SAO-OWN-004| Cannot move a copyable value
+SAO-OWN-005| Move inside a contract expression
+SAO-OWN-006| Self move
+
+15.9 Verification Diagnostics
 
 Code| Description
 SAO-VER-001| Contract is false for every execution
@@ -364,14 +376,15 @@ SAO-VER-002| Contract requires runtime checking
 
 Additional categories require dedicated diagnostic definitions before implementation.
 
-15.9 Current Implementation Note
+15.10 Current Implementation Note
 
 The reference compiler emits SAO-TYPE-006 for numeric literal range errors and
 keeps SAO-NUM-005 reserved. Runtime integer traps reuse SAO-NUM-001 through
 SAO-NUM-004 with the runtime phase. Contract type errors use SAO-TYPE-011;
 contract runtime failures use SAO-RUN-005. The verifier reports violated
 contracts with SAO-VER-001 and reserves SAO-VER-002 for runtime-checked
-contracts.
+contracts. Ownership analysis emits SAO-OWN-001 through SAO-OWN-006 during
+semantic analysis, before IR lowering.
 
 16. Testing Requirements
 

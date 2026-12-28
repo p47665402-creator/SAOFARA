@@ -246,8 +246,11 @@ objectives.
 
 The native backend is implemented through textual LLVM IR and a host `clang`.
 Function contracts are proved when constant and enforced at runtime otherwise.
-Ownership and borrow analysis, a production runtime, the standard library and a
-complete formal verification system are not currently claimed to exist.
+Initial ownership analysis is implemented for the move-only `str` type:
+explicit `move`, use-after-move rejection and ownership-state merging across
+control flow. References, borrowing and explicit lifetime analysis, a
+production runtime, the standard library and a complete formal verification
+system are not currently claimed to exist.
 
 17. Core Mission
 

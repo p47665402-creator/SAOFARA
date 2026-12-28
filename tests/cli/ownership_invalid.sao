@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    let value: str = "sao";
+    let owned: str = move value;
+
+    if value == "sao" {
+        return 1;
+    }
+
+    return 0;
+}

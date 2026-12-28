@@ -53,6 +53,7 @@ while
 return
 true
 false
+move
 requires
 ensures
 
@@ -164,10 +165,14 @@ Assignment
 
 =
 
+Ownership transfer
+
+move
+
 Operator precedence, from highest to lowest:
 
 1. Function calls and parentheses.
-2. Unary operators.
+2. Unary operators and ownership transfer.
 3. Multiplication, division and remainder.
 4. Addition and subtraction.
 5. Comparisons.
@@ -246,7 +251,8 @@ additive       = multiplicative,
 multiplicative = unary,
                  { ("*" | "/" | "%"), unary } ;
 
-unary          = [ "!" | "-" ], primary ;
+unary          = [ "!" | "-" ], primary
+               | "move", identifier ;
 
 primary        = integer
                | float
@@ -283,8 +289,31 @@ The initial language version requires:
 - Boolean conditions for "if" and "while".
 - Explicit "return" statements where required.
 - Mutable variables declared with "let mut".
+- Explicit "move" for ownership transfer of non-copyable values.
 
 Assignments to immutable variables must be rejected by semantic analysis.
+
+10.1 Ownership Transfer
+
+"str" is the first non-copyable type. A string variable can be transferred to
+another owner with "move":
+
+let first: str = "sao";
+let second: str = move first;
+
+After the transfer, "first" cannot be read or moved again. The compiler rejects
+use-after-move.
+
+A non-copyable value must also be moved when it is:
+
+- used as a function argument;
+- returned from a function;
+- assigned to another variable.
+
+String literals and function results are fresh values and do not require
+"move". "move" is restricted to local variables. Global strings are read-only
+shared values and cannot be moved. Contracts observe values without changing
+ownership, so "move" is invalid inside "requires" and "ensures".
 
 11. Example Program
 
@@ -309,7 +338,8 @@ The following features are not part of the initial grammar:
 - Structures and enumerations.
 - Generics.
 - Modules and imports.
-- Ownership and borrowing syntax.
+- Borrowing and reference syntax.
+- Explicit lifetime annotations.
 - Error-handling expressions.
 - Contract declarations.
 - Effect declarations.

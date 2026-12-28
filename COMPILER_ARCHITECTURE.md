@@ -85,7 +85,8 @@ A failed mandatory stage must prevent invalid output from being generated.
 Version 0.1.0 currently implements this subset:
 
 SAOFARA SOURCE -> LEXER -> TOKENS -> PARSER -> AST
--> SEMANTIC ANALYZER -> TYPE CHECKER -> CONTRACT VERIFIER
+-> SEMANTIC ANALYZER -> TYPE CHECKER -> OWNERSHIP CHECKER
+-> CONTRACT VERIFIER
 -> SAO-IR LOWERING -> SAO-IR VALIDATOR -> SAO-IR OPTIMIZER -> VALIDATOR
 -> TEXTUAL IR / LLVM IR / NATIVE OBJECT OR EXECUTABLE
 
@@ -93,7 +94,9 @@ The reference interpreter remains the executable specification used to
 validate the front end and the numeric, scope and control-flow rules. The
 textual LLVM backend and its native differential tests are implemented. The
 contract verifier classifies each `requires`/`ensures` clause as proved,
-runtime-checked or violated; ownership and borrow analysis are not implemented.
+runtime-checked or violated. Initial ownership analysis for the move-only `str`
+type is implemented in the semantic analyzer; references, borrowing and
+explicit lifetime analysis are not implemented.
 
 ---
 
@@ -216,14 +219,22 @@ The verification engine evaluates additional correctness and safety properties.
 Its implemented responsibilities include:
 
 - Type-checking of `requires` and `ensures` clauses.
-- Rejection of calls and non-boolean expressions in contracts.
+- Rejection of calls, moves and non-boolean expressions in contracts.
 - Classification of each clause as proved, runtime-checked or violated.
 - Reporting proof status through `saofara verify FILE`.
+
+Implemented ownership responsibilities:
+
+- Copyability checks for primitive types.
+- Explicit `move` validation.
+- Use-after-move detection.
+- Ownership-state merging across branches and loops.
+- Rejection of moves from globals and inside contracts.
 
 Its planned responsibilities include:
 
 - Memory safety checks.
-- Ownership validation.
+- Reference and borrow validation.
 - Lifetime analysis.
 - Resource safety checks.
 - Control-flow verification.
@@ -439,14 +450,14 @@ C++20 is an implementation choice and does not define SAOFARA language semantics
 This document defines the initial compiler architecture.
 
 The lexer, recursive-descent parser, AST, semantic analyzer, type checker,
-constant folder, typed SAO-IR, SSA lowering for locals, IR validator, textual
-IR printer, optimizer, textual LLVM backend and reference tree-walking
-interpreter are implemented in C++20. They have unit tests, CLI integration
+move-ownership checker, constant folder, typed SAO-IR, SSA lowering for locals,
+IR validator, textual IR printer, optimizer, textual LLVM backend and reference
+tree-walking interpreter are implemented in C++20. They have unit tests, CLI integration
 tests, differential interpreter tests, native differential tests and stable
 diagnostics.
 
-The verification engine, modules, standard library and package manager are not
-implemented.
+References, borrowing, explicit lifetime analysis, modules, the standard
+library and the package manager are not implemented.
 
 All remaining components require independent technical specifications,
 implementation and validation.

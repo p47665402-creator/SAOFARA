@@ -31,8 +31,11 @@ elimination, CFG simplification, dead-block elimination and dead-instruction
 elimination. The textual LLVM backend emits checked native code through a host
 `clang` when `SAOFARA_ENABLE_LLVM=ON`. Function contracts (`requires`,
 `ensures`) are parsed, type-checked, classified by the verifier and enforced by
-both execution paths. Ownership, borrowing, modules, the standard library, the
-package manager and the JSON diagnostic protocol are not implemented. The
+both execution paths. Initial ownership checking is implemented: `str` is
+move-only and requires explicit `move`; use-after-move is rejected and ownership
+state is merged across branches and loops. References, borrowing, explicit
+lifetimes, modules, the standard library, the package manager and the JSON
+diagnostic protocol are not implemented. The
 milestone plan is in `ROADMAP.md`; the backend contract is in
 `NATIVE_BACKEND_SPECIFICATION.md` and the contract model is in
 `VERIFICATION_SPECIFICATION.md`.
@@ -61,7 +64,8 @@ build/saofara --dump-ir-opt FILE
 
 `run` returns the `i32` value returned by `main` as the process exit status.
 `check` does not require a `main` function. `verify` reports each contract as
-`proved`, `runtime-checked` or `violated`.
+`proved`, `runtime-checked` or `violated`. Ownership violations are reported by
+`check` with `SAO-OWN-*` before IR lowering.
 
 ## Language semantics implemented
 
@@ -71,6 +75,9 @@ build/saofara --dump-ir-opt FILE
 - Functions, recursion, top-level global variables, nested blocks and shadowing.
 - Function contracts: `requires` and `ensures` clauses with a contextual
   `result` name in postconditions. Contract expressions are pure and boolean.
+- `str` is move-only. Explicit `move` transfers ownership. Moves are required
+  for initializers, assignments, arguments and returns; globals and contracts
+  cannot move. Control-flow ownership state is merged conservatively.
 - `if`/`else`, `while`, `return`, expression statements and assignment statements.
 - Integer literals default to `i32`; floating-point literals default to `f64`.
 - Checked integer arithmetic at compile time and runtime. Traps use `SAO-NUM-*`.
@@ -92,6 +99,7 @@ Codes are registered in `include/saofara/diagnostics/diagnostic.hpp`:
 - `SAO-SEM-001..003`
 - `SAO-TYPE-001..011`
 - `SAO-NUM-001..007`
+- `SAO-OWN-001..006`
 - `SAO-RUN-001..005`
 - `SAO-VER-001..002`
 - `SAO-IR-001..003`
@@ -103,6 +111,7 @@ Literal range errors use `SAO-TYPE-006`; `SAO-NUM-005` remains reserved.
 - `tests/lexer/lexer_tests.cpp`
 - `tests/parser/parser_tests.cpp`
 - `tests/sema/sema_tests.cpp`
+- `tests/ownership/ownership_tests.cpp`
 - `tests/runtime/interpreter_tests.cpp`
 - `tests/ir/ir_tests.cpp`
 - `tests/verify/verifier_tests.cpp`

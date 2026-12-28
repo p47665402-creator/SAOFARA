@@ -217,14 +217,52 @@ If a return type is omitted, the function has the unit type.
 Functions with a non-unit return type must return a valid value on every possible execution path.
 
 A function may declare `requires` preconditions and `ensures` postconditions.
-Contract conditions must have type `bool` and must be pure expressions. Calls
-and assignments are invalid inside contracts. In an `ensures` clause, `result`
-is bound to the returned value and shadows a parameter or local with the same
-name; `result` is an ordinary identifier elsewhere.
+Contract conditions must have type `bool` and must be pure expressions. Calls,
+assignments and ownership moves are invalid inside contracts. In an `ensures`
+clause, `result` is bound to the returned value and shadows a parameter or local
+with the same name; `result` is an ordinary identifier elsewhere.
+
+A `str` parameter is owned by the function. Transferring it to another function
+or returning it requires `move`. A function returning `str` produces a fresh
+owned value for its caller.
 
 ---
 
-13. Return Statements
+13. Ownership and Move Semantics
+
+`str` is move-only. Every string value has exactly one active owner. Other
+primitive values are copyable.
+
+Ownership transfer is explicit:
+
+let first: str = "sao";
+let second: str = move first;
+
+Rules:
+
+1. A moved local cannot be read or moved again until it is reinitialized.
+2. A `str` value must be moved when it is used as an initializer, assignment
+   value, function argument or return value.
+3. String literals and function results are fresh values and do not require
+   `move`.
+4. Global strings are shared read-only values and cannot be moved.
+5. `move` applies only to non-copyable local variables.
+6. `move` is invalid inside `requires` and `ensures`.
+7. A variable cannot be moved into itself with `x = move x`.
+
+Ownership state follows control flow. Branches merge conservatively: a value is
+available after an `if` only if every reachable path leaves it available.
+A loop body may execute zero or more times, so a value moved by a potentially
+executing iteration is considered moved after the loop unless it is
+unconditionally reinitialized on every path. A loop back-edge cannot read a
+value moved by the loop body.
+
+Ownership violations use the `SAO-OWN-*` diagnostics defined in
+`DIAGNOSTICS.md`.
+
+---
+
+14. Return Statements
 
 A "return" statement terminates execution of the current function.
 
@@ -240,7 +278,7 @@ A return statement outside a function is invalid.
 
 ---
 
-14. Function Overloading
+15. Function Overloading
 
 Function overloading is not supported in version 0.1.0.
 
@@ -250,7 +288,7 @@ Function resolution must identify exactly one valid function declaration.
 
 ---
 
-15. Evaluation and Side Effects
+16. Evaluation and Side Effects
 
 SAOFARA must define deterministic expression evaluation.
 
@@ -262,7 +300,7 @@ Side effects must be considered when determining whether an expression can be re
 
 ---
 
-16. Invalid Semantic Operations
+17. Invalid Semantic Operations
 
 The compiler must reject:
 
@@ -274,6 +312,10 @@ The compiler must reject:
 - Incompatible expression types.
 - Non-boolean conditions.
 - Invalid operations under the numeric rules.
+- Reading or moving a value after it has been moved.
+- Transferring a non-copyable value without `move`.
+- Moving a global variable or a copyable value.
+- Moving a value inside a contract.
 
 Each detected problem must produce an appropriate diagnostic.
 
@@ -281,7 +323,7 @@ Diagnostic structure is defined in "DIAGNOSTICS.md".
 
 ---
 
-17. Semantic Analysis Requirements
+18. Semantic Analysis Requirements
 
 The semantic analysis phase must verify:
 
@@ -295,18 +337,21 @@ The semantic analysis phase must verify:
 8. Condition types.
 9. Control-flow validity.
 10. Required return paths.
+11. Copyability and explicit ownership transfer.
+12. Ownership state across branches and loops.
 
 The compiler must perform these checks before code generation.
 
 ---
 
-18. Implementation Status
+19. Implementation Status
 
 This document defines the initial semantic design of SAOFARA.
 
-Declaration, scope, mutability, signature, call, return-path and entry-point
-rules for the 0.1.0 grammar are implemented in `include/saofara/sema` and
-`src/sema`.
+Declaration, scope, mutability, signature, call, return-path, entry-point and
+move/ownership rules for the 0.1.0 grammar are implemented in
+`include/saofara/sema` and `src/sema`. Borrowing, references and lifetime
+annotations remain reserved for a future specification.
 
 All rules continue to be validated through compiler tests, semantic analysis
 tests and regression tests.

@@ -117,6 +117,14 @@ struct Type {
     return kind == TypeKind::Bool || is_numeric(kind) || kind == TypeKind::Str;
 }
 
+[[nodiscard]] constexpr bool is_move_only(TypeKind kind) noexcept {
+    return kind == TypeKind::Str;
+}
+
+[[nodiscard]] constexpr bool is_copyable(TypeKind kind) noexcept {
+    return is_primitive(kind) && !is_move_only(kind);
+}
+
 [[nodiscard]] constexpr std::optional<TypeKind>
 primitive_type_from_name(std::string_view name) noexcept {
     if (name == "bool") return TypeKind::Bool;

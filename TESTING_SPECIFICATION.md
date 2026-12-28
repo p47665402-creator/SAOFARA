@@ -4,7 +4,7 @@ Document: Testing Specification
 Version: 0.1.0
 Status: Initial Design
 Project: SAOFARA Programming Language
-Implementation Status: Not Implemented
+Implementation Status: Partially Implemented
 
 ---
 
@@ -822,6 +822,7 @@ Implemented components:
 - CTest-based automated testing.
 - Lexer, parser, semantic, runtime and IR unit tests.
 - Contract verification tests.
+- Move ownership and use-after-move tests.
 - Native backend differential tests.
 - CLI integration tests.
 - GitHub Actions continuous integration.
@@ -831,6 +832,7 @@ Not yet implemented:
 
 - Property-based testing framework.
 - Fuzzing infrastructure.
+- Borrow-checking, lifetime and dangling-reference tests.
 - Security test suite.
 - Performance benchmark suite.
 - AI-generated code evaluation framework.

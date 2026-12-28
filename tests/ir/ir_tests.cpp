@@ -964,6 +964,45 @@ fn main() -> i32 {
             "constant-true contract traps must simplify away");
 }
 
+void test_move_lowering() {
+    const LoweredProgram lowered = lower_valid(R"(
+fn pass(value: str) -> str {
+    return move value;
+}
+
+fn main() -> i32 {
+    let source: str = "sao";
+    let result: str = pass(move source);
+
+    if result == "sao" {
+        return 0;
+    }
+
+    return 1;
+}
+)", "move lowering");
+
+    require(lowered.text.find("move") == std::string::npos,
+            "ownership moves must not survive in SAO-IR");
+
+    require_optimizer_preserves(R"(
+fn pass(value: str) -> str {
+    return move value;
+}
+
+fn main() -> i32 {
+    let source: str = "sao";
+    let result: str = pass(move source);
+
+    if result == "sao" {
+        return 0;
+    }
+
+    return 1;
+}
+)", "move lowering preservation");
+}
+
 void test_optimizer_float_folding() {
     const OptimizedProgram program = optimize_valid(lower_valid(R"(
 fn consume(value: f64) -> i32 {
@@ -1004,6 +1043,7 @@ int main() {
     test_constant_cfg_and_dead_blocks();
     test_optimizer_semantic_preservation();
     test_contract_lowering();
+    test_move_lowering();
     test_optimizer_float_folding();
 
     std::cout << "[PASS] SAO-IR tests\n";

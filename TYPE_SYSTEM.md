@@ -63,9 +63,40 @@ Type| Width
 3.5 String
 
 Type| Description
-"str"| String value
+"str"| String value; move-only
 
-4. Variable Typing
+4. Copyability
+
+"str" is move-only. All other primitive types are copyable.
+
+A copyable value may be read and assigned without transferring ownership.
+A move-only value has exactly one owner. Transferring a move-only value requires
+the explicit "move" operator:
+
+let first: str = "sao";
+let second: str = move first;
+
+After the transfer, "first" is no longer available.
+
+The compiler rejects:
+
+- reading a value after it has been moved;
+- passing, returning or assigning a move-only value without "move";
+- moving a copyable value;
+- moving a global variable;
+- moving a value inside a contract expression.
+
+String literals and function results are fresh values. They can initialize an
+owned variable without "move".
+
+4.1 Type of Move Expressions
+
+A "move" expression has the same type as its operand. The ownership analysis
+marks the operand's local binding as moved. The move has no runtime
+representation: the reference interpreter, SAO-IR and native backend observe
+the value as a normal read.
+
+5. Variable Typing
 
 All variables must declare their types explicitly.
 
@@ -79,11 +110,11 @@ The compiler must verify that the initializer matches the declared type.
 
 Type inference for variable declarations is not supported in version 0.1.0.
 
-5. Mutability
+6. Mutability
 
 SAOFARA distinguishes immutable and mutable variables.
 
-5.1 Immutable Variables
+6.1 Immutable Variables
 
 Variables declared with "let" cannot be reassigned.
 
@@ -93,7 +124,7 @@ The following operation must be rejected:
 
 age = 21;
 
-5.2 Mutable Variables
+6.2 Mutable Variables
 
 Variables declared with "let mut" may be reassigned.
 
@@ -103,7 +134,7 @@ counter = counter + 1;
 
 An assignment must preserve the original variable type.
 
-6. Type Compatibility
+7. Type Compatibility
 
 Two values are compatible when their types are identical or when a specific language rule explicitly permits the operation.
 
@@ -125,7 +156,7 @@ Invalid.
 
 The compiler must report the incompatible types.
 
-7. Numeric Literal Typing
+8. Numeric Literal Typing
 
 Integer and floating-point literals must be checked against their expected types.
 
@@ -138,9 +169,9 @@ Rules:
 - When no expected type exists, integer literals default to "i32" and floating-point literals default to "f64".
 - Values outside the permitted range must produce a compilation error.
 
-8. Expression Typing
+9. Expression Typing
 
-8.1 Arithmetic Operators
+9.1 Arithmetic Operators
 
 Supported operators:
 
@@ -153,7 +184,7 @@ Rules:
 - The remainder operator "%" is restricted to integer types.
 - Mixed numeric types are rejected.
 
-8.2 Comparison Operators
+9.2 Comparison Operators
 
 Supported operators:
 
@@ -165,7 +196,7 @@ Rules:
 - Relational operators require compatible numeric operand types.
 - Every comparison produces a "bool".
 
-8.3 Logical Operators
+9.3 Logical Operators
 
 Supported operators:
 
@@ -176,13 +207,13 @@ Rules:
 - All operands must have type "bool".
 - Logical expressions produce "bool".
 
-8.4 Unary Minus
+9.4 Unary Minus
 
 The unary minus operator is supported for signed integer and floating-point types.
 
 Unsigned integer negation is invalid in version 0.1.0.
 
-9. Function Typing
+10. Function Typing
 
 Functions must declare the types of all parameters.
 
@@ -202,7 +233,7 @@ Rules:
 - Returning a value from a unit function is invalid.
 - A non-unit function must return a value on every valid control-flow path.
 
-10. Unit Type
+11. Unit Type
 
 The unit type represents the absence of a meaningful return value.
 
@@ -216,7 +247,7 @@ fn greet() {
 
 The unit type is not yet a general-purpose variable type.
 
-11. Function Calls
+12. Function Calls
 
 A function call must satisfy the following conditions:
 
@@ -236,7 +267,7 @@ fn main() -> i32 {
     return result;
 }
 
-12. Conditions and Loops
+13. Conditions and Loops
 
 Conditions used by "if" and "while" must evaluate to "bool".
 
@@ -250,7 +281,7 @@ if active {
 
 Using an integer as a condition is invalid.
 
-13. Type Conversions
+14. Type Conversions
 
 Version 0.1.0 does not define explicit conversion syntax.
 
@@ -260,7 +291,7 @@ A future specification may introduce explicit conversion expressions, including 
 
 The syntax and runtime behavior of those conversions must be specified before implementation.
 
-14. Type Checking Requirements
+15. Type Checking Requirements
 
 The compiler's type checker must:
 
@@ -274,9 +305,10 @@ The compiler's type checker must:
 - Verify boolean conditions.
 - Check numeric literal ranges.
 - Reject invalid type combinations.
+- Check copyability and explicit ownership transfer.
 - Produce deterministic diagnostics.
 
-15. Standard Type Diagnostics
+16. Standard Type Diagnostics
 
 The following diagnostic identifiers are reserved for type checking.
 
@@ -292,9 +324,12 @@ Code| Description
 "SAO-TYPE-009"| Invalid function call
 "SAO-TYPE-010"| Missing return value
 
+Ownership diagnostics use the `SAO-OWN-*` category and are documented in
+`DIAGNOSTICS.md`.
+
 Diagnostic identifiers must remain stable across compatible compiler releases.
 
-16. AI Agent Requirements
+17. AI Agent Requirements
 
 The type system must expose machine-readable information for coding agents.
 
@@ -312,7 +347,7 @@ Planned information includes:
 
 The compiler must not generate suggestions that silently change program semantics.
 
-17. Future Extensions
+18. Future Extensions
 
 The following features are outside the scope of version 0.1.0:
 
@@ -322,7 +357,7 @@ The following features are outside the scope of version 0.1.0:
 - Enumerations.
 - Algebraic data types.
 - Function types.
-- Ownership-aware types.
+- Reference and borrow types.
 - Borrow checking.
 - Lifetime analysis.
 - Explicit numeric conversions.
@@ -331,7 +366,7 @@ The following features are outside the scope of version 0.1.0:
 
 Each extension requires a dedicated specification.
 
-18. Implementation Status
+19. Implementation Status
 
 This document defines the initial type system design.
 
@@ -340,11 +375,16 @@ annotations, operator rules, function signatures, literal ranges, conditions
 and return checking is implemented in `include/saofara/sema` and `src/sema`.
 
 Function contracts are type-checked: each `requires` and `ensures` condition
-must have type `bool`, must be a pure expression and cannot call functions. In
-an `ensures` clause, `result` has the function return type.
+must have type `bool`, must be a pure expression, cannot call functions and
+cannot move values. In an `ensures` clause, `result` has the function return
+type.
 
-The JSON type-information interface and the advanced extensions listed in
-section 17 are not implemented. All rules continue to be validated through
+`str` is move-only. The semantic analyzer enforces explicit `move`, rejects
+use-after-move and merges ownership state across branches and loops. Other types
+remain copyable.
+
+The JSON type-information interface, references, borrow checking, lifetimes and
+the advanced extensions listed in section 18 are not implemented. All rules continue to be validated through
 compiler tests and regression tests.
 
 ---

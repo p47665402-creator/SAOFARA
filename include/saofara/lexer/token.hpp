@@ -35,6 +35,7 @@ enum class TokenType {
     While,
     True,
     False,
+    Move,
     Requires,
     Ensures,
 
@@ -103,6 +104,7 @@ token_type_name(TokenType type) noexcept {
         case TokenType::While: return "While";
         case TokenType::True: return "True";
         case TokenType::False: return "False";
+        case TokenType::Move: return "Move";
         case TokenType::Requires: return "Requires";
         case TokenType::Ensures: return "Ensures";
         case TokenType::Plus: return "Plus";

@@ -104,9 +104,18 @@ Each argument MUST be type-compatible with its corresponding parameter.
 
 Arguments MUST be evaluated from left to right.
 
-The initial version uses value-based parameter semantics for primitive values.
+The initial version uses value-based parameter semantics for copyable primitive
+values.
 
-Ownership and borrowing rules for future complex types MUST be defined by the memory model.
+`str` is move-only. Passing a string argument transfers ownership and requires
+explicit `move`:
+
+"fn consume(value: str) -> i32 { ... }"
+"consume(move text);"
+
+A string literal or a function result is a fresh owned value and can be passed
+without `move`. Borrowing rules for future reference types remain reserved for
+the memory model.
 
 7. Return Types
 
@@ -128,6 +137,11 @@ A function returning "unit" MUST NOT return a value.
 
 A non-unit function MUST return a valid value on every reachable completed execution path.
 
+A function returning `str` produces a fresh owned value for its caller. A
+function returning an owned string parameter must use `move`:
+
+"fn take(value: str) -> str { return move value; }"
+
 7.1 Contracts
 
 A function declaration may include `requires` and `ensures` clauses before its
@@ -136,7 +150,8 @@ body. Each clause is a pure boolean expression.
 - `requires` clauses are evaluated after parameter binding and before the body.
 - `ensures` clauses are evaluated after the body produces a value.
 - `result` names the returned value inside an `ensures` clause.
-- Contract expressions cannot call functions or perform assignments.
+- Contract expressions cannot call functions, perform assignments or move
+  values.
 
 A failed contract is a runtime error. The verifier may prove a constant
 condition instead. See "VERIFICATION_SPECIFICATION.md".
@@ -153,7 +168,9 @@ Supported conceptual forms:
 
 The expression form MUST be compatible with the function return type.
 
-The compiler MUST reject return statements that violate the function signature.
+A `str` return expression must use `move` unless it is a string literal or a
+function result. The compiler MUST reject return statements that violate the
+function signature or ownership rules.
 
 9. Function Calls
 

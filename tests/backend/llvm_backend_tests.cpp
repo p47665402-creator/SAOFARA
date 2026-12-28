@@ -165,6 +165,23 @@ fn main() -> i32 {
 )", "native/interpreter string global");
 
     require_native_matches_interpreter(R"(
+fn pass(value: str) -> str {
+    return move value;
+}
+
+fn main() -> i32 {
+    let source: str = "sao";
+    let result: str = pass(move source);
+
+    if result == "sao" {
+        return 0;
+    }
+
+    return 1;
+}
+)", "native/interpreter ownership move");
+
+    require_native_matches_interpreter(R"(
 fn main() -> i32 {
     let maximum: i32 = 2147483647;
     let one: i32 = 1;

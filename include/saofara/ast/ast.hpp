@@ -63,6 +63,11 @@ struct IdentifierExpr {
     std::string name;
 };
 
+struct MoveExpr {
+    std::string name;
+    SourceSpan name_span{};
+};
+
 struct UnaryExpr {
     TokenType op = TokenType::Invalid;
     ExprPtr operand;
@@ -87,6 +92,7 @@ struct Expr {
         StringLiteralExpr,
         BoolLiteralExpr,
         IdentifierExpr,
+        MoveExpr,
         UnaryExpr,
         BinaryExpr,
         CallExpr

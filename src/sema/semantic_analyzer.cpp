@@ -95,6 +95,23 @@ using types::TypeKind;
     return false;
 }
 
+[[nodiscard]] bool contains_move(const ast::Expr& expression) {
+    if (std::holds_alternative<ast::MoveExpr>(expression.node)) {
+        return true;
+    }
+
+    if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
+        return unary->operand && contains_move(*unary->operand);
+    }
+
+    if (const auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
+        return (binary->left && contains_move(*binary->left)) ||
+               (binary->right && contains_move(*binary->right));
+    }
+
+    return false;
+}
+
 [[nodiscard]] bool is_literal_like(const ast::Expr& expression) {
     if (std::holds_alternative<ast::IntegerLiteralExpr>(expression.node) ||
         std::holds_alternative<ast::FloatLiteralExpr>(expression.node) ||
@@ -209,6 +226,7 @@ void SemanticAnalyzer::check_global(
 
     if (declaration.initializer) {
         check_expr(*declaration.initializer, &declaration.type);
+        require_transfer(*declaration.initializer, "global initializer");
     }
 
     checking_global_ = false;
@@ -307,12 +325,186 @@ void SemanticAnalyzer::check_contract(ast::ContractClause& contract) {
         return;
     }
 
+    if (contains_move(*contract.condition)) {
+        error(
+            diagnostics::ownership_codes::move_in_contract,
+            diagnostics::Phase::Verification,
+            "contract expressions cannot move values",
+            contract.condition->span,
+            "Contracts observe values without changing ownership; move the "
+            "value inside the function body instead."
+        );
+        return;
+    }
+
     const ast::Type bool_type = types::make_type(TypeKind::Bool);
     (void)check_expr(
         *contract.condition,
         &bool_type,
         diagnostics::type_codes::invalid_contract
     );
+}
+
+ast::Type SemanticAnalyzer::check_move(
+    ast::Expr& expression,
+    ast::MoveExpr& move_expression,
+    const ast::Type* expected,
+    std::string_view mismatch_code
+) {
+    const auto variable = lookup_variable(move_expression.name);
+
+    if (!variable) {
+        error(
+            diagnostics::semantic_codes::undeclared_identifier,
+            diagnostics::Phase::Semantic,
+            "move of undeclared variable '" + move_expression.name + "'",
+            move_expression.name_span,
+            "Declare the variable before transferring its ownership."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (!types::is_move_only(variable->type.kind)) {
+        error(
+            diagnostics::ownership_codes::move_copyable,
+            diagnostics::Phase::TypeChecking,
+            "cannot move copyable value '" + move_expression.name + "'",
+            move_expression.name_span,
+            "'" + std::string(types::type_name(variable->type.kind)) +
+                "' is copyable; use the value directly instead of 'move'."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (variable->global_) {
+        error(
+            diagnostics::ownership_codes::move_global,
+            diagnostics::Phase::TypeChecking,
+            "cannot move global variable '" + move_expression.name + "'",
+            move_expression.name_span,
+            "Global strings are shared read-only values. Copy the value into "
+            "a local with a string literal or a function result."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (variable->moved_) {
+        error(
+            diagnostics::ownership_codes::use_after_move,
+            diagnostics::Phase::TypeChecking,
+            "use of moved value '" + move_expression.name + "'",
+            move_expression.name_span,
+            "A non-copyable value can be moved only once. Reinitialize the "
+            "variable before using it again."
+        );
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (Symbol* symbol = find_local_symbol(move_expression.name)) {
+        symbol->moved_ = true;
+    }
+
+    return finish_expr(
+        expression,
+        variable->type,
+        expected,
+        mismatch_code
+    );
+}
+
+void SemanticAnalyzer::require_transfer(
+    ast::Expr& expression,
+    std::string_view context
+) {
+    if (expression.type.kind != TypeKind::Str) {
+        return;
+    }
+
+    if (std::holds_alternative<ast::MoveExpr>(expression.node) ||
+        std::holds_alternative<ast::StringLiteralExpr>(expression.node) ||
+        std::holds_alternative<ast::CallExpr>(expression.node)) {
+        return;
+    }
+
+    error(
+        diagnostics::ownership_codes::requires_move,
+        diagnostics::Phase::TypeChecking,
+        "non-copyable value used without 'move' in " +
+            std::string(context),
+        expression.span,
+        "'str' values are move-only. Write 'move name' to transfer ownership "
+        "explicitly."
+    );
+}
+
+void SemanticAnalyzer::check_ownership_reads(const ast::Expr& expression) {
+    if (const auto* identifier = std::get_if<ast::IdentifierExpr>(
+            &expression.node)) {
+        const auto variable = lookup_variable(identifier->name);
+
+        if (variable && variable->moved_) {
+            error(
+                diagnostics::ownership_codes::use_after_move,
+                diagnostics::Phase::TypeChecking,
+                "use of moved value '" + identifier->name + "'",
+                expression.span,
+                "This read can execute after a previous loop iteration moved "
+                "the value. Reinitialize or restructure the loop."
+            );
+        }
+
+        return;
+    }
+
+    if (const auto* move_expression = std::get_if<ast::MoveExpr>(
+            &expression.node)) {
+        const auto variable = lookup_variable(move_expression->name);
+
+        if (variable && variable->moved_) {
+            error(
+                diagnostics::ownership_codes::use_after_move,
+                diagnostics::Phase::TypeChecking,
+                "use of moved value '" + move_expression->name + "'",
+                expression.span,
+                "This move can execute after a previous loop iteration moved "
+                "the value. Reinitialize or restructure the loop."
+            );
+        }
+
+        return;
+    }
+
+    if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
+        if (unary->operand) {
+            check_ownership_reads(*unary->operand);
+        }
+
+        return;
+    }
+
+    if (const auto* binary = std::get_if<ast::BinaryExpr>(&expression.node)) {
+        if (binary->left) {
+            check_ownership_reads(*binary->left);
+        }
+
+        if (binary->right) {
+            check_ownership_reads(*binary->right);
+        }
+
+        return;
+    }
+
+    if (const auto* call = std::get_if<ast::CallExpr>(&expression.node)) {
+        for (const auto& argument : call->arguments) {
+            if (argument) {
+                check_ownership_reads(*argument);
+            }
+        }
+    }
 }
 
 void SemanticAnalyzer::validate_main() {
@@ -360,6 +552,54 @@ void SemanticAnalyzer::pop_scope() {
     }
 }
 
+SemanticAnalyzer::ScopeSnapshot SemanticAnalyzer::snapshot_scopes() const {
+    return scopes_;
+}
+
+void SemanticAnalyzer::restore_scopes(const ScopeSnapshot& snapshot) {
+    scopes_ = snapshot;
+}
+
+void SemanticAnalyzer::merge_scopes(
+    const ScopeSnapshot& then_state,
+    const ScopeSnapshot& else_state
+) {
+    for (std::size_t scope = 0; scope < scopes_.size(); ++scope) {
+        for (std::size_t index = 0; index < scopes_[scope].size(); ++index) {
+            const bool moved_in_then =
+                scope < then_state.size() &&
+                index < then_state[scope].size() &&
+                then_state[scope][index].moved_;
+            const bool moved_in_else =
+                scope < else_state.size() &&
+                index < else_state[scope].size() &&
+                else_state[scope][index].moved_;
+
+            scopes_[scope][index].moved_ = moved_in_then || moved_in_else;
+        }
+    }
+}
+
+SemanticAnalyzer::Symbol* SemanticAnalyzer::find_local_symbol(
+    std::string_view name
+) {
+    for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
+        for (auto symbol = scope->rbegin(); symbol != scope->rend(); ++symbol) {
+            if (symbol->name == name) {
+                return &*symbol;
+            }
+        }
+    }
+
+    return nullptr;
+}
+
+void SemanticAnalyzer::mark_available(std::string_view name) {
+    if (Symbol* symbol = find_local_symbol(name)) {
+        symbol->moved_ = false;
+    }
+}
+
 bool SemanticAnalyzer::declare_local(
     std::string_view name,
     const ast::Type& type,
@@ -400,7 +640,8 @@ SemanticAnalyzer::lookup_variable(std::string_view name) const {
     for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
         for (const auto& symbol : *scope) {
             if (symbol.name == name) {
-                return VariableInfo{symbol.type, symbol.mutable_, symbol.span};
+                return VariableInfo{symbol.type, symbol.mutable_, symbol.span,
+                                     symbol.moved_, false};
             }
         }
     }
@@ -418,7 +659,7 @@ SemanticAnalyzer::lookup_variable(std::string_view name) const {
     const ast::GlobalDecl& declaration = program_.globals[iterator->second];
 
     return VariableInfo{declaration.type, declaration.mutable_,
-                        declaration.name_span};
+                        declaration.name_span, false, true};
 }
 
 void SemanticAnalyzer::check_block(ast::Block& block, bool create_scope) {
@@ -439,6 +680,7 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
     if (auto* declaration = std::get_if<ast::LetStmt>(&statement.node)) {
         if (declaration->initializer) {
             check_expr(*declaration->initializer, &declaration->type);
+            require_transfer(*declaration->initializer, "initializer");
         }
 
         declare_local(
@@ -481,6 +723,26 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
 
         if (assignment->value) {
             check_expr(*assignment->value, &variable->type);
+
+            if (const auto* move_expression =
+                    std::get_if<ast::MoveExpr>(&assignment->value->node);
+                move_expression != nullptr &&
+                move_expression->name == assignment->name) {
+                error(
+                    diagnostics::ownership_codes::self_move,
+                    diagnostics::Phase::TypeChecking,
+                    "cannot move variable '" + assignment->name +
+                        "' into itself",
+                    move_expression->name_span,
+                    "Assign a different value or another owned variable."
+                );
+            } else {
+                require_transfer(*assignment->value, "assignment");
+            }
+
+            if (variable->mutable_) {
+                mark_available(assignment->name);
+            }
         }
 
         return;
@@ -515,6 +777,7 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
                     &current_return_type_,
                     diagnostics::type_codes::invalid_return
                 );
+                require_transfer(*return_statement->value, "return");
             }
 
             return;
@@ -547,13 +810,31 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
             );
         }
 
+        const ScopeSnapshot before = snapshot_scopes();
+        ScopeSnapshot then_state = before;
+
         if (if_statement->then_block) {
             check_block(*if_statement->then_block, true);
+            then_state = snapshot_scopes();
+
+            if (block_definitely_returns(*if_statement->then_block)) {
+                then_state = before;
+            }
         }
+
+        restore_scopes(before);
+        ScopeSnapshot else_state = before;
 
         if (if_statement->else_block) {
             check_block(*if_statement->else_block, true);
+            else_state = snapshot_scopes();
+
+            if (block_definitely_returns(*if_statement->else_block)) {
+                else_state = before;
+            }
         }
+
+        merge_scopes(then_state, else_state);
 
         return;
     }
@@ -569,8 +850,24 @@ void SemanticAnalyzer::check_statement(ast::Stmt& statement) {
             );
         }
 
+        const ScopeSnapshot before = snapshot_scopes();
+
         if (while_statement->body) {
             check_block(*while_statement->body, true);
+
+            const bool body_returns =
+                block_definitely_returns(*while_statement->body);
+            const ScopeSnapshot body_state = snapshot_scopes();
+
+            if (body_returns) {
+                restore_scopes(before);
+            } else {
+                if (while_statement->condition) {
+                    check_ownership_reads(*while_statement->condition);
+                }
+
+                merge_scopes(before, body_state);
+            }
         }
 
         return;
@@ -701,6 +998,15 @@ ast::Type SemanticAnalyzer::check_expr(
         return check_identifier(
             expression,
             *identifier,
+            expected,
+            mismatch_code
+        );
+    }
+
+    if (auto* move_expression = std::get_if<ast::MoveExpr>(&expression.node)) {
+        return check_move(
+            expression,
+            *move_expression,
             expected,
             mismatch_code
         );
@@ -861,6 +1167,20 @@ ast::Type SemanticAnalyzer::check_identifier(
             expression.span,
             "Declare the variable with 'let' or 'let mut' in an enclosing "
             "scope before using it."
+        );
+
+        expression.type = types::make_type(TypeKind::Invalid);
+        return expression.type;
+    }
+
+    if (variable->moved_) {
+        error(
+            diagnostics::ownership_codes::use_after_move,
+            diagnostics::Phase::TypeChecking,
+            "use of moved value '" + identifier.name + "'",
+            expression.span,
+            "A non-copyable value can be moved only once. Reinitialize the "
+            "variable before using it again."
         );
 
         expression.type = types::make_type(TypeKind::Invalid);
@@ -1468,6 +1788,7 @@ ast::Type SemanticAnalyzer::check_call(
                     &function.parameters[index].type,
                     diagnostics::type_codes::invalid_argument
                 );
+                require_transfer(*call.arguments[index], "argument");
             } else {
                 check_expr(*call.arguments[index]);
             }
@@ -1483,6 +1804,7 @@ ast::Type SemanticAnalyzer::check_call(
             &function.parameters[index].type,
             diagnostics::type_codes::invalid_argument
         );
+        require_transfer(*call.arguments[index], "argument");
     }
 
     return finish_expr(

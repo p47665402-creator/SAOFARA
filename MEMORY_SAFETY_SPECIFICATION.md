@@ -3,7 +3,7 @@ SAOFARA Memory Safety Specification
 Document: Memory Safety Specification
 Language: SAOFARA
 Version: 0.1.0
-Status: Initial Design
+Status: Partially Implemented
 Target: AI-native systems programming language
 
 ---
@@ -16,7 +16,11 @@ The memory safety model establishes rules for ownership, borrowing, references, 
 
 Its primary objective is to prevent memory errors while preserving predictable native performance.
 
-This document describes an initial design. It does not claim that any memory safety mechanism has been implemented.
+This document describes an initial design. The implemented 0.1.0 subset is
+explicit ownership transfer for the move-only `str` type, use-after-move
+rejection, copyability rules and ownership-state merging across branches and
+loops. References, borrowing and explicit lifetime analysis are specified here
+but remain unimplemented.
 
 2. Design Principles
 
@@ -64,7 +68,9 @@ Rules:
 - Destruction MUST occur when the owner's lifetime ends.
 - Ownership MUST NOT be duplicated implicitly for non-copyable values.
 
-The exact ownership transfer syntax is reserved for a future language syntax specification.
+The implemented 0.1.0 subset applies these rules to `str`, the first
+non-copyable type. All other primitive types are copyable. The compiler enforces
+these rules during semantic analysis.
 
 5. Ownership Transfer
 
@@ -78,6 +84,16 @@ After a successful transfer:
 
 Ownership transfer MUST be explicit in the language semantics, even if its syntax is later simplified.
 
+Implemented syntax:
+
+let first: str = "sao";
+let second: str = move first;
+
+After `move first`, the binding `first` is unavailable until it is
+reinitialized. Moving a global, a copyable value or a value inside a contract is
+rejected. String literals and function results are fresh values and do not need
+`move`.
+
 6. Copy Semantics
 
 SAOFARA MUST distinguish between copyable and non-copyable types.
@@ -89,6 +105,10 @@ A non-copyable type MUST NOT be duplicated through ordinary assignment or parame
 Copy operations MUST NOT silently duplicate ownership of an exclusive resource.
 
 The default behavior for resource-owning types SHOULD be move semantics.
+
+Implemented rule: `str` is move-only. The semantic analyzer also requires
+`move` when a string is passed as an argument, returned from a function or
+assigned to another variable.
 
 7. Borrowing Model
 
@@ -102,6 +122,8 @@ SAOFARA MUST support:
 - Mutable borrowing.
 
 Borrowing rules MUST be verified by the compiler.
+
+Borrowing syntax and the borrow checker are not implemented in version 0.1.0.
 
 8. Immutable References
 
@@ -150,6 +172,9 @@ The compiler MUST analyze lifetime relationships.
 Lifetime annotations MAY be introduced where automatic lifetime inference is insufficient.
 
 The exact annotation syntax is reserved for a future language specification.
+
+Version 0.1.0 enforces lexical variable lifetimes only. It does not yet expose
+references or explicit lifetime annotations.
 
 12. Lifetime Inference
 
@@ -354,7 +379,7 @@ Performance optimizations MUST NOT invalidate ownership, borrowing, or lifetime 
 
 28. Testing Requirements
 
-A future implementation MUST include tests for:
+Tests MUST cover:
 
 - Ownership transfer.
 - Invalid use after move.
@@ -371,7 +396,10 @@ A future implementation MUST include tests for:
 - Unsafe operation boundaries.
 - Data race prevention.
 
-Both valid and invalid programs MUST be tested.
+Both valid and invalid programs MUST be tested. The implemented 0.1.0 subset is
+covered by `tests/ownership/ownership_tests.cpp`, CLI fixtures and native/IR
+differential tests. Borrowing, lifetime, dangling-reference and data-race tests
+remain future work.
 
 29. Security Requirements
 
@@ -402,9 +430,13 @@ Conflicting definitions MUST be resolved through explicit specification updates.
 
 This document defines the initial memory safety design of SAOFARA.
 
-It does not establish that ownership analysis, borrow checking, lifetime inference, or any other memory safety mechanism has been implemented.
+Move ownership analysis is implemented for the move-only `str` type, with
+automated tests for valid moves, use-after-move, missing transfers, branch and
+loop merging, moves from globals and contract moves. Borrow checking, lifetime
+inference and reference safety remain unimplemented.
 
-Implementation requires compiler source code, automated tests, and verification.
+Further implementation requires compiler source code, automated tests, and
+verification.
 
 ---
 

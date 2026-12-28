@@ -249,6 +249,20 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_verify_tests
     )
 
+    # Ownership and move checking tests
+    add_executable(saofara_ownership_tests
+        tests/ownership/ownership_tests.cpp
+    )
+
+    target_link_libraries(saofara_ownership_tests
+        PRIVATE saofara_runtime
+    )
+
+    add_test(
+        NAME saofara_ownership_tests
+        COMMAND saofara_ownership_tests
+    )
+
     # Native backend tests
     if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)
         add_executable(saofara_backend_tests
@@ -360,6 +374,25 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 -DEXPECTED=1
                 -DPATTERN=violated
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/verify_output.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_ownership_ast
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/ownership_move.sao
+                -DPATTERN=move source
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/dump_ast.cmake
+        )
+
+        add_test(
+            NAME saofara_cli_ownership_error
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/ownership_invalid.sao
+                -DEXPECTED=1
+                -DCODE=SAO-OWN-001
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/check_file.cmake
         )
 
         if(TARGET saofara_backend AND SAOFARA_CLANG_EXECUTABLE)

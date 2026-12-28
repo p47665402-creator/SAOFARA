@@ -674,6 +674,26 @@ ast::ExprPtr Parser::parse_multiplicative() {
 }
 
 ast::ExprPtr Parser::parse_unary() {
+    if (match(lexer::TokenType::Move)) {
+        const lexer::Token keyword = previous();
+        const lexer::Token& name = consume(
+            lexer::TokenType::Identifier,
+            "expected variable name after 'move'",
+            "Explicit ownership transfer has the form 'move name'."
+        );
+
+        ast::MoveExpr move_expression;
+        move_expression.name = name.lexeme;
+        move_expression.name_span = name.span;
+
+        return std::make_unique<ast::Expr>(
+            ast::Expr{
+                support::SourceSpan{keyword.span.start, name.span.end},
+                std::move(move_expression)
+            }
+        );
+    }
+
     if (check(lexer::TokenType::Bang) || check(lexer::TokenType::Minus)) {
         const lexer::Token op = advance();
         ast::ExprPtr operand = parse_primary();

@@ -590,6 +590,24 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         return emit_constant(expression, expression.constant);
     }
 
+    if (const auto* move_expression = std::get_if<ast::MoveExpr>(
+            &expression.node)) {
+        const auto local = env.find(move_expression->name);
+
+        if (local != env.end()) {
+            return local->second;
+        }
+
+        error(
+            diagnostics::ir_codes::lowering_failure,
+            "moved variable '" + move_expression->name +
+                "' was not resolved",
+            expression.span,
+            "IR lowering expects semantic analysis to validate ownership."
+        );
+        return invalid_value;
+    }
+
     if (const auto* identifier = std::get_if<ast::IdentifierExpr>(&expression.node)) {
         const auto local = env.find(identifier->name);
 

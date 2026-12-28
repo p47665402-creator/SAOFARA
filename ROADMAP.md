@@ -16,6 +16,8 @@ The following components are implemented and covered by CTest:
 - typed SAO-IR lowering, validation, printing and initial optimization;
 - `check`, `run`, `--dump-tokens`, `--dump-ast`, `--dump-ir` and
   `--dump-ir-opt` CLI commands;
+- move-only `str` ownership with explicit `move`, use-after-move rejection and
+  control-flow ownership merging;
 - normal, `-Werror` and ASan/UBSan builds.
 
 The reference interpreter is the executable specification of the front end. It
@@ -121,13 +123,18 @@ Exit criteria:
 ### M4. Verification and memory safety
 
 Status: in progress. Function contracts, proof-status reporting and runtime
-enforcement are implemented. Ownership, borrowing and lifetime analysis remain.
+enforcement are implemented. Initial ownership checking is implemented for the
+move-only `str` type: explicit `move`, use-after-move rejection, copyability
+rules and ownership-state merging across branches and loops. References,
+borrowing and explicit lifetime analysis remain.
 
 Goal: implement the safety properties promised by the specification.
 
 Scope:
 
-- ownership, borrowing and lifetime rules;
+- ownership rules (initial `str` subset implemented);
+- borrowing and reference rules (remaining);
+- lifetime analysis (remaining);
 - memory safety analysis;
 - contract declarations and verification conditions;
 - verification diagnostics and proof-status reporting;
@@ -195,11 +202,12 @@ manager, `--dump-ir-opt` and differential interpreter checks. M3 is implemented
 through textual LLVM IR, `--emit-llvm`, `--emit-object`, `--emit-exe` and
 `--run-native`. M4 is in progress: `requires`/`ensures` contracts, `verify`,
 proof-status reporting and interpreter/native runtime enforcement are
-implemented; ownership, borrowing and lifetime analysis are next.
+implemented. Initial ownership checking for move-only `str` is implemented;
+references, borrowing and explicit lifetime analysis are next.
 
 ## 5. Non-goals for the current milestone
 
-- ownership, borrowing and lifetime analysis;
+- references, borrowing and explicit lifetime analysis;
 - standard library APIs;
 - module imports;
 - binary IR serialization.

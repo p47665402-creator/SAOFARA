@@ -263,6 +263,11 @@ Value Interpreter::eval(ast::Expr& expression) {
         return eval_call(expression, *call);
     }
 
+    if (auto* move_expression = std::get_if<ast::MoveExpr>(
+            &expression.node)) {
+        return lookup_variable(move_expression->name, expression.span);
+    }
+
     if (auto* identifier = std::get_if<ast::IdentifierExpr>(&expression.node)) {
         return lookup_variable(identifier->name, expression.span);
     }

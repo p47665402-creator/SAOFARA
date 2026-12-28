@@ -89,7 +89,10 @@ The runtime architecture MUST provide a clear interface for:
 - Resource cleanup.
 - Allocation failure handling.
 
-The exact ownership and borrowing mechanisms MUST remain consistent with the future memory-safety implementation.
+Ownership rules are enforced before runtime. The initial implementation checks
+move-only `str` transfers during semantic analysis. The runtime MUST remain
+consistent with the memory-safety specification as borrowing and lifetimes are
+added.
 
 8. Stack Management
 

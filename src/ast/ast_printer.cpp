@@ -239,6 +239,12 @@ private:
             return;
         }
 
+        if (const auto* move_expression = std::get_if<MoveExpr>(
+                &expression.node)) {
+            line("move " + move_expression->name);
+            return;
+        }
+
         if (const auto* unary = std::get_if<UnaryExpr>(&expression.node)) {
             line(std::string("unary ") +
                  std::string(lexer::token_type_name(unary->op)));

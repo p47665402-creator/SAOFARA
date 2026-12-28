@@ -3,7 +3,7 @@ SAOFARA
 Official Memory Model
 
 Version: 0.1.0
-Status: Initial Design
+Status: Partially Implemented
 Specification: SAOFARA Language Specification 0.1.0
 
 ---
@@ -154,7 +154,10 @@ The initial specification establishes these requirements:
 4. A resource must not be released more than once.
 5. Ownership rules must be verifiable by the compiler.
 
-The exact ownership-transfer syntax is not defined in version 0.1.0.
+The 0.1.0 implementation defines `move` for explicit ownership transfer. `str`
+is move-only; the compiler rejects use-after-move, implicit string copies across
+bindings, function arguments and returns, and moves from globals or contracts.
+Other primitive types remain copyable.
 
 ---
 
@@ -170,7 +173,9 @@ Their design must guarantee:
 - No invalid aliasing.
 - Clear reference lifetimes.
 
-No reference or borrowing syntax is introduced by this document.
+No reference or borrowing syntax is introduced by this document. References,
+borrow checking and explicit lifetime analysis are not implemented in version
+0.1.0.
 
 ---
 
@@ -199,7 +204,10 @@ Function parameters must follow the parameter types declared in the function sig
 
 Returning a value must not expose invalid references to expired local storage.
 
-Future ownership and borrowing rules must define how resources move across function boundaries.
+Ownership now crosses function boundaries explicitly. A `str` argument must be
+passed with `move`, and a `str` return value must be moved out of its local
+owner. A function returning `str` produces a fresh owned value for the caller.
+Borrowing rules remain future work.
 
 ---
 
@@ -289,9 +297,10 @@ Performance optimizations must never invalidate memory safety guarantees.
 
 This document defines the initial memory model design for SAOFARA version 0.1.0.
 
-It does not claim that ownership checking, borrowing, lifetime analysis, garbage collection or memory verification have been implemented.
-
-These mechanisms require separate specifications and compiler implementation work.
+Initial move ownership checking for the move-only `str` type is implemented.
+It enforces explicit `move`, rejects use-after-move and merges ownership state
+across control flow. Borrowing, explicit lifetime analysis, garbage collection
+and full memory verification are not implemented.
 
 ---
 
@@ -299,8 +308,8 @@ These mechanisms require separate specifications and compiler implementation wor
 
 Future versions must define:
 
-1. Formal ownership rules.
-2. Ownership transfer syntax.
+1. Ownership rules beyond move-only primitive values.
+2. Drop and deterministic cleanup semantics.
 3. Borrowing rules.
 4. Lifetime parameters.
 5. String representation.
@@ -314,5 +323,5 @@ Future versions must define:
 Project: SAOFARA
 Document: Official Memory Model
 Version: 0.1.0
-Status: Initial Design
+Status: Partially Implemented
 Repository: p47665402-creator/SAOFARA

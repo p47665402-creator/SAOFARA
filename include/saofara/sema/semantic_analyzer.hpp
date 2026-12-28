@@ -30,13 +30,18 @@ private:
         ast::Type type;
         support::SourceSpan span;
         bool mutable_ = false;
+        bool moved_ = false;
     };
 
     struct VariableInfo {
         ast::Type type;
         bool mutable_ = false;
         support::SourceSpan span;
+        bool moved_ = false;
+        bool global_ = false;
     };
+
+    using ScopeSnapshot = std::vector<std::vector<Symbol>>;
 
     struct NumericPair {
         ast::Type left;
@@ -48,6 +53,14 @@ private:
     void check_global(ast::GlobalDecl& declaration, std::size_t index);
     void check_function(ast::FunctionDecl& function);
     void check_contract(ast::ContractClause& contract);
+    [[nodiscard]] ast::Type check_move(
+        ast::Expr& expression,
+        ast::MoveExpr& move_expression,
+        const ast::Type* expected,
+        std::string_view mismatch_code
+    );
+    void require_transfer(ast::Expr& expression, std::string_view context);
+    void check_ownership_reads(const ast::Expr& expression);
     void validate_main();
 
     void check_block(ast::Block& block, bool create_scope);
@@ -58,6 +71,14 @@ private:
 
     void push_scope();
     void pop_scope();
+    [[nodiscard]] ScopeSnapshot snapshot_scopes() const;
+    void restore_scopes(const ScopeSnapshot& snapshot);
+    void merge_scopes(
+        const ScopeSnapshot& then_state,
+        const ScopeSnapshot& else_state
+    );
+    [[nodiscard]] Symbol* find_local_symbol(std::string_view name);
+    void mark_available(std::string_view name);
     bool declare_local(
         std::string_view name,
         const ast::Type& type,

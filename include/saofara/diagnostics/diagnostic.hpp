@@ -155,6 +155,17 @@ inline constexpr std::string_view contract_violation = "SAO-RUN-005";
 
 } // namespace runtime_codes
 
+namespace ownership_codes {
+
+inline constexpr std::string_view use_after_move = "SAO-OWN-001";
+inline constexpr std::string_view requires_move = "SAO-OWN-002";
+inline constexpr std::string_view move_global = "SAO-OWN-003";
+inline constexpr std::string_view move_copyable = "SAO-OWN-004";
+inline constexpr std::string_view move_in_contract = "SAO-OWN-005";
+inline constexpr std::string_view self_move = "SAO-OWN-006";
+
+} // namespace ownership_codes
+
 namespace verification_codes {
 
 inline constexpr std::string_view contract_violation = "SAO-VER-001";

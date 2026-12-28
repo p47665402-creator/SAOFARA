@@ -719,7 +719,7 @@ Phase 1 — Security Foundations
 Phase 2 — Static Safety
 
 - Implement type safety.
-- Implement ownership rules.
+- Implement ownership rules (initial move-only `str` subset implemented).
 - Implement lifetime validation.
 - Define unsafe operation boundaries.
 
