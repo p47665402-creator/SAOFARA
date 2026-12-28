@@ -744,11 +744,17 @@ void test_enum_errors() {
         "unsupported string variant payload"
     );
 
-    expect_error(
+    expect_valid(
         "enum Shape { Empty } "
         "let global: Shape = Shape::Empty; fn main() { return; }",
-        "SAO-TYPE-002",
         "enum value at global scope"
+    );
+
+    expect_error(
+        "struct Point { x: i32 } "
+        "let global: Point = Point { x: 1 }; fn main() { return; }",
+        "SAO-TYPE-002",
+        "struct value at global scope remains unsupported"
     );
 }
 
