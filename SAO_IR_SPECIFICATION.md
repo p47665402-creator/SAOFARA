@@ -440,7 +440,7 @@ A module is valid only if all of the following hold.
 - call arguments match the callee signature;
 - global loads and stores match the global type;
 - `enum.construct` names a declared enum variant and supplies exactly the declared payload types;
-- `enum.tag` consumes an enum and produces `i32`;
+- `enum.tag` consumes an enum and produces `u32`;
 - `enum.payload` names a valid variant and payload field, with a result type matching that field;
 - phi edges match the CFG predecessors.
 
