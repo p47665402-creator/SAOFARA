@@ -203,6 +203,18 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
 
             output << ")\n";
             break;
+        case InstructionKind::EnumConstruct:
+            output << "  " << value_name(instruction.result) << " = enum.construct "
+                   << instruction.type.enum_name << "::" << instruction.symbol
+                   << "#" << instruction.literal.unsigned_integer << '(';
+            for (std::size_t index = 0; index < instruction.operands.size(); ++index) {
+                if (index != 0) {
+                    output << ", ";
+                }
+                output << value_name(instruction.operands[index]);
+            }
+            output << ")\\n";
+            break;
         case InstructionKind::Field:
             output << "  " << value_name(instruction.result)
                    << " = field " << value_name(instruction.operands[0])
