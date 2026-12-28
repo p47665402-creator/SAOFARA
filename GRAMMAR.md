@@ -48,6 +48,7 @@ fn
 let
 mut
 struct
+enum
 if
 else
 while
@@ -114,6 +115,24 @@ let x: i32 = point.x;
 Struct fields must be copyable non-reference values or nested aggregates.
 Struct recursion, struct globals and field assignment are not supported in
 version 0.1.0.
+
+Enum declarations introduce nominal algebraic types with at least one variant.
+Each variant carries zero or more payload types:
+
+enum Shape { Circle(i32), Rect(i32, i32), Empty }
+
+Variant values are constructed with the qualified form "Enum::Variant". The
+parenthesized argument list is required only for variants with payload types;
+it may also be written empty for zero-payload variants:
+
+let circle: Shape = Shape::Circle(3);
+let empty: Shape = Shape::Empty;
+let unit: Shape = Shape::Empty();
+
+Variant payload types must be copyable non-reference values or nested
+aggregates, enums included. Enum recursion, enum globals and enum payloads that
+are references are not supported in version 0.1.0. Pattern matching over enum
+values is specified separately and is not part of version 0.1.0.
 
 `&str` is an immutable string reference and `&mut str` is an exclusive mutable
 string reference. References are accepted as parameter types, local binding
@@ -229,6 +248,7 @@ Operator precedence, from highest to lowest:
 program        = { declaration } ;
 
 declaration    = struct_decl
+               | enum_decl
                | function_decl
                | variable_decl ;
 
@@ -237,6 +257,14 @@ struct_decl    = "struct", identifier, "{",
                  [ "," ], "}" ;
 
 struct_field   = identifier, ":", type ;
+
+enum_decl      = "enum", identifier, "{",
+                 enum_variant, { ",", enum_variant },
+                 [ "," ], "}" ;
+
+enum_variant   = identifier, [ "(", [ payload_types ], ")" ] ;
+
+payload_types  = type, { ",", type } ;
 
 function_decl  = "fn", identifier, "(",
                  [ parameters ], ")",
@@ -253,7 +281,7 @@ variable_decl  = "let", [ "mut" ],
                  "=", expression, ";" ;
 
 type           = primitive_type
-               | struct_type
+               | named_type
                | reference_type
                | tuple_type
                | array_type ;
@@ -264,7 +292,7 @@ primitive_type = "bool"
                | "f32" | "f64"
                | "str" ;
 
-struct_type    = identifier ;
+named_type     = identifier ;
 
 reference_type = "&", [ "mut" ], "str" ;
 
@@ -324,7 +352,9 @@ atom           = integer
                | float
                | string
                | boolean
-               | identifier, [ call_suffix | struct_literal ]
+               | identifier, [ call_suffix
+                             | struct_literal
+                             | enum_construction ]
                | "(", expression, ")"
                | tuple_literal
                | array_literal ;
@@ -340,6 +370,8 @@ struct_literal = identifier, "{", field_init,
 field_init     = identifier, ":", expression ;
 
 call_suffix    = "(", [ arguments ], ")" ;
+
+enum_construction = "::", identifier, [ call_suffix ] ;
 
 arguments      = expression, { ",", expression } ;
 

@@ -30,6 +30,7 @@ enum class TokenType {
     Mut,
     Fn,
     Struct,
+    Enum,
     Return,
     If,
     Else,
@@ -72,6 +73,7 @@ enum class TokenType {
     Comma,
     Dot,
     Colon,
+    ColonColon,
     Semicolon,
     Arrow,
     FatArrow
@@ -101,6 +103,7 @@ token_type_name(TokenType type) noexcept {
         case TokenType::Mut: return "Mut";
         case TokenType::Fn: return "Fn";
         case TokenType::Struct: return "Struct";
+        case TokenType::Enum: return "Enum";
         case TokenType::Return: return "Return";
         case TokenType::If: return "If";
         case TokenType::Else: return "Else";
@@ -135,6 +138,7 @@ token_type_name(TokenType type) noexcept {
         case TokenType::Comma: return "Comma";
         case TokenType::Dot: return "Dot";
         case TokenType::Colon: return "Colon";
+        case TokenType::ColonColon: return "ColonColon";
         case TokenType::Semicolon: return "Semicolon";
         case TokenType::Arrow: return "Arrow";
         case TokenType::FatArrow: return "FatArrow";

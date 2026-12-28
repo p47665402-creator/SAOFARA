@@ -171,6 +171,7 @@ TokenType Lexer::identifier_type(
     if (identifier == "mut") return TokenType::Mut;
     if (identifier == "fn") return TokenType::Fn;
     if (identifier == "struct") return TokenType::Struct;
+    if (identifier == "enum") return TokenType::Enum;
     if (identifier == "return") return TokenType::Return;
     if (identifier == "if") return TokenType::If;
     if (identifier == "else") return TokenType::Else;
@@ -480,7 +481,9 @@ Token Lexer::scan_token() {
 
         case ':':
             return make_token(
-                TokenType::Colon, start_offset, start_position
+                match(':') ? TokenType::ColonColon : TokenType::Colon,
+                start_offset,
+                start_position
             );
 
         case ';':

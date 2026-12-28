@@ -336,6 +336,92 @@ void test_struct_syntax_errors() {
     }
 }
 
+void test_enum_syntax() {
+    auto compilation = test_support::compile_source(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn make(radius: i32) -> Shape {
+    let circle: Shape = Shape::Circle(radius);
+    let empty: Shape = Shape::Empty;
+    return circle;
+}
+
+fn main() -> i32 {
+    let shape: Shape = Shape::Rect(3, 4);
+    return 0;
+}
+)");
+
+    require(!compilation.has_errors(), "Enum syntax must parse.");
+    const Program& program = *compilation.program;
+    require(program.enums.size() == 1, "One enum declaration expected.");
+    require(program.enums[0].name == "Shape", "Enum name mismatch.");
+    require(program.enums[0].variants.size() == 3,
+            "Shape must declare three variants.");
+    require(program.enums[0].variants[0].name == "Circle",
+            "First variant name mismatch.");
+    require(program.enums[0].variants[0].payload_types.size() == 1,
+            "Circle must declare one payload type.");
+    require(program.enums[0].variants[0].payload_types[0].kind ==
+                saofara::types::TypeKind::I32,
+            "Circle payload type mismatch.");
+    require(program.enums[0].variants[1].payload_types.size() == 2,
+            "Rect must declare two payload types.");
+    require(program.enums[0].variants[2].payload_types.empty(),
+            "Empty must declare no payload types.");
+
+    require(program.functions[0].return_type.kind ==
+                saofara::types::TypeKind::Enum,
+            "Enum return type expected.");
+    require(program.functions[0].return_type.enum_name == "Shape",
+            "Enum return type name mismatch.");
+
+    const auto& declaration =
+        std::get<LetStmt>(statement(program, 0, 0).node);
+    require(declaration.type.kind == saofara::types::TypeKind::Enum,
+            "Local enum type expected.");
+    require(declaration.type.enum_name == "Shape",
+            "Local enum type name mismatch.");
+    const auto* construction =
+        std::get_if<EnumVariantExpr>(&declaration.initializer->node);
+    require(construction != nullptr, "Enum variant construction expected.");
+    require(construction->enum_name == "Shape",
+            "Enum variant construction enum name mismatch.");
+    require(construction->variant == "Circle",
+            "Enum variant construction variant mismatch.");
+    require(construction->arguments.size() == 1,
+            "Enum variant construction arity mismatch.");
+
+    const auto& empty_declaration =
+        std::get<LetStmt>(statement(program, 0, 1).node);
+    const auto* empty_construction =
+        std::get_if<EnumVariantExpr>(&empty_declaration.initializer->node);
+    require(empty_construction != nullptr,
+            "Zero-payload enum variant construction expected.");
+    require(empty_construction->variant == "Empty",
+            "Zero-payload enum variant name mismatch.");
+    require(empty_construction->arguments.empty(),
+            "Zero-payload enum variant must take no arguments.");
+}
+
+void test_enum_syntax_errors() {
+    for (const char* source : {
+        "enum Empty {} fn main() { return; }",
+        "enum Shape { Circle(i32 } fn main() { return; }",
+        "enum Shape { Circle(i32) Rect } fn main() { return; }",
+        "enum Shape { Circle } fn main() { let s: Shape = Shape::; return; }",
+        "enum Shape { Circle } fn main() { "
+        "let s: Shape = Shape::Circle(1,); return; }",
+    }) {
+        auto compilation = test_support::compile_source(source);
+        require(compilation.has_errors(), "Malformed enum syntax must fail.");
+    }
+}
+
 void test_array_syntax_errors() {
     for (const char* source : {
         "fn main() { let values: [i32; 0] = []; return; }",
@@ -491,8 +577,10 @@ int main() {
     test_tuple_syntax_errors();
     test_array_syntax();
     test_struct_syntax();
+    test_enum_syntax();
     test_array_syntax_errors();
     test_struct_syntax_errors();
+    test_enum_syntax_errors();
     test_syntax_error_diagnostics();
     test_hostile_nesting_limits();
     test_default_nesting_limit_prevents_stack_overflow();

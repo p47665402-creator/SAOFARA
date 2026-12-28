@@ -125,6 +125,15 @@ struct StructLiteralExpr {
     std::vector<StructFieldInit> fields;
 };
 
+struct EnumVariantExpr {
+    std::string enum_name;
+    SourceSpan enum_span{};
+    std::string variant;
+    SourceSpan variant_span{};
+    SourceSpan span{};
+    std::vector<ExprPtr> arguments;
+};
+
 struct FieldAccessExpr {
     ExprPtr base;
     std::string field;
@@ -148,6 +157,7 @@ struct Expr {
         ArrayLiteralExpr,
         ArrayAccessExpr,
         StructLiteralExpr,
+        EnumVariantExpr,
         FieldAccessExpr
     >;
 
@@ -237,6 +247,20 @@ struct StructDecl {
     std::vector<StructFieldDecl> fields;
 };
 
+struct EnumVariantDecl {
+    std::string name;
+    SourceSpan name_span{};
+    std::vector<Type> payload_types;
+    SourceSpan span{};
+};
+
+struct EnumDecl {
+    std::string name;
+    SourceSpan name_span{};
+    SourceSpan span{};
+    std::vector<EnumVariantDecl> variants;
+};
+
 struct Parameter {
     std::string name;
     SourceSpan span;
@@ -277,6 +301,7 @@ struct GlobalDecl {
 struct Program {
     std::string source_name;
     std::vector<StructDecl> structs;
+    std::vector<EnumDecl> enums;
     std::vector<GlobalDecl> globals;
     std::vector<FunctionDecl> functions;
 };

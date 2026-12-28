@@ -586,6 +586,172 @@ fn main() -> i32 {
 )", "whole-struct reassignment");
 }
 
+void test_enum_types() {
+    expect_valid(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+struct Holder {
+    shape: Shape,
+    weight: i32,
+}
+
+fn area(shape: Shape) -> i32 {
+    return 0;
+}
+
+fn build(radius: i32) -> Shape {
+    let circle: Shape = Shape::Circle(radius);
+    let rect: Shape = Shape::Rect(radius, radius + 1);
+    let empty: Shape = Shape::Empty;
+    let copy: Shape = circle;
+    return copy;
+}
+
+fn main() -> i32 {
+    let shape: Shape = build(3);
+    let other: Shape = Shape::Circle(1);
+    let holder: Holder = Holder { shape: shape, weight: 2 };
+    let shapes: [Shape; 2] = [shape, other];
+    let pair: (Shape, i32) = (holder.shape, holder.weight);
+    return area(shapes[0]) + area(pair.0);
+}
+)", "enum declarations and variant constructions");
+
+    expect_valid(R"(
+enum Value {
+    Single(i32),
+    Group((i32, i32), [i32; 2]),
+    Nothing,
+}
+
+enum Wrapped {
+    Inner(Value),
+}
+
+fn main() -> i32 {
+    let value: Value = Value::Group((1, 2), [3, 4]);
+    let wrapped: Wrapped = Wrapped::Inner(value);
+    let nothing: Value = Value::Nothing();
+    return 0;
+}
+)", "nested payloads and explicit empty argument list");
+
+    expect_valid(R"(
+enum Shape {
+    Circle(i32),
+}
+
+fn pick(shape: Shape) -> Shape {
+    return shape;
+}
+
+fn main() -> i32 {
+    let mut shape: Shape = Shape::Circle(1);
+    shape = pick(shape);
+    return 0;
+}
+)", "enum reassignment");
+}
+
+void test_enum_errors() {
+    expect_error(
+        "enum Shape { Circle } enum Shape { Rect } fn main() { return; }",
+        "SAO-SEM-002",
+        "duplicate enum declaration"
+    );
+
+    expect_error(
+        "enum Shape { Circle, Circle } fn main() { return; }",
+        "SAO-SEM-002",
+        "duplicate enum variant"
+    );
+
+    expect_error(
+        "struct Shape { x: i32 } enum Shape { Circle } "
+        "fn main() { return; }",
+        "SAO-SEM-002",
+        "enum reusing a struct name"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32) } "
+        "fn main() { let shape: Shape = Shape::Tri(1); return; }",
+        "SAO-TYPE-002",
+        "unknown enum variant"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32) } "
+        "fn main() { let shape: Shape = Shape::Circle(1, 2); return; }",
+        "SAO-TYPE-009",
+        "enum variant arity mismatch"
+    );
+
+    expect_error(
+        "enum Shape { Empty } "
+        "fn main() { let shape: Shape = Shape::Empty(1); return; }",
+        "SAO-TYPE-009",
+        "payload supplied to a zero-payload variant"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32) } "
+        "fn main() { let shape: Shape = Shape::Circle(true); return; }",
+        "SAO-TYPE-004",
+        "enum variant payload type mismatch"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32) } "
+        "fn main() { let shape: Shape = 1; return; }",
+        "SAO-TYPE-001",
+        "integer assigned to an enum variable"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32) } enum Other { Empty } "
+        "fn main() { let shape: Shape = Other::Empty; return; }",
+        "SAO-TYPE-001",
+        "enum variant of a different enum"
+    );
+
+    expect_error(
+        "enum Shape { Circle(i32) } "
+        "fn main() { let shape: Missing = Shape::Circle(1); return; }",
+        "SAO-TYPE-002",
+        "unknown enum type annotation"
+    );
+
+    expect_error(
+        "fn main() { let shape: Missing = Missing::Empty; return; }",
+        "SAO-TYPE-002",
+        "unknown enum in a variant construction"
+    );
+
+    expect_error(
+        "enum Node { Next(Node) } fn main() { return; }",
+        "SAO-TYPE-002",
+        "recursive enum"
+    );
+
+    expect_error(
+        "enum Bad { Text(str) } fn main() { return; }",
+        "SAO-TYPE-002",
+        "unsupported string variant payload"
+    );
+
+    expect_error(
+        "enum Shape { Empty } "
+        "let global: Shape = Shape::Empty; fn main() { return; }",
+        "SAO-TYPE-002",
+        "enum value at global scope"
+    );
+}
+
 void test_struct_errors() {
     expect_error(
         "fn main() -> i32 { let point: Missing = Missing { value: 1 }; "
@@ -732,6 +898,8 @@ int main() {
     test_tuple_types();
     test_array_types();
     test_struct_types();
+    test_enum_types();
+    test_enum_errors();
     test_struct_errors();
     test_return_errors();
     test_entry_point_errors();

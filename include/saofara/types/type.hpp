@@ -33,7 +33,8 @@ enum class TypeKind : std::uint8_t {
     StrMutRef,
     Tuple,
     Array,
-    Struct
+    Struct,
+    Enum
 };
 
 struct Type {
@@ -42,6 +43,7 @@ struct Type {
     std::vector<Type> elements;
     std::vector<std::string> field_names;
     std::string struct_name;
+    std::string enum_name;
     std::size_t array_length = 0;
 
     constexpr Type() noexcept = default;
@@ -67,6 +69,7 @@ struct Type {
     return left.kind == right.kind &&
            left.array_length == right.array_length &&
            left.struct_name == right.struct_name &&
+           left.enum_name == right.enum_name &&
            left.elements == right.elements &&
            left.field_names == right.field_names;
 }
@@ -100,12 +103,19 @@ struct Type {
         case TypeKind::Tuple: return "tuple";
         case TypeKind::Array: return "array";
         case TypeKind::Struct: return "struct";
+        case TypeKind::Enum: return "enum";
     }
 
     return "invalid";
 }
 
 [[nodiscard]] inline std::string format_type(const Type& type) {
+    if (type.kind == TypeKind::Enum) {
+        return type.enum_name.empty()
+            ? std::string("<enum>")
+            : type.enum_name;
+    }
+
     if (type.kind == TypeKind::Struct) {
         return type.struct_name.empty()
             ? std::string("<struct>")
@@ -193,7 +203,7 @@ struct Type {
 
 [[nodiscard]] constexpr bool is_aggregate(TypeKind kind) noexcept {
     return kind == TypeKind::Tuple || kind == TypeKind::Array ||
-           kind == TypeKind::Struct;
+           kind == TypeKind::Struct || kind == TypeKind::Enum;
 }
 
 [[nodiscard]] constexpr bool is_primitive(TypeKind kind) noexcept {
