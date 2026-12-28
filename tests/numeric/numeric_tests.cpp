@@ -290,6 +290,70 @@ void test_division_and_remainder_edges() {
     );
 }
 
+void test_checked_integer_conversions() {
+    using saofara::types::ConversionError;
+    const auto i8_min = saofara::types::integer_bounds(TypeKind::I8).min_signed;
+    const auto i8_max = saofara::types::integer_bounds(TypeKind::I8).max_signed;
+    const auto u8_max = saofara::types::integer_bounds(TypeKind::U8).max_unsigned;
+
+    auto result = saofara::types::checked_convert_integer(
+        TypeKind::I32, TypeKind::I64, signed_value(127));
+    require(result.ok && result.value.signed_value == 127,
+            "i32 to i64 widening must preserve the value");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::I32, TypeKind::I8, signed_value(i8_max));
+    require(result.ok && result.value.signed_value == i8_max,
+            "i32 to i8 must accept the maximum target value");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::I32, TypeKind::I8, signed_value(i8_max + 1));
+    require(!result.ok && result.error == ConversionError::Overflow,
+            "i32 to i8 must reject values above the target range");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::I32, TypeKind::I8, signed_value(i8_min - 1));
+    require(!result.ok && result.error == ConversionError::Underflow,
+            "i32 to i8 must reject values below the target range");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::I32, TypeKind::U8, signed_value(-1));
+    require(!result.ok && result.error == ConversionError::Underflow,
+            "negative signed to unsigned conversion must underflow");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::U16, TypeKind::U8, unsigned_value(u8_max));
+    require(result.ok && result.value.unsigned_value == u8_max,
+            "unsigned narrowing must accept the maximum target value");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::U16, TypeKind::U8, unsigned_value(u8_max + 1));
+    require(!result.ok && result.error == ConversionError::Overflow,
+            "unsigned narrowing must reject values above the target range");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::U64, TypeKind::I64,
+        unsigned_value(static_cast<std::uint64_t>(
+            std::numeric_limits<std::int64_t>::max()) + 1));
+    require(!result.ok && result.error == ConversionError::Overflow,
+            "u64 to i64 must reject values above signed maximum");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::I64, TypeKind::U64, signed_value(42));
+    require(result.ok && result.value.signed_value == 42,
+            "non-negative i64 to u64 must preserve the mathematical value");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::F64, TypeKind::I32, signed_value(1));
+    require(!result.ok && result.error == ConversionError::InvalidType,
+            "non-integer source types must be rejected");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::U32, TypeKind::U8, signed_value(1));
+    require(!result.ok && result.error == ConversionError::InvalidType,
+            "integer payload signedness must match its source type");
+}
+
 void test_conversions() {
     constexpr std::int64_t maximum =
         std::numeric_limits<std::int64_t>::max();
@@ -347,6 +411,7 @@ int main() {
     test_small_integer_boundaries();
     test_division_and_remainder_edges();
     test_conversions();
+    test_checked_integer_conversions();
 
     std::cout << "[PASS] numeric tests\n";
     return EXIT_SUCCESS;
