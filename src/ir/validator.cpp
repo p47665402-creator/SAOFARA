@@ -288,13 +288,12 @@ private:
                 for (const Type& payload : variant.payload_types) {
                     if (!valid_type(payload) ||
                         payload.kind == TypeKind::Str ||
-                        types::is_reference(payload.kind) ||
-                        payload.kind == TypeKind::Enum) {
+                        types::is_reference(payload.kind)) {
                         error(
                             "enum variant has an unsupported payload type",
                             variant.span,
-                            "The initial SAO-IR enum subset permits valid "
-                            "copyable non-enum payload types only."
+                            "The initial SAO-IR enum subset permits valid copyable "
+                            "payload types only."
                         );
                     }
                 }
