@@ -40,6 +40,22 @@ Lowerer::Lowerer(const ast::Program& program)
     : program_(program) {
     module_.source_name = program_.source_name;
 
+    for (const auto& declaration : program_.enums) {
+        EnumDefinition definition;
+        definition.name = declaration.name;
+        definition.span = declaration.span;
+
+        for (const auto& variant : declaration.variants) {
+            EnumVariant lowered_variant;
+            lowered_variant.name = variant.name;
+            lowered_variant.payload_types = variant.payload_types;
+            lowered_variant.span = variant.span;
+            definition.variants.push_back(std::move(lowered_variant));
+        }
+
+        module_.enums.push_back(std::move(definition));
+    }
+
     for (const auto& global : program_.globals) {
         Global entry;
         entry.name = global.name;
