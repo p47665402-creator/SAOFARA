@@ -340,8 +340,7 @@ fn main() -> i32 {
     if converted == 18446744073709551615 { return 10; }
     return 0;
 }
-)
-", 10, "runtime unsigned 64-bit identity conversion");
+)", 10, "runtime unsigned 64-bit identity conversion");
 
     expect_runtime_error(R"(
 fn convert(value: u64) -> i64 { return value as i64; }
