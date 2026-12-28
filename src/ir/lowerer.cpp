@@ -697,9 +697,12 @@ ValueId Lowerer::lower_match(
         const BlockId arm_block = function().add_block(
             next_block_name("match.arm")
         );
-        const BlockId next_test = function().add_block(
-            next_block_name("match.next")
-        );
+        const bool catch_all_pattern =
+            arm.pattern->kind == ast::Pattern::Kind::Wildcard ||
+            arm.pattern->kind == ast::Pattern::Kind::Binding;
+        const BlockId next_test = catch_all_pattern
+            ? invalid_block
+            : function().add_block(next_block_name("match.next"));
         Env arm_env = env;
 
         auto lower_pattern = [&](auto&& self,
@@ -708,7 +711,6 @@ ValueId Lowerer::lower_match(
                                  BlockId success,
                                  BlockId failure) -> bool {
             if (pattern.kind == ast::Pattern::Kind::Wildcard) {
-                current_block_ = block() == nullptr ? invalid_block : current_block_;
                 emit_branch(success, pattern.span);
                 return true;
             }
@@ -884,6 +886,9 @@ ValueId Lowerer::lower_match(
         }
         current_block_ = invalid_block;
         test_block = next_test;
+        if (catch_all_pattern) {
+            break;
+        }
     }
 
     if (test_block != invalid_block) {
