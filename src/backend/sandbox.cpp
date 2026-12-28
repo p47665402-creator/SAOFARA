@@ -508,6 +508,8 @@ int install_seccomp_filter() {
     constexpr std::uint32_t native_arch = AUDIT_ARCH_X86_64;
 #elif defined(__aarch64__)
     constexpr std::uint32_t native_arch = AUDIT_ARCH_AARCH64;
+#elif defined(__arm__)
+    constexpr std::uint32_t native_arch = AUDIT_ARCH_ARM;
 #else
     return ENOTSUP;
 #endif
