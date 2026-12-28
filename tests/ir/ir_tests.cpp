@@ -570,7 +570,7 @@ fn main() -> i32 {
 }
 
 void test_enum_construction_lowering() {
-    const LoweredProgram program = lower_valid(R"(
+    LoweredProgram program = lower_valid(R"(
 enum Shape {
     Circle(i32),
     Rect(i32, i32),
@@ -614,6 +614,54 @@ fn main() -> i32 {
     require(program.text.find("enum.construct Shape::Circle#0") !=
                 std::string::npos,
             "IR dump must expose enum construction instructions.");
+
+    auto* function = program.module.find_function("main");
+    require(function != nullptr, "Enum test function must exist.");
+    saofara::ir::ValueId circle = saofara::ir::invalid_value;
+    saofara::ir::BasicBlock* owner = nullptr;
+    for (auto& block : function->blocks) {
+        for (const auto& instruction : block.instructions) {
+            if (instruction.kind ==
+                    saofara::ir::InstructionKind::EnumConstruct &&
+                instruction.symbol == "Circle") {
+                circle = instruction.result;
+                owner = &block;
+                break;
+            }
+        }
+        if (owner != nullptr) {
+            break;
+        }
+    }
+    require(circle != saofara::ir::invalid_value && owner != nullptr,
+            "Circle construction must be available for extraction tests.");
+
+    saofara::ir::Instruction tag;
+    tag.kind = saofara::ir::InstructionKind::EnumTag;
+    tag.type = saofara::types::make_type(saofara::types::TypeKind::U32);
+    tag.result = function->add_value(tag.type);
+    tag.operands = {circle};
+    owner->instructions.push_back(tag);
+
+    saofara::ir::Instruction payload;
+    payload.kind = saofara::ir::InstructionKind::EnumPayload;
+    payload.type = saofara::types::make_type(saofara::types::TypeKind::I32);
+    payload.result = function->add_value(payload.type);
+    payload.operands = {circle};
+    payload.symbol = "Circle";
+    payload.literal.kind =
+        saofara::ast::LiteralValue::Kind::UnsignedInteger;
+    payload.literal.unsigned_integer = 0;
+    owner->instructions.push_back(payload);
+
+    const auto validation = saofara::ir::validate_module(program.module);
+    require(validation.ok,
+            "Well-formed enum tag and checked payload instructions must validate.");
+    const std::string extracted_dump =
+        saofara::ir::dump_module(program.module);
+    require(extracted_dump.find("enum.tag") != std::string::npos &&
+                extracted_dump.find("enum.payload") != std::string::npos,
+            "IR dump must expose enum tag and checked payload extraction.");
 }
 
 void test_deterministic_dump() {
