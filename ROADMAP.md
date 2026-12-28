@@ -202,8 +202,11 @@ included in protocol inspection/module export. `enum.construct` is now emitted
 for variant expressions, checked by the IR validator, printed in dumps, retained
 as a non-removable operation by the optimizer, and included in the fuzz
 instruction corpus. Focused lowering tests cover unit, single-payload and
-multi-payload variants. IR evaluation, tag/payload extraction, match CFG
-lowering, LLVM representation and native/interpreter differential tests remain.
+multi-payload variants. `enum.tag` and checked `enum.payload` instructions are
+now defined, validated against enum metadata, printed, exported by the protocol,
+and included in fuzz generation. Payload extraction traps on a runtime tag
+mismatch. IR evaluation, match CFG lowering, LLVM representation and
+native/interpreter differential tests remain.
 
 Goal: move beyond primitive values while preserving ownership and borrow
 guarantees.
