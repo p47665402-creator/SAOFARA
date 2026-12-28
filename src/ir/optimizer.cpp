@@ -47,6 +47,7 @@ using ast::LiteralValue;
         case InstructionKind::ArrayGet:
         case InstructionKind::Struct:
         case InstructionKind::Field:
+        case InstructionKind::EnumConstruct:
             return false;
     }
 
