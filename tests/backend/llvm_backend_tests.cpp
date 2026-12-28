@@ -272,9 +272,73 @@ fn main() -> i32 {
 
     require(emitted.ok, "LLVM must emit payload-free enum construction");
     require(
-        emitted.text.find("add i32 0, 1") != std::string::npos,
+        emitted.text.find(
+            "insertvalue %sao_enum_Signal undef, i32 1, 0"
+        ) != std::string::npos,
         "LLVM enum construction must materialize the declared variant tag"
     );
+}
+
+void test_llvm_payload_enum_emission() {
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(lower_valid(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn make_shape() -> Shape {
+    return Shape::Rect(20, 22);
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)
+", "LLVM payload enum emission"));
+
+    require(emitted.ok, "LLVM must emit payload-bearing enum construction");
+    require(
+        emitted.text.find("%sao_enum_Shape = type { i32, i32, i32 }") !=
+            std::string::npos,
+        "LLVM enum layout must include every declared payload field"
+    );
+    require(
+        emitted.text.find("insertvalue %sao_enum_Shape") !=
+            std::string::npos,
+        "LLVM enum construction must store payload values"
+    );
+    require(
+        emitted.text.find("@sao_enum_payload_Shape_Rect_1") !=
+            std::string::npos,
+        "LLVM must emit checked payload extraction helpers"
+    );
+}
+
+void test_native_enums_and_match() {
+    require_native_matches_interpreter(R"(
+enum Shape {
+    Circle(i32),
+    Rect(i32, i32),
+    Empty,
+}
+
+fn area_code(shape: Shape) -> i32 {
+    return match shape {
+        Shape::Circle(radius) => radius * radius,
+        Shape::Rect(width, height) => width + height,
+        Shape::Empty => 0,
+    };
+}
+
+fn main() -> i32 {
+    let circle: Shape = Shape::Circle(6);
+    let rect: Shape = Shape::Rect(20, 22);
+    let empty: Shape = Shape::Empty;
+    return area_code(circle) + area_code(rect) + area_code(empty);
+}
+)", "native/interpreter enum payloads and match");
 }
 
 void test_native_arithmetic_and_calls() {
@@ -900,6 +964,8 @@ int main() {
     test_llvm_emission_shape();
     test_native_matches_interpreter();
     test_llvm_payload_free_enum_emission();
+    test_llvm_payload_enum_emission();
+    test_native_enums_and_match();
     test_native_arithmetic_and_calls();
     test_native_control_flow();
     test_native_globals();
