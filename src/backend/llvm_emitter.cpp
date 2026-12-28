@@ -227,10 +227,10 @@ private:
             case TypeKind::Str:
             case TypeKind::StrRef:
             case TypeKind::StrMutRef: return "ptr";
+            case TypeKind::Enum: return "i32";
             case TypeKind::Tuple:
             case TypeKind::Array:
             case TypeKind::Struct:
-            case TypeKind::Enum:
             case TypeKind::Invalid: return "void";
         }
 
@@ -1102,14 +1102,57 @@ private:
                 operands_[instruction.result] = reg(instruction.result);
                 return;
             }
-            case InstructionKind::EnumConstruct:
-                fail("enum construction is not yet supported by the LLVM backend");
+            case InstructionKind::EnumConstruct: {
+                if (!instruction.has_result() ||
+                    instruction.type.kind != TypeKind::Enum ||
+                    instruction.literal.kind !=
+                        ast::LiteralValue::Kind::UnsignedInteger ||
+                    !instruction.operands.empty()) {
+                    fail("LLVM backend currently supports only payload-free enum variants");
+                    return;
+                }
+
+                const auto definition = std::find_if(
+                    module_.enums.begin(),
+                    module_.enums.end(),
+                    [&](const ir::EnumDefinition& candidate) {
+                        return candidate.name == instruction.type.enum_name;
+                    }
+                );
+                if (definition == module_.enums.end() ||
+                    instruction.literal.unsigned_integer >=
+                        definition->variants.size() ||
+                    definition->variants[
+                        instruction.literal.unsigned_integer
+                    ].name != instruction.symbol ||
+                    !definition->variants[
+                        instruction.literal.unsigned_integer
+                    ].payload_types.empty()) {
+                    fail("LLVM backend cannot lower an enum variant with an invalid tag or payload");
+                    return;
+                }
+
+                out_ << "  " << reg(instruction.result)
+                     << " = add i32 0, "
+                     << instruction.literal.unsigned_integer << '\\n';
+                operands_[instruction.result] = reg(instruction.result);
                 return;
-            case InstructionKind::EnumTag:
-                fail("enum tag extraction is not yet supported by the LLVM backend");
+            }
+            case InstructionKind::EnumTag: {
+                if (!instruction.has_result() ||
+                    instruction.operands.size() != 1 ||
+                    function.value_type(instruction.operands[0]).kind !=
+                        TypeKind::Enum) {
+                    fail("invalid enum tag instruction");
+                    return;
+                }
+
+                // Payload-free enums are represented directly by their i32 tag.
+                operands_[instruction.result] = operand(instruction.operands[0]);
                 return;
+            }
             case InstructionKind::EnumPayload:
-                fail("checked enum payload extraction is not yet supported by the LLVM backend");
+                fail("LLVM backend does not yet support payload-bearing enum extraction");
                 return;
             case InstructionKind::Field: {
                 if (!instruction.has_result() ||
