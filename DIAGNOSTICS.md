@@ -449,8 +449,9 @@ contracts with SAO-VER-001 and reserves SAO-VER-002 for runtime-checked
 contracts. Ownership and borrow analysis emits SAO-OWN-001 through SAO-OWN-015
 during semantic analysis, before IR lowering. Match exhaustiveness and
 unreachable-arm diagnostics use SAO-TYPE-012 and SAO-TYPE-013 during type
-checking; match expressions are not lowered to SAO-IR, the interpreter or the
-native backend yet. SAO-OWN-013 covers both
+checking. Valid match expressions are lowered recursively to SAO-IR and LLVM
+and execute in both the reference interpreter and native backend. SAO-OWN-013
+covers both
 directions of mutable/immutable borrow conflicts, SAO-OWN-014 rejects `&mut` of
 a non-mutable owner and SAO-OWN-015 rejects `&mut` of a mutable global.
 JSON diagnostics serialize every diagnostic with its code, severity, phase,
