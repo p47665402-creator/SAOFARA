@@ -832,7 +832,7 @@ Not yet implemented:
 
 - Property-based testing framework.
 - Fuzzing infrastructure.
-- Borrow-checking, lifetime and dangling-reference tests.
+- Mutable-borrow, lifetime and dangling-reference tests.
 - Security test suite.
 - Performance benchmark suite.
 - AI-generated code evaluation framework.

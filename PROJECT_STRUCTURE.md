@@ -4,7 +4,7 @@ Document: Project Structure
 Version: 0.1.0
 Status: Initial Design
 Project: SAOFARA Programming Language
-Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, move ownership checking, contracts and verification, SAO-IR, optimizer, LLVM backend, reference interpreter)
+Implementation Status: Partially Implemented (lexer, parser, AST, semantic analysis, type checking, move ownership checking, immutable borrow checking, contracts and verification, SAO-IR, optimizer, LLVM backend, reference interpreter)
 Target Language: C++20
 Planned Build System: CMake
 Planned Compiler Backend: LLVM
@@ -17,7 +17,7 @@ This document defines the proposed directory structure and organization of the S
 
 It establishes a maintainable foundation for implementing the SAOFARA compiler and its supporting tools.
 
-This document describes the intended project organization. The lexer, parser, AST, semantic analyzer, type checker, move-ownership checker, typed SAO-IR, IR validator, IR printer, optimizer, contract verifier, textual LLVM backend, reference interpreter and the check/verify/run/dump/native CLI commands are implemented. References, borrow analysis, explicit lifetime analysis, modules and the standard library are not implemented.
+This document describes the intended project organization. The lexer, parser, AST, semantic analyzer, type checker, move-ownership checker, immutable `&str` borrow checker, typed SAO-IR, IR validator, IR printer, optimizer, contract verifier, textual LLVM backend, reference interpreter and the check/verify/run/dump/native CLI commands are implemented. Mutable references, explicit lifetime analysis, modules, the standard library and the package manager are not implemented.
 
 2. Design Principles
 
@@ -658,9 +658,9 @@ Implemented elements:
 
 Planned elements:
 
-- References, borrowing and explicit lifetime analysis.
+- Mutable references, explicit lifetime analysis and allocation.
 - Modules, standard library and package manager.
-- JSON diagnostic protocol.
+- JSON diagnostic protocol and AI-native tooling.
 - Remaining project directories and tools.
 
 This specification defines the proposed repository organization. Only the elements listed as implemented are present.
