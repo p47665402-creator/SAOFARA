@@ -112,12 +112,29 @@ private:
         return types::is_copyable(type.kind);
     }
 
+    [[nodiscard]] const EnumDefinition* find_enum(
+        std::string_view name
+    ) const {
+        for (const auto& definition : module_.enums) {
+            if (definition.name == name) {
+                return &definition;
+            }
+        }
+        return nullptr;
+    }
+
     [[nodiscard]] bool valid_type(
         const Type& type,
         std::size_t depth = 0
     ) const {
         if (depth > limits_.max_parse_depth) {
             return false;
+        }
+
+        if (type.kind == TypeKind::Enum) {
+            const EnumDefinition* definition = find_enum(type.enum_name);
+            return definition != nullptr && !definition->variants.empty() &&
+                   type.elements.empty() && type.field_names.empty();
         }
 
         if (type.kind == TypeKind::Struct) {
@@ -235,6 +252,54 @@ private:
     }
 
     void validate_module_header() {
+        std::set<std::string> enum_names;
+
+        for (const auto& definition : module_.enums) {
+            if (definition.name.empty() ||
+                !enum_names.insert(definition.name).second) {
+                error(
+                    "enum definition has an empty or duplicate name",
+                    definition.span,
+                    "Enum names must be non-empty and unique within a module."
+                );
+            }
+
+            if (definition.variants.empty()) {
+                error(
+                    "enum '" + definition.name + "' has no variants",
+                    definition.span,
+                    "Every enum must declare at least one variant."
+                );
+            }
+
+            std::set<std::string> variant_names;
+            for (const auto& variant : definition.variants) {
+                if (variant.name.empty() ||
+                    !variant_names.insert(variant.name).second) {
+                    error(
+                        "enum '" + definition.name +
+                            "' has an empty or duplicate variant name",
+                        variant.span,
+                        "Variant names must be non-empty and unique within an enum."
+                    );
+                }
+
+                for (const Type& payload : variant.payload_types) {
+                    if (!valid_type(payload) ||
+                        payload.kind == TypeKind::Str ||
+                        types::is_reference(payload.kind) ||
+                        payload.kind == TypeKind::Enum) {
+                        error(
+                            "enum variant has an unsupported payload type",
+                            variant.span,
+                            "The initial SAO-IR enum subset permits valid "
+                            "copyable non-enum payload types only."
+                        );
+                    }
+                }
+            }
+        }
+
         std::set<std::string> global_names;
         std::set<std::string> function_names;
 
