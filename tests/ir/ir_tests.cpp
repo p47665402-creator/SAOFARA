@@ -1907,8 +1907,9 @@ enum Outer {
 }
 
 fn main() -> i32 {
-    let value: Outer = Outer::Wrapped(Inner::Some(42));
-    return match value {
+    let inner: Inner = Inner::Some(42);
+    let outer_value: Outer = Outer::Wrapped(inner);
+    return match outer_value {
         Outer::Wrapped(Inner::Some(number)) => number,
         Outer::Wrapped(Inner::None) => 0,
         Outer::Empty => -1,
@@ -1928,8 +1929,9 @@ enum Outer {
 }
 
 fn main() -> i32 {
-    let value: Outer = Outer::Wrapped(Inner::None);
-    return match value {
+    let inner: Inner = Inner::None;
+    let outer_value: Outer = Outer::Wrapped(inner);
+    return match outer_value {
         Outer::Wrapped(Inner::Some(number)) => number,
         Outer::Wrapped(Inner::None) => 17,
         Outer::Empty => -1,
