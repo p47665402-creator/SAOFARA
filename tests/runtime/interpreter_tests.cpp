@@ -359,7 +359,7 @@ fn main() -> i32 {
     expect_runtime_error(R"(
 fn convert(value: f64) -> f32 { return value as f32; }
 fn main() -> i32 {
-    let huge: f64 = 1.0e300;
+    let huge: f64 = 400000000000000000000000000000000000000.0;
     return convert(huge) as i32;
 }
 )", "SAO-NUM-008", "finite float narrowing overflow");
