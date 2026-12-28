@@ -95,7 +95,8 @@ private:
         }
 
         if (type.kind == TypeKind::Tuple || type.kind == TypeKind::Array ||
-            type.kind == TypeKind::Struct) {
+            type.kind == TypeKind::Struct ||
+            type.kind == TypeKind::Enum) {
             if (!valid_type(type, depth)) {
                 return false;
             }
