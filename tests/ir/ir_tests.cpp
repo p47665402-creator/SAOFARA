@@ -546,8 +546,7 @@ enum Shape {
 fn main() -> i32 {
     return 0;
 }
-)
-", "enum metadata lowering");
+)", "enum metadata lowering");
 
     require(
         program.module.enums.size() == 1,
@@ -584,8 +583,7 @@ fn main() -> i32 {
     let empty: Shape = Shape::Empty;
     return 0;
 }
-)
-", "enum construction lowering");
+)", "enum construction lowering");
 
     std::vector<const saofara::ir::Instruction*> constructions;
     for (const auto& function : program.module.functions) {
