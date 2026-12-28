@@ -294,7 +294,9 @@ void test_inspection() {
 
 void test_ir_export() {
     const std::string source =
+        "enum Shape { Circle(i32), Empty }\n"
         "fn main() -> i32 {\n"
+        "    let shape: Shape = Shape::Circle(4);\n"
         "    let mut value: str = \"a\";\n"
         "    let reference: &mut str = &mut value;\n"
         "    return 0;\n"
@@ -320,6 +322,10 @@ void test_ir_export() {
     require(
         required_member(ir, "globals", "IR export").as_array().empty(),
         "IR export must list globals"
+    );
+    require(
+        text.find("\\"enum_construct\\"") != std::string::npos,
+        "IR export must expose enum construction instructions"
     );
     require(
         text.find("0x") == std::string::npos,
