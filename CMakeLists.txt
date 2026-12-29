@@ -189,7 +189,8 @@ if(SAOFARA_ENABLE_LLVM)
     )
 
     target_link_libraries(saofara_backend
-        PUBLIC saofara_ir saofara_sandbox
+        PUBLIC saofara_ir
+        PRIVATE saofara_sandbox
     )
 
     target_compile_definitions(saofara_backend
