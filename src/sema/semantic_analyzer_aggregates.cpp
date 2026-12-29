@@ -9,6 +9,8 @@
 
 namespace saofara::sema {
 
+using types::TypeKind;
+
 ast::Type SemanticAnalyzer::check_tuple_literal(
     ast::Expr& expression,
     ast::TupleLiteralExpr& tuple,
