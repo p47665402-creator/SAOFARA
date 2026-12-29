@@ -1,5 +1,6 @@
 #include "saofara/ast/ast_printer.hpp"
 #include "saofara/cli/options.hpp"
+#include "commands_internal.hpp"
 
 #include "saofara/backend/sandbox.hpp"
 
