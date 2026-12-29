@@ -16,22 +16,33 @@ bool is_literal_expression(const ast::Expr& expression) {
            std::holds_alternative<ast::BoolLiteralExpr>(expression.node);
 }
 
-ast::LiteralValue zero_literal(TypeKind kind) {
-    ast::LiteralValue literal;
+LiteralValue zero_literal(TypeKind kind) {
+    LiteralValue literal;
 
     if (kind == TypeKind::Bool) {
-        literal.kind = ast::LiteralValue::Kind::Bool;
+        literal.kind = LiteralValue::Kind::Bool;
     } else if (types::is_unsigned_integer(kind)) {
-        literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        literal.kind = LiteralValue::Kind::UnsignedInteger;
     } else if (types::is_signed_integer(kind)) {
-        literal.kind = ast::LiteralValue::Kind::SignedInteger;
+        literal.kind = LiteralValue::Kind::SignedInteger;
     } else if (types::is_float(kind)) {
-        literal.kind = ast::LiteralValue::Kind::Float;
+        literal.kind = LiteralValue::Kind::Float;
     } else if (kind == TypeKind::Str) {
-        literal.kind = ast::LiteralValue::Kind::String;
+        literal.kind = LiteralValue::Kind::String;
     }
 
     return literal;
+}
+
+LiteralValue to_ir_literal(const ast::LiteralValue& literal) {
+    LiteralValue result;
+    result.kind = static_cast<LiteralValue::Kind>(literal.kind);
+    result.boolean = literal.boolean;
+    result.signed_integer = literal.signed_integer;
+    result.unsigned_integer = literal.unsigned_integer;
+    result.floating = literal.floating;
+    result.string = literal.string;
+    return result;
 }
 
 } // namespace
@@ -980,7 +991,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             constant.kind = InstructionKind::Constant;
             constant.type = types::make_type(TypeKind::Str);
             constant.result = operand;
-            constant.literal = expression.constant;
+            constant.literal = to_ir_literal(expression.constant);
             constant.span = expression.span;
             emit(std::move(constant));
 
@@ -1607,7 +1618,7 @@ ValueId Lowerer::emit_bool_constant(bool value, support::SourceSpan span) {
     instruction.kind = InstructionKind::Constant;
     instruction.type = types::make_type(TypeKind::Bool);
     instruction.result = result;
-    instruction.literal.kind = ast::LiteralValue::Kind::Bool;
+    instruction.literal.kind = LiteralValue::Kind::Bool;
     instruction.literal.boolean = value;
     instruction.span = span;
     emit(std::move(instruction));
@@ -1626,7 +1637,7 @@ ValueId Lowerer::emit_constant(
     instruction.result = value;
     instruction.literal = literal.kind == ast::LiteralValue::Kind::None
         ? zero_literal(expression.type.kind)
-        : literal;
+        : to_ir_literal(literal);
     instruction.span = expression.span;
     emit(std::move(instruction));
     return value;
