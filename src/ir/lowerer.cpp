@@ -879,7 +879,7 @@ ValueId Lowerer::lower_match(
             emit(std::move(tag_constant));
 
             const ValueId condition = emit_binary(
-                Operator::Equal,
+                lexer::TokenType::EqualEqual,
                 tag,
                 expected_tag,
                 types::make_type(TypeKind::Bool),
@@ -1191,11 +1191,11 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             return invalid_value;
         }
 
-        if (binary->op == Operator::LogicalAnd) {
+        if (binary->op == lexer::TokenType::AndAnd) {
             return lower_logical(*binary, env, true);
         }
 
-        if (binary->op == Operator::LogicalOr) {
+        if (binary->op == lexer::TokenType::OrOr) {
             return lower_logical(*binary, env, false);
         }
 
