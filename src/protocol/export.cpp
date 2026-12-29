@@ -96,23 +96,23 @@ namespace {
     return "unknown";
 }
 
-[[nodiscard]] std::string_view operator_name(lexer::TokenType op) {
+[[nodiscard]] std::string_view operator_name(ir::Operator op) {
     switch (op) {
-        case lexer::TokenType::Plus: return "add";
-        case lexer::TokenType::Minus: return "sub";
-        case lexer::TokenType::Star: return "mul";
-        case lexer::TokenType::Slash: return "div";
-        case lexer::TokenType::Percent: return "rem";
-        case lexer::TokenType::EqualEqual: return "eq";
-        case lexer::TokenType::BangEqual: return "ne";
-        case lexer::TokenType::Less: return "lt";
-        case lexer::TokenType::LessEqual: return "le";
-        case lexer::TokenType::Greater: return "gt";
-        case lexer::TokenType::GreaterEqual: return "ge";
-        case lexer::TokenType::AndAnd: return "and";
-        case lexer::TokenType::OrOr: return "or";
-        case lexer::TokenType::Bang: return "not";
-        case lexer::TokenType::Amp: return "borrow";
+        case ir::Operator::Add: return "add";
+        case ir::Operator::Subtract: return "sub";
+        case ir::Operator::Multiply: return "mul";
+        case ir::Operator::Divide: return "div";
+        case ir::Operator::Remainder: return "rem";
+        case ir::Operator::Equal: return "eq";
+        case ir::Operator::NotEqual: return "ne";
+        case ir::Operator::Less: return "lt";
+        case ir::Operator::LessEqual: return "le";
+        case ir::Operator::Greater: return "gt";
+        case ir::Operator::GreaterEqual: return "ge";
+        case ir::Operator::LogicalAnd: return "and";
+        case ir::Operator::LogicalOr: return "or";
+        case ir::Operator::LogicalNot: return "not";
+        case ir::Operator::Borrow: return "borrow";
         default: return "invalid";
     }
 }
@@ -203,7 +203,7 @@ namespace {
     result.set("type", json::Value::string(type_text(instruction.type)));
     result.set(
         "op",
-        instruction.op == lexer::TokenType::Invalid
+        instruction.op == ir::Operator::Invalid
             ? json::Value::null()
             : json::Value::string(std::string(operator_name(instruction.op)))
     );

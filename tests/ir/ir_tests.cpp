@@ -899,7 +899,7 @@ void test_invalid_modules() {
             saofara::types::TypeKind::I32
         );
         add.result = merged_value;
-        add.op = saofara::lexer::TokenType::Plus;
+        add.op = saofara::ir::Operator::Add;
         add.operands = {then_value, else_value};
         function.blocks[merge].instructions.push_back(std::move(add));
         function.blocks[merge].terminator.kind =
@@ -1848,7 +1848,7 @@ fn main() -> i32 {
         bad_operand_function.add_block("entry");
     saofara::ir::Instruction binary;
     binary.kind = saofara::ir::InstructionKind::Binary;
-    binary.op = saofara::lexer::TokenType::Plus;
+    binary.op = saofara::ir::Operator::Add;
     binary.type = saofara::types::make_type(
         saofara::types::TypeKind::I32
     );
