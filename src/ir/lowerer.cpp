@@ -36,7 +36,28 @@ LiteralValue zero_literal(TypeKind kind) {
 
 LiteralValue to_ir_literal(const ast::LiteralValue& literal) {
     LiteralValue result;
-    result.kind = static_cast<LiteralValue::Kind>(literal.kind);
+
+    switch (literal.kind) {
+        case ast::LiteralValue::Kind::None:
+            result.kind = LiteralValue::Kind::None;
+            break;
+        case ast::LiteralValue::Kind::Bool:
+            result.kind = LiteralValue::Kind::Bool;
+            break;
+        case ast::LiteralValue::Kind::SignedInteger:
+            result.kind = LiteralValue::Kind::SignedInteger;
+            break;
+        case ast::LiteralValue::Kind::UnsignedInteger:
+            result.kind = LiteralValue::Kind::UnsignedInteger;
+            break;
+        case ast::LiteralValue::Kind::Float:
+            result.kind = LiteralValue::Kind::Float;
+            break;
+        case ast::LiteralValue::Kind::String:
+            result.kind = LiteralValue::Kind::String;
+            break;
+    }
+
     result.boolean = literal.boolean;
     result.signed_integer = literal.signed_integer;
     result.unsigned_integer = literal.unsigned_integer;
