@@ -584,7 +584,7 @@ private:
             return std::nullopt;
         }
 
-        if (instruction.op == saofara::Operator::LogicalNot) {
+        if (instruction.op == saofara::ir::Operator::LogicalNot) {
             if (operand->second.kind != Value::Kind::Bool) {
                 fail("boolean negation requires a boolean");
                 return std::nullopt;
@@ -593,7 +593,7 @@ private:
             return Value::make_bool(!operand->second.boolean);
         }
 
-        if (instruction.op != saofara::Operator::Subtract) {
+        if (instruction.op != saofara::ir::Operator::Subtract) {
             fail("unknown unary operator");
             return std::nullopt;
         }
@@ -669,8 +669,8 @@ private:
             );
         }
 
-        if (instruction.op == saofara::Operator::LogicalAnd ||
-            instruction.op == saofara::Operator::LogicalOr) {
+        if (instruction.op == saofara::ir::Operator::LogicalAnd ||
+            instruction.op == saofara::ir::Operator::LogicalOr) {
             if (left->second.kind != Value::Kind::Bool ||
                 right->second.kind != Value::Kind::Bool) {
                 fail("logical operation requires booleans");
@@ -678,16 +678,16 @@ private:
             }
 
             const bool result = instruction.op ==
-                    saofara::Operator::LogicalAnd
+                    saofara::ir::Operator::LogicalAnd
                 ? left->second.boolean && right->second.boolean
                 : left->second.boolean || right->second.boolean;
             return Value::make_bool(result);
         }
 
-        if (instruction.op == saofara::Operator::Equal ||
-            instruction.op == saofara::Operator::NotEqual) {
+        if (instruction.op == saofara::ir::Operator::Equal ||
+            instruction.op == saofara::ir::Operator::NotEqual) {
             const bool equal = instruction.op ==
-                saofara::Operator::Equal;
+                saofara::ir::Operator::Equal;
 
             const std::optional<Value> left_value =
                 dereference(left->second);
@@ -734,13 +734,13 @@ private:
         }
 
         const bool relational =
-            instruction.op == saofara::Operator::Less ||
-            instruction.op == saofara::Operator::LessEqual ||
-            instruction.op == saofara::Operator::Greater ||
-            instruction.op == saofara::Operator::GreaterEqual;
+            instruction.op == saofara::ir::Operator::Less ||
+            instruction.op == saofara::ir::Operator::LessEqual ||
+            instruction.op == saofara::ir::Operator::Greater ||
+            instruction.op == saofara::ir::Operator::GreaterEqual;
         const bool equality =
-            instruction.op == saofara::Operator::Equal ||
-            instruction.op == saofara::Operator::NotEqual;
+            instruction.op == saofara::ir::Operator::Equal ||
+            instruction.op == saofara::ir::Operator::NotEqual;
 
         if (relational || equality) {
             bool result = false;
@@ -754,12 +754,12 @@ private:
                     : static_cast<std::uint64_t>(right_integer->signed_value);
 
                 switch (instruction.op) {
-                    case saofara::Operator::Less: result = a < b; break;
-                    case saofara::Operator::LessEqual: result = a <= b; break;
-                    case saofara::Operator::Greater: result = a > b; break;
-                    case saofara::Operator::GreaterEqual: result = a >= b; break;
-                    case saofara::Operator::Equal: result = a == b; break;
-                    case saofara::Operator::NotEqual: result = a != b; break;
+                    case saofara::ir::Operator::Less: result = a < b; break;
+                    case saofara::ir::Operator::LessEqual: result = a <= b; break;
+                    case saofara::ir::Operator::Greater: result = a > b; break;
+                    case saofara::ir::Operator::GreaterEqual: result = a >= b; break;
+                    case saofara::ir::Operator::Equal: result = a == b; break;
+                    case saofara::ir::Operator::NotEqual: result = a != b; break;
                     default: break;
                 }
             } else {
@@ -771,12 +771,12 @@ private:
                     : right_integer->signed_value;
 
                 switch (instruction.op) {
-                    case saofara::Operator::Less: result = a < b; break;
-                    case saofara::Operator::LessEqual: result = a <= b; break;
-                    case saofara::Operator::Greater: result = a > b; break;
-                    case saofara::Operator::GreaterEqual: result = a >= b; break;
-                    case saofara::Operator::Equal: result = a == b; break;
-                    case saofara::Operator::NotEqual: result = a != b; break;
+                    case saofara::ir::Operator::Less: result = a < b; break;
+                    case saofara::ir::Operator::LessEqual: result = a <= b; break;
+                    case saofara::ir::Operator::Greater: result = a > b; break;
+                    case saofara::ir::Operator::GreaterEqual: result = a >= b; break;
+                    case saofara::ir::Operator::Equal: result = a == b; break;
+                    case saofara::ir::Operator::NotEqual: result = a != b; break;
                     default: break;
                 }
             }
@@ -787,35 +787,35 @@ private:
         saofara::types::ArithmeticResult result;
 
         switch (instruction.op) {
-            case saofara::Operator::Add:
+            case saofara::ir::Operator::Add:
                 result = saofara::types::checked_add(
                     kind,
                     *left_integer,
                     *right_integer
                 );
                 break;
-            case saofara::Operator::Subtract:
+            case saofara::ir::Operator::Subtract:
                 result = saofara::types::checked_subtract(
                     kind,
                     *left_integer,
                     *right_integer
                 );
                 break;
-            case saofara::Operator::Multiply:
+            case saofara::ir::Operator::Multiply:
                 result = saofara::types::checked_multiply(
                     kind,
                     *left_integer,
                     *right_integer
                 );
                 break;
-            case saofara::Operator::Divide:
+            case saofara::ir::Operator::Divide:
                 result = saofara::types::checked_divide(
                     kind,
                     *left_integer,
                     *right_integer
                 );
                 break;
-            case saofara::Operator::Remainder:
+            case saofara::ir::Operator::Remainder:
                 result = saofara::types::checked_remainder(
                     kind,
                     *left_integer,
@@ -859,12 +859,12 @@ private:
         bool is_comparison = true;
 
         switch (instruction.op) {
-            case saofara::Operator::Less: comparison = a < b; break;
-            case saofara::Operator::LessEqual: comparison = a <= b; break;
-            case saofara::Operator::Greater: comparison = a > b; break;
-            case saofara::Operator::GreaterEqual: comparison = a >= b; break;
-            case saofara::Operator::Equal: comparison = a == b; break;
-            case saofara::Operator::NotEqual: comparison = a != b; break;
+            case saofara::ir::Operator::Less: comparison = a < b; break;
+            case saofara::ir::Operator::LessEqual: comparison = a <= b; break;
+            case saofara::ir::Operator::Greater: comparison = a > b; break;
+            case saofara::ir::Operator::GreaterEqual: comparison = a >= b; break;
+            case saofara::ir::Operator::Equal: comparison = a == b; break;
+            case saofara::ir::Operator::NotEqual: comparison = a != b; break;
             default: is_comparison = false; break;
         }
 
@@ -875,10 +875,10 @@ private:
         double value = 0.0;
 
         switch (instruction.op) {
-            case saofara::Operator::Add: value = a + b; break;
-            case saofara::Operator::Subtract: value = a - b; break;
-            case saofara::Operator::Multiply: value = a * b; break;
-            case saofara::Operator::Divide: value = a / b; break;
+            case saofara::ir::Operator::Add: value = a + b; break;
+            case saofara::ir::Operator::Subtract: value = a - b; break;
+            case saofara::ir::Operator::Multiply: value = a * b; break;
+            case saofara::ir::Operator::Divide: value = a / b; break;
             default:
                 fail("unknown floating-point operator");
                 return std::nullopt;
