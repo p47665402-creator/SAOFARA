@@ -2,15 +2,16 @@
 
 Audit date: 2026-12-29  
 Repository: p47665402-creator/SAOFARA  
-Audited baseline: main at 8480f83c0a4f732f4b565464b0d6a55bc4289274
+Audited baseline: main at 2418b85fb109f64c3ba556b15b75e92e4a5951f8
 
 ## Verdict
 
 **M1 is implemented for the original 0.1.0 core-language scope.** The
 implementation contains the full front-end path and a reference interpreter:
 lexer → parser / AST → semantic analysis / type checking → interpreter.
-The check and run CLI paths are present. The latest two GitHub Actions
-workflow runs associated with the audited main commit completed successfully.
+The check and run CLI paths are present. The parser also performs declaration-level error recovery, retaining diagnostics
+from multiple malformed top-level declarations while withholding an AST on errors.
+The parser recovery change was merged in PR #26 at the audited main commit.
 
 This is a scope certification, not a claim that SAOFARA already has every
 feature listed in the current grammar. Later work (M4–M7) extended the same
@@ -35,8 +36,9 @@ front end with ownership, borrowing, aggregates, enums and conversions.
 - The lexer is byte-oriented. The documented identifier grammar is ASCII;
   non-ASCII bytes are rejected with byte-specific diagnostics rather than
   treated as Unicode identifiers.
-- The parser is fail-fast: it returns no AST after the first syntax error.
-  Multi-error parser recovery is not implemented or claimed for M1.
+- The parser recovers at top-level declaration boundaries and can retain multiple
+  syntax diagnostics. It returns no usable AST if any syntax errors are present.
+  Recovery is declaration-level, not arbitrary token-level recovery.
 - The reference interpreter has no standard I/O library. A program can return
   an exit code, but print is not a supported language builtin.
 - The interpreter enforces finite call-depth and execution-step limits.
@@ -51,16 +53,16 @@ front end with ownership, borrowing, aggregates, enums and conversions.
    sources in lexer, parser, semantic analysis and runtime.
 2. Inspected CMake test registration, including lexer, parser, semantic,
    interpreter and CLI integration targets.
-3. Queried GitHub Actions runs for the exact audited main SHA:
-   8480f83c0a4f732f4b565464b0d6a55bc4289274. Both returned runs completed
-   with conclusion success.
-4. Reviewed the original implementation commit 8ad835b8 (Implement complete
+3. Verified that main points to the merge commit 2418b85fb109f64c3ba556b15b75e92e4a5951f8 for PR #26.
+4. Verified PR #26's seven CI jobs passed on head SHA
+   ed064e4cfad98f66e083e9b45397361182c8074b.
+5. Reviewed the original implementation commit 8ad835b8 (Implement complete
    0.1.0 front end and reference runtime) and the preceding lexer commits.
 
 ## Remaining M1 limitations (not blockers for the declared scope)
 
-- No parser error-recovery strategy; only the first parse diagnostic is
-  returned.
+- Parser recovery is limited to declaration boundaries; it does not attempt
+  arbitrary in-declaration continuation after every possible syntax error.
 - No standard library or built-in console I/O.
 - No Unicode identifier support.
 - The current audit verified source presence, test registration and CI result;
@@ -69,6 +71,6 @@ front end with ownership, borrowing, aggregates, enums and conversions.
 
 ## Follow-up
 
-Keep M1 closed for the original 0.1.0 scope. Any expansion to parser recovery,
-Unicode identifiers or standard I/O should be tracked as a separately scoped
-feature with tests, rather than silently widening the M1 acceptance criteria.
+Keep M1 closed for the original 0.1.0 scope. Further expansion to Unicode
+identifiers or standard I/O should be tracked as separately scoped work. Parser
+recovery is now implemented and covered by regression tests.
