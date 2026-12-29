@@ -1030,7 +1030,7 @@ private:
             }
             if (value->second.kind == Value::Kind::String) {
                 std::cout << value->second.string;
-            } else if (value->second.kind == Value::Kind::SignedInteger) {
+            } else if (value->second.kind == Value::Kind::Signed) {
                 std::cout << value->second.signed_value;
             } else {
                 fail("unsupported print value");
