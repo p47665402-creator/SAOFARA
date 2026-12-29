@@ -8,6 +8,8 @@
 
 namespace saofara::sema {
 
+using types::TypeKind;
+
 ast::Type SemanticAnalyzer::check_move(
     ast::Expr& expression,
     ast::MoveExpr& move_expression,
