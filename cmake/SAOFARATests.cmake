@@ -1,7 +1,5 @@
 # Test targets and integration test registration
-# Testing configuration
-include(CTest)
-
+# Test targets and integration test registration
 if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     enable_testing()
 
