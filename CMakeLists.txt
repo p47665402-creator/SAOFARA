@@ -160,6 +160,7 @@ target_link_libraries(saofara_protocol
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     add_executable(saofara
         src/main.cpp
+        src/cli/application.cpp
     )
 
     target_compile_definitions(saofara
