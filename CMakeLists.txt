@@ -273,6 +273,23 @@ endif()
 # Testing configuration
 include(CTest)
 
+# CLI option parsing unit tests
+if(SAOFARA_BUILD_TESTS)
+    add_executable(saofara_cli_options_tests
+        tests/cli/options_tests.cpp
+    )
+
+    target_link_libraries(saofara_cli_options_tests
+        PRIVATE saofara_cli
+    )
+
+    add_test(
+        NAME saofara_cli_options_tests
+        COMMAND saofara_cli_options_tests
+    )
+endif()
+
+
 if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     enable_testing()
 
