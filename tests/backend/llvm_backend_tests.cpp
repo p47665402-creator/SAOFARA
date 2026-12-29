@@ -1123,6 +1123,14 @@ fn main() -> i32 {
     require(emitted.ok, "LLVM must emit standard I/O builtins: " + emitted.error);
     require(emitted.text.find("@scanf") != std::string::npos,
             "LLVM output must read from standard input.");
+    require(emitted.text.find("@strtoll") != std::string::npos,
+            "LLVM input must parse into a wide integer before narrowing.");
+    require(emitted.text.find("icmp sge i64") != std::string::npos &&
+            emitted.text.find("-2147483648") != std::string::npos &&
+            emitted.text.find("2147483647") != std::string::npos,
+            "LLVM input must reject values outside the i32 range.");
+    require(emitted.text.find("%127s") != std::string::npos,
+            "LLVM input must bound the scanned token length.");
     require(emitted.text.find("@printf") != std::string::npos,
             "LLVM output must write to standard output.");
     require(emitted.text.find("@fflush") != std::string::npos,
