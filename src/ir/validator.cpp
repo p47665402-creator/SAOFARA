@@ -784,7 +784,7 @@ private:
                         const Type operand =
                             function.value_type(instruction.operands[0]);
 
-                        if (instruction.op == lexer::TokenType::Bang) {
+                        if (instruction.op == Operator::LogicalNot) {
                             if (operand.kind != TypeKind::Bool ||
                                 instruction.type.kind != TypeKind::Bool) {
                                 error(
@@ -793,7 +793,7 @@ private:
                                     "The ! operator is defined only for booleans."
                                 );
                             }
-                        } else if (instruction.op == lexer::TokenType::Minus) {
+                        } else if (instruction.op == Operator::Subtract) {
                             if (!types::is_signed_integer(operand.kind) &&
                                 !types::is_float(operand.kind)) {
                                 error(
@@ -811,7 +811,7 @@ private:
                                     "Unary minus preserves the numeric type."
                                 );
                             }
-                        } else if (instruction.op == lexer::TokenType::Amp) {
+                        } else if (instruction.op == Operator::Borrow) {
                             if (operand.kind != TypeKind::Str ||
                                 instruction.type.kind != TypeKind::StrRef) {
                                 error(
@@ -858,8 +858,8 @@ private:
 
                         const auto op = instruction.op;
                         const bool equality =
-                            op == lexer::TokenType::EqualEqual ||
-                            op == lexer::TokenType::BangEqual;
+                            op == Operator::Equal ||
+                            op == Operator::NotEqual;
 
                         if (left != right &&
                             !(equality && is_string_kind(left.kind) &&
@@ -873,11 +873,11 @@ private:
                         }
 
                         const bool arithmetic =
-                            op == lexer::TokenType::Plus ||
-                            op == lexer::TokenType::Minus ||
-                            op == lexer::TokenType::Star ||
-                            op == lexer::TokenType::Slash ||
-                            op == lexer::TokenType::Percent;
+                            op == Operator::Add ||
+                            op == Operator::Subtract ||
+                            op == Operator::Multiply ||
+                            op == Operator::Divide ||
+                            op == Operator::Remainder;
 
                         if (arithmetic) {
                             if (!types::is_numeric(left.kind)) {
@@ -888,7 +888,7 @@ private:
                                 );
                             }
 
-                            if (op == lexer::TokenType::Percent &&
+                            if (op == Operator::Remainder &&
                                 !types::is_integer(left.kind)) {
                                 error(
                                     "remainder instruction has non-integer operands",
@@ -908,10 +908,10 @@ private:
                         }
 
                         const bool relational =
-                            op == lexer::TokenType::Less ||
-                            op == lexer::TokenType::LessEqual ||
-                            op == lexer::TokenType::Greater ||
-                            op == lexer::TokenType::GreaterEqual;
+                            op == Operator::Less ||
+                            op == Operator::LessEqual ||
+                            op == Operator::Greater ||
+                            op == Operator::GreaterEqual;
 
                         if (relational) {
                             if (!types::is_numeric(left.kind)) {
@@ -955,8 +955,8 @@ private:
                         }
 
                         const bool logical =
-                            op == lexer::TokenType::AndAnd ||
-                            op == lexer::TokenType::OrOr;
+                            op == Operator::LogicalAnd ||
+                            op == Operator::LogicalOr;
 
                         if (logical) {
                             if (left.kind != TypeKind::Bool ||
