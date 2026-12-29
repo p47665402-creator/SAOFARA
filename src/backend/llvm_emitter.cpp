@@ -1001,8 +1001,8 @@ private:
             case Operator::LessEqual: return signed_kind ? "sle" : "ule";
             case Operator::Greater: return signed_kind ? "sgt" : "ugt";
             case Operator::GreaterEqual: return signed_kind ? "sge" : "uge";
-            case Operator::EqualEqual: return "eq";
-            case Operator::BangEqual: return "ne";
+            case Operator::Equal: return "eq";
+            case Operator::LogicalNotEqual: return "ne";
             default: return {};
         }
     }
@@ -1013,8 +1013,8 @@ private:
             case Operator::LessEqual: return "ole";
             case Operator::Greater: return "ogt";
             case Operator::GreaterEqual: return "oge";
-            case Operator::EqualEqual: return "oeq";
-            case Operator::BangEqual: return "une";
+            case Operator::Equal: return "oeq";
+            case Operator::LogicalNotEqual: return "une";
             default: return {};
         }
     }
@@ -1027,11 +1027,11 @@ private:
         std::string operation;
 
         switch (op) {
-            case Operator::Plus: operation = "add"; break;
-            case Operator::Minus: operation = "sub"; break;
-            case Operator::Star: operation = "mul"; break;
-            case Operator::Slash: operation = "div"; break;
-            case Operator::Percent: operation = "rem"; break;
+            case Operator::Add: operation = "add"; break;
+            case Operator::Subtract: operation = "sub"; break;
+            case Operator::Multiply: operation = "mul"; break;
+            case Operator::Divide: operation = "div"; break;
+            case Operator::Remainder: operation = "rem"; break;
             default: break;
         }
 
@@ -1430,10 +1430,10 @@ private:
                     instruction.type.kind
                 );
 
-                if (instruction.op == Operator::Bang) {
+                if (instruction.op == Operator::LogicalNot) {
                     out_ << "  " << reg(instruction.result)
                          << " = xor " << value << ", true\n";
-                } else if (instruction.op == Operator::Minus) {
+                } else if (instruction.op == Operator::Subtract) {
                     if (instruction.type.kind == TypeKind::F32 ||
                         instruction.type.kind == TypeKind::F64) {
                         out_ << "  " << reg(instruction.result)
@@ -1452,7 +1452,7 @@ private:
                              << llvm_type(instruction.type.kind) << " @"
                              << helper << '(' << value << ")\n";
                     }
-                } else if (instruction.op == Operator::Amp) {
+                } else if (instruction.op == Operator::Borrow) {
                     operands_[instruction.result] =
                         operand(instruction.operands[0]);
                     return;
@@ -1523,10 +1523,10 @@ private:
                         std::string operation;
 
                         switch (instruction.op) {
-                            case Operator::Plus: operation = "fadd"; break;
-                            case Operator::Minus: operation = "fsub"; break;
-                            case Operator::Star: operation = "fmul"; break;
-                            case Operator::Slash: operation = "fdiv"; break;
+                            case Operator::Add: operation = "fadd"; break;
+                            case Operator::Subtract: operation = "fsub"; break;
+                            case Operator::Multiply: operation = "fmul"; break;
+                            case Operator::Divide: operation = "fdiv"; break;
                             default: break;
                         }
 
@@ -1540,19 +1540,19 @@ private:
                              << '\n';
                     }
                 } else if (operand_kind == TypeKind::Bool) {
-                    if (instruction.op == Operator::AndAnd) {
+                    if (instruction.op == Operator::LogicalAnd) {
                         out_ << "  " << reg(instruction.result)
                              << " = and " << left << ", " << right
                              << '\n';
-                    } else if (instruction.op == Operator::OrOr) {
+                    } else if (instruction.op == Operator::LogicalOr) {
                         out_ << "  " << reg(instruction.result)
                              << " = or " << left << ", " << right
                              << '\n';
-                    } else if (instruction.op == Operator::EqualEqual ||
-                               instruction.op == Operator::BangEqual) {
+                    } else if (instruction.op == Operator::Equal ||
+                               instruction.op == Operator::LogicalNotEqual) {
                         out_ << "  " << reg(instruction.result)
                              << " = icmp "
-                             << (instruction.op == Operator::EqualEqual
+                             << (instruction.op == Operator::Equal
                                      ? "eq"
                                      : "ne")
                              << ' ' << left << ", " << right << '\n';
@@ -1583,11 +1583,11 @@ private:
                          << " = call i32 @strcmp(" << left_string << ", "
                          << right_string << ")\n";
 
-                    if (instruction.op == Operator::EqualEqual ||
-                        instruction.op == Operator::BangEqual) {
+                    if (instruction.op == Operator::Equal ||
+                        instruction.op == Operator::LogicalNotEqual) {
                         out_ << "  " << reg(instruction.result)
                              << " = icmp "
-                             << (instruction.op == Operator::EqualEqual
+                             << (instruction.op == Operator::Equal
                                      ? "eq"
                                      : "ne")
                              << " i32 %cmp" << instruction.result
