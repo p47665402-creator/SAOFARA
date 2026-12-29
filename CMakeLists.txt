@@ -344,6 +344,7 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     # SAO-IR unit tests
     add_executable(saofara_ir_tests
         tests/ir/ir_tests.cpp
+        tests/ir/ir_header_isolation.cpp
     )
 
     target_link_libraries(saofara_ir_tests

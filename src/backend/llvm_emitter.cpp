@@ -330,7 +330,7 @@ private:
                     if (instruction.kind == InstructionKind::Constant &&
                         instruction.type.kind == TypeKind::Str &&
                         instruction.literal.kind ==
-                            ast::LiteralValue::Kind::String) {
+                            ir::LiteralValue::Kind::String) {
                         (void)add_string(instruction.literal.string);
                     }
                 }
@@ -917,7 +917,7 @@ private:
 
         switch (kind) {
             case TypeKind::Bool:
-                if (literal.kind != ast::LiteralValue::Kind::Bool) {
+                if (literal.kind != ir::LiteralValue::Kind::Bool) {
                     fail("bool constant has the wrong literal kind");
                     return {};
                 }
@@ -927,7 +927,7 @@ private:
             case TypeKind::I32:
             case TypeKind::I64:
                 if (literal.kind !=
-                    ast::LiteralValue::Kind::SignedInteger) {
+                    ir::LiteralValue::Kind::SignedInteger) {
                     fail("signed constant has the wrong literal kind");
                     return {};
                 }
@@ -937,20 +937,20 @@ private:
             case TypeKind::U32:
             case TypeKind::U64:
                 if (literal.kind !=
-                    ast::LiteralValue::Kind::UnsignedInteger) {
+                    ir::LiteralValue::Kind::UnsignedInteger) {
                     fail("unsigned constant has the wrong literal kind");
                     return {};
                 }
                 return std::to_string(literal.unsigned_integer);
             case TypeKind::F32:
             case TypeKind::F64:
-                if (literal.kind != ast::LiteralValue::Kind::Float) {
+                if (literal.kind != ir::LiteralValue::Kind::Float) {
                     fail("float constant has the wrong literal kind");
                     return {};
                 }
                 return float_literal(kind, literal.floating);
             case TypeKind::Str:
-                if (literal.kind != ast::LiteralValue::Kind::String) {
+                if (literal.kind != ir::LiteralValue::Kind::String) {
                     fail("string constant has the wrong literal kind");
                     return {};
                 }
@@ -1094,7 +1094,7 @@ private:
 
                 if (base.kind != TypeKind::Tuple ||
                     instruction.literal.kind !=
-                        ast::LiteralValue::Kind::UnsignedInteger ||
+                        ir::LiteralValue::Kind::UnsignedInteger ||
                     instruction.literal.unsigned_integer >=
                         base.elements.size()) {
                     fail("invalid tuple extract index");
@@ -1224,7 +1224,7 @@ private:
                 if (!instruction.has_result() ||
                     instruction.type.kind != TypeKind::Enum ||
                     instruction.literal.kind !=
-                        ast::LiteralValue::Kind::UnsignedInteger) {
+                        ir::LiteralValue::Kind::UnsignedInteger) {
                     fail("invalid enum construction instruction");
                     return;
                 }
@@ -1313,7 +1313,7 @@ private:
                 if (!instruction.has_result() ||
                     instruction.operands.size() != 1 ||
                     instruction.literal.kind !=
-                        ast::LiteralValue::Kind::UnsignedInteger) {
+                        ir::LiteralValue::Kind::UnsignedInteger) {
                     fail("invalid enum payload extraction instruction");
                     return;
                 }
@@ -1378,7 +1378,7 @@ private:
 
                 if (base.kind != TypeKind::Struct ||
                     instruction.literal.kind !=
-                        ast::LiteralValue::Kind::UnsignedInteger ||
+                        ir::LiteralValue::Kind::UnsignedInteger ||
                     instruction.literal.unsigned_integer >=
                         base.elements.size()) {
                     fail("invalid struct field index");

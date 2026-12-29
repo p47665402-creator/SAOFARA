@@ -686,7 +686,7 @@ fn main() -> i32 {
     payload.operands = {circle};
     payload.symbol = "Circle";
     payload.literal.kind =
-        saofara::ast::LiteralValue::Kind::UnsignedInteger;
+        saofara::ir::LiteralValue::Kind::UnsignedInteger;
     payload.literal.unsigned_integer = 0;
     owner->instructions.push_back(payload);
 
@@ -852,7 +852,7 @@ void test_invalid_modules() {
             saofara::types::TypeKind::Bool
         );
         bool_constant.result = condition;
-        bool_constant.literal.kind = saofara::ast::LiteralValue::Kind::Bool;
+        bool_constant.literal.kind = saofara::ir::LiteralValue::Kind::Bool;
         bool_constant.literal.boolean = true;
         function.blocks[entry].instructions.push_back(std::move(bool_constant));
         function.blocks[entry].terminator.kind =
@@ -868,7 +868,7 @@ void test_invalid_modules() {
         );
         then_constant.result = then_value;
         then_constant.literal.kind =
-            saofara::ast::LiteralValue::Kind::SignedInteger;
+            saofara::ir::LiteralValue::Kind::SignedInteger;
         then_constant.literal.signed_integer = 1;
         function.blocks[then_block].instructions.push_back(
             std::move(then_constant)
@@ -884,7 +884,7 @@ void test_invalid_modules() {
         );
         else_constant.result = else_value;
         else_constant.literal.kind =
-            saofara::ast::LiteralValue::Kind::SignedInteger;
+            saofara::ir::LiteralValue::Kind::SignedInteger;
         else_constant.literal.signed_integer = 2;
         function.blocks[else_block].instructions.push_back(
             std::move(else_constant)
@@ -930,7 +930,7 @@ void test_invalid_modules() {
             saofara::types::TypeKind::I32
         );
         constant.result = value;
-        constant.literal.kind = saofara::ast::LiteralValue::Kind::Bool;
+        constant.literal.kind = saofara::ir::LiteralValue::Kind::Bool;
         function.blocks[entry].instructions.push_back(std::move(constant));
         function.blocks[entry].terminator.kind =
             saofara::ir::TerminatorKind::Return;
@@ -997,7 +997,7 @@ void test_invalid_modules() {
             );
             constant.result = value;
             constant.literal.kind =
-                saofara::ast::LiteralValue::Kind::SignedInteger;
+                saofara::ir::LiteralValue::Kind::SignedInteger;
             constant.literal.signed_integer = index;
             function.blocks[entry].instructions.push_back(
                 std::move(constant)
@@ -1034,7 +1034,7 @@ void test_invalid_modules() {
         );
         constant.result = value;
         constant.literal.kind =
-            saofara::ast::LiteralValue::Kind::SignedInteger;
+            saofara::ir::LiteralValue::Kind::SignedInteger;
         constant.literal.signed_integer = 0;
         function.blocks[entry].instructions.push_back(std::move(constant));
         function.blocks[entry].terminator.kind =
@@ -1082,7 +1082,7 @@ void test_invalid_modules() {
         );
         constant.result = value;
         constant.literal.kind =
-            saofara::ast::LiteralValue::Kind::SignedInteger;
+            saofara::ir::LiteralValue::Kind::SignedInteger;
         constant.literal.signed_integer = 0;
         function.blocks[entry].instructions.push_back(std::move(constant));
 
@@ -1098,7 +1098,7 @@ void test_invalid_modules() {
         );
         result_constant.result = result;
         result_constant.literal.kind =
-            saofara::ast::LiteralValue::Kind::SignedInteger;
+            saofara::ir::LiteralValue::Kind::SignedInteger;
         result_constant.literal.signed_integer = 0;
         function.blocks[entry].instructions.push_back(
             std::move(result_constant)

@@ -16,22 +16,54 @@ bool is_literal_expression(const ast::Expr& expression) {
            std::holds_alternative<ast::BoolLiteralExpr>(expression.node);
 }
 
-ast::LiteralValue zero_literal(TypeKind kind) {
-    ast::LiteralValue literal;
+LiteralValue zero_literal(TypeKind kind) {
+    LiteralValue literal;
 
     if (kind == TypeKind::Bool) {
-        literal.kind = ast::LiteralValue::Kind::Bool;
+        literal.kind = LiteralValue::Kind::Bool;
     } else if (types::is_unsigned_integer(kind)) {
-        literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        literal.kind = LiteralValue::Kind::UnsignedInteger;
     } else if (types::is_signed_integer(kind)) {
-        literal.kind = ast::LiteralValue::Kind::SignedInteger;
+        literal.kind = LiteralValue::Kind::SignedInteger;
     } else if (types::is_float(kind)) {
-        literal.kind = ast::LiteralValue::Kind::Float;
+        literal.kind = LiteralValue::Kind::Float;
     } else if (kind == TypeKind::Str) {
-        literal.kind = ast::LiteralValue::Kind::String;
+        literal.kind = LiteralValue::Kind::String;
     }
 
     return literal;
+}
+
+LiteralValue to_ir_literal(const ast::LiteralValue& literal) {
+    LiteralValue result;
+
+    switch (literal.kind) {
+        case ast::LiteralValue::Kind::None:
+            result.kind = LiteralValue::Kind::None;
+            break;
+        case ast::LiteralValue::Kind::Bool:
+            result.kind = LiteralValue::Kind::Bool;
+            break;
+        case ast::LiteralValue::Kind::SignedInteger:
+            result.kind = LiteralValue::Kind::SignedInteger;
+            break;
+        case ast::LiteralValue::Kind::UnsignedInteger:
+            result.kind = LiteralValue::Kind::UnsignedInteger;
+            break;
+        case ast::LiteralValue::Kind::Float:
+            result.kind = LiteralValue::Kind::Float;
+            break;
+        case ast::LiteralValue::Kind::String:
+            result.kind = LiteralValue::Kind::String;
+            break;
+    }
+
+    result.boolean = literal.boolean;
+    result.signed_integer = literal.signed_integer;
+    result.unsigned_integer = literal.unsigned_integer;
+    result.floating = literal.floating;
+    result.string = literal.string;
+    return result;
 }
 
 } // namespace
@@ -818,7 +850,7 @@ ValueId Lowerer::lower_match(
             tag_constant.type = types::make_type(TypeKind::U32);
             tag_constant.result = expected_tag;
             tag_constant.literal.kind =
-                ast::LiteralValue::Kind::UnsignedInteger;
+                LiteralValue::Kind::UnsignedInteger;
             tag_constant.literal.unsigned_integer = static_cast<std::uint64_t>(
                 std::distance(definition->variants.begin(), variant)
             );
@@ -874,7 +906,7 @@ ValueId Lowerer::lower_match(
                     extract.operands.push_back(value);
                     extract.symbol = pattern.variant;
                     extract.literal.kind =
-                        ast::LiteralValue::Kind::UnsignedInteger;
+                        LiteralValue::Kind::UnsignedInteger;
                     extract.literal.unsigned_integer = index;
                     extract.span = subpattern.span;
                     emit(std::move(extract));
@@ -980,7 +1012,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             constant.kind = InstructionKind::Constant;
             constant.type = types::make_type(TypeKind::Str);
             constant.result = operand;
-            constant.literal = expression.constant;
+            constant.literal = to_ir_literal(expression.constant);
             constant.span = expression.span;
             emit(std::move(constant));
 
@@ -1206,7 +1238,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.type = expression.type;
         instruction.result = value;
         instruction.op = lexer::TokenType::Dot;
-        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.kind = LiteralValue::Kind::UnsignedInteger;
         instruction.literal.unsigned_integer = access->index;
         instruction.operands.push_back(base);
         instruction.span = expression.span;
@@ -1434,7 +1466,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.type = expression.type;
         instruction.result = value;
         instruction.symbol = variant->variant;
-        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.kind = LiteralValue::Kind::UnsignedInteger;
         instruction.literal.unsigned_integer = tag;
         instruction.operands = std::move(payload);
         instruction.span = expression.span;
@@ -1494,7 +1526,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.type = expression.type;
         instruction.result = value;
         instruction.op = lexer::TokenType::Dot;
-        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.kind = LiteralValue::Kind::UnsignedInteger;
         instruction.literal.unsigned_integer = index;
         instruction.operands.push_back(base);
         instruction.span = expression.span;
@@ -1607,7 +1639,7 @@ ValueId Lowerer::emit_bool_constant(bool value, support::SourceSpan span) {
     instruction.kind = InstructionKind::Constant;
     instruction.type = types::make_type(TypeKind::Bool);
     instruction.result = result;
-    instruction.literal.kind = ast::LiteralValue::Kind::Bool;
+    instruction.literal.kind = LiteralValue::Kind::Bool;
     instruction.literal.boolean = value;
     instruction.span = span;
     emit(std::move(instruction));
@@ -1626,7 +1658,7 @@ ValueId Lowerer::emit_constant(
     instruction.result = value;
     instruction.literal = literal.kind == ast::LiteralValue::Kind::None
         ? zero_literal(expression.type.kind)
-        : literal;
+        : to_ir_literal(literal);
     instruction.span = expression.span;
     emit(std::move(instruction));
     return value;
