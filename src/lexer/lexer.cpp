@@ -281,7 +281,10 @@ Token Lexer::scan_string() {
         if (peek() == '\\') {
             advance();
 
-            if (!is_at_end()) {
+            // Leave an escaped line feed for the newline diagnostic below.
+            // Escapes may quote characters, but they cannot continue a string
+            // literal onto another source line.
+            if (!is_at_end() && peek() != '\n') {
                 advance();
             }
         } else {
