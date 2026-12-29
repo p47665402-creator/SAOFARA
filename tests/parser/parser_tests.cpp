@@ -591,6 +591,38 @@ void test_syntax_error_diagnostics() {
     }
 }
 
+void test_parser_recovers_across_top_level_declarations() {
+    const std::string source = R"(
+fn broken_expression() -> i32 {
+    return 1 + ;
+
+fn broken_signature( {
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)";
+    auto compilation = test_support::compile_source(
+        source,
+        "parser-recovery.sao"
+    );
+
+    require(
+        !compilation.program.has_value(),
+        "A source file with syntax errors must not produce a usable AST."
+    );
+    require(
+        compilation.diagnostics.size() >= 2,
+        "Parser recovery must report more than the first syntax error."
+    );
+    require(
+        compilation.has_code("SAO-PARSE-005") &&
+            compilation.has_code("SAO-PARSE-001"),
+        "Parser recovery must retain diagnostics from separate declarations."
+    );
+}
+
 void test_hostile_nesting_limits() {
     saofara::support::ResourceLimits limits;
     limits.max_parse_depth = 64;
@@ -740,6 +772,7 @@ int main() {
     test_match_syntax();
     test_match_syntax_errors();
     test_syntax_error_diagnostics();
+    test_parser_recovers_across_top_level_declarations();
     test_hostile_nesting_limits();
     test_default_nesting_limit_prevents_stack_overflow();
     test_ast_node_limit();

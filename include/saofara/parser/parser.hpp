@@ -44,6 +44,7 @@ private:
     );
 
     void parse_declaration(ast::Program& program);
+    void synchronize_declaration(std::size_t declaration_start) noexcept;
     ast::FunctionDecl parse_function();
     ast::StructDecl parse_struct();
     ast::EnumDecl parse_enum();
