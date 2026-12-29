@@ -170,6 +170,7 @@ endif()
 # so its capabilities can be probed and tested on every platform.
 add_library(saofara_sandbox STATIC
     src/backend/sandbox.cpp
+    src/backend/sandbox_windows.cpp
 )
 
 target_include_directories(saofara_sandbox
