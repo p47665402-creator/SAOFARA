@@ -14,7 +14,6 @@ namespace saofara::ir {
 
 namespace {
 
-using ast::LiteralValue;
 
 [[nodiscard]] bool is_removable(const Instruction& instruction) {
     switch (instruction.kind) {
