@@ -1238,7 +1238,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.type = expression.type;
         instruction.result = value;
         instruction.op = lexer::TokenType::Dot;
-        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.kind = LiteralValue::Kind::UnsignedInteger;
         instruction.literal.unsigned_integer = access->index;
         instruction.operands.push_back(base);
         instruction.span = expression.span;
@@ -1466,7 +1466,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.type = expression.type;
         instruction.result = value;
         instruction.symbol = variant->variant;
-        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.kind = LiteralValue::Kind::UnsignedInteger;
         instruction.literal.unsigned_integer = tag;
         instruction.operands = std::move(payload);
         instruction.span = expression.span;
@@ -1526,7 +1526,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.type = expression.type;
         instruction.result = value;
         instruction.op = lexer::TokenType::Dot;
-        instruction.literal.kind = ast::LiteralValue::Kind::UnsignedInteger;
+        instruction.literal.kind = LiteralValue::Kind::UnsignedInteger;
         instruction.literal.unsigned_integer = index;
         instruction.operands.push_back(base);
         instruction.span = expression.span;
