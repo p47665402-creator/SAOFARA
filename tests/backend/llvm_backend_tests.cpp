@@ -178,6 +178,21 @@ fn main() -> i32 {
     return converted as i32;
 }
 )","integer to floating-point conversion");
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let source: u64 = 42;
+    let same: u64 = source as u64;
+    return same as i32;
+}
+)","unsigned identity and narrowing conversions");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let source: u32 = 42;
+    let widened: u64 = source as u64;
+    return widened as i32;
+}
+)","unsigned widening conversion");
 
     require_native_matches_interpreter(R"(
 fn main() -> i32 {
