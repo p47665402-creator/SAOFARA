@@ -5,12 +5,10 @@
 #include "saofara/types/numeric.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <string>
-#include <system_error>
 #include <utility>
 #include <variant>
 
@@ -19,32 +17,6 @@ namespace saofara::sema {
 namespace {
 
 using types::TypeKind;
-
-[[nodiscard]] bool parse_magnitude(
-    std::string_view text,
-    std::uint64_t& magnitude
-) noexcept {
-    if (text.empty()) {
-        return false;
-    }
-
-    const char* begin = text.data();
-    const char* end = text.data() + text.size();
-    const auto result = std::from_chars(begin, end, magnitude);
-
-    return result.ec == std::errc{} && result.ptr == end;
-}
-
-[[nodiscard]] std::string range_text(TypeKind kind) {
-    const types::IntegerBounds bounds = types::integer_bounds(kind);
-
-    if (bounds.is_signed) {
-        return "[" + std::to_string(bounds.min_signed) + ", " +
-               std::to_string(bounds.max_signed) + "]";
-    }
-
-    return "[0, " + std::to_string(bounds.max_unsigned) + "]";
-}
 
 [[nodiscard]] std::string operator_text(lexer::TokenType op) {
     switch (op) {
