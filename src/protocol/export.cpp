@@ -117,22 +117,22 @@ namespace {
     }
 }
 
-[[nodiscard]] std::string literal_text(const ast::LiteralValue& literal) {
+[[nodiscard]] std::string literal_text(const ir::LiteralValue& literal) {
     switch (literal.kind) {
-        case ast::LiteralValue::Kind::SignedInteger:
+        case ir::LiteralValue::Kind::SignedInteger:
             return std::to_string(literal.signed_integer);
-        case ast::LiteralValue::Kind::UnsignedInteger:
+        case ir::LiteralValue::Kind::UnsignedInteger:
             return std::to_string(literal.unsigned_integer);
-        case ast::LiteralValue::Kind::Float: {
+        case ir::LiteralValue::Kind::Float: {
             std::ostringstream output;
             output << std::setprecision(17) << literal.floating;
             return output.str();
         }
-        case ast::LiteralValue::Kind::Bool:
+        case ir::LiteralValue::Kind::Bool:
             return literal.boolean ? "true" : "false";
-        case ast::LiteralValue::Kind::String:
+        case ir::LiteralValue::Kind::String:
             return literal.string;
-        case ast::LiteralValue::Kind::None:
+        case ir::LiteralValue::Kind::None:
             return {};
     }
 
@@ -140,23 +140,23 @@ namespace {
 }
 
 [[nodiscard]] std::string_view literal_kind_name(
-    ast::LiteralValue::Kind kind
+    ir::LiteralValue::Kind kind
 ) {
     switch (kind) {
-        case ast::LiteralValue::Kind::Bool: return "bool";
-        case ast::LiteralValue::Kind::SignedInteger: return "signed_integer";
-        case ast::LiteralValue::Kind::UnsignedInteger:
+        case ir::LiteralValue::Kind::Bool: return "bool";
+        case ir::LiteralValue::Kind::SignedInteger: return "signed_integer";
+        case ir::LiteralValue::Kind::UnsignedInteger:
             return "unsigned_integer";
-        case ast::LiteralValue::Kind::Float: return "float";
-        case ast::LiteralValue::Kind::String: return "string";
-        case ast::LiteralValue::Kind::None: return "none";
+        case ir::LiteralValue::Kind::Float: return "float";
+        case ir::LiteralValue::Kind::String: return "string";
+        case ir::LiteralValue::Kind::None: return "none";
     }
 
     return "none";
 }
 
-[[nodiscard]] json::Value literal_value(const ast::LiteralValue& literal) {
-    if (literal.kind == ast::LiteralValue::Kind::None) {
+[[nodiscard]] json::Value literal_value(const ir::LiteralValue& literal) {
+    if (literal.kind == ir::LiteralValue::Kind::None) {
         return json::Value::null();
     }
 
@@ -166,7 +166,7 @@ namespace {
         json::Value::string(std::string(literal_kind_name(literal.kind)))
     );
 
-    if (literal.kind == ast::LiteralValue::Kind::Bool) {
+    if (literal.kind == ir::LiteralValue::Kind::Bool) {
         result.set("value", json::Value::boolean(literal.boolean));
     } else {
         result.set("value", json::Value::string(literal_text(literal)));
