@@ -807,6 +807,39 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
             )
 
             add_test(
+                NAME saofara_cli_native_io_sum
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/standard_io.sao
+                    -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/standard_io_valid.txt
+                    -DEXPECTED_EXIT=0
+                    -DCHECK_SUM=ON
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_io.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_native_io_invalid
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/standard_io.sao
+                    -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/standard_io_invalid.txt
+                    -DEXPECTED_EXIT=1
+                    -DCHECK_SUM=OFF
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_io.cmake
+            )
+
+            add_test(
+                NAME saofara_cli_native_io_i32_overflow
+                COMMAND ${CMAKE_COMMAND}
+                    -DSAOFARA=$<TARGET_FILE:saofara>
+                    -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/standard_io.sao
+                    -DINPUT=${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/standard_io_overflow.txt
+                    -DEXPECTED_EXIT=1
+                    -DCHECK_SUM=OFF
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/run_native_io.cmake
+            )
+
+            add_test(
                 NAME saofara_cli_native_best_effort
                 COMMAND ${CMAKE_COMMAND}
                     -DSAOFARA=$<TARGET_FILE:saofara>
