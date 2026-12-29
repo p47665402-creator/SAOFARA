@@ -1,4 +1,5 @@
 #include "saofara/cli/commands.hpp"
+#include "saofara/diagnostics/diagnostic.hpp"
 #include "commands_internal.hpp"
 
 #include "saofara/protocol/transport.hpp"
