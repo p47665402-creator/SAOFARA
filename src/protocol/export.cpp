@@ -98,21 +98,21 @@ namespace {
 
 [[nodiscard]] std::string_view operator_name(ir::Operator op) {
     switch (op) {
-        case Operator::Add: return "add";
-        case Operator::Subtract: return "sub";
-        case Operator::Multiply: return "mul";
-        case Operator::Divide: return "div";
-        case Operator::Remainder: return "rem";
-        case Operator::Equal: return "eq";
-        case Operator::NotEqual: return "ne";
-        case Operator::Less: return "lt";
-        case Operator::LessEqual: return "le";
-        case Operator::Greater: return "gt";
-        case Operator::GreaterEqual: return "ge";
-        case Operator::LogicalAnd: return "and";
-        case Operator::LogicalOr: return "or";
-        case Operator::LogicalNot: return "not";
-        case Operator::Borrow: return "borrow";
+        case ir::Operator::Add: return "add";
+        case ir::Operator::Subtract: return "sub";
+        case ir::Operator::Multiply: return "mul";
+        case ir::Operator::Divide: return "div";
+        case ir::Operator::Remainder: return "rem";
+        case ir::Operator::Equal: return "eq";
+        case ir::Operator::NotEqual: return "ne";
+        case ir::Operator::Less: return "lt";
+        case ir::Operator::LessEqual: return "le";
+        case ir::Operator::Greater: return "gt";
+        case ir::Operator::GreaterEqual: return "ge";
+        case ir::Operator::LogicalAnd: return "and";
+        case ir::Operator::LogicalOr: return "or";
+        case ir::Operator::LogicalNot: return "not";
+        case ir::Operator::Borrow: return "borrow";
         default: return "invalid";
     }
 }
@@ -203,7 +203,7 @@ namespace {
     result.set("type", json::Value::string(type_text(instruction.type)));
     result.set(
         "op",
-        instruction.op == Operator::Invalid
+        instruction.op == ir::Operator::Invalid
             ? json::Value::null()
             : json::Value::string(std::string(operator_name(instruction.op)))
     );
