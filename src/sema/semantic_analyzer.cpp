@@ -5,10 +5,12 @@
 #include "saofara/types/numeric.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <limits>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <variant>
 
