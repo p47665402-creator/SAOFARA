@@ -1016,6 +1016,35 @@ private:
                         break;
                     }
                     case InstructionKind::Call: {
+                        if (instruction.symbol == "input" ||
+                            instruction.symbol == "print") {
+                            const bool is_input = instruction.symbol == "input";
+                            const bool valid_count = instruction.operands.size() == 1;
+                            const TypeKind argument_kind = valid_count
+                                ? function.value_type(instruction.operands[0]).kind
+                                : TypeKind::Invalid;
+                            const bool valid_argument = is_input
+                                ? argument_kind == TypeKind::Str
+                                : (argument_kind == TypeKind::Str ||
+                                   argument_kind == TypeKind::I32);
+                            const bool valid_result = is_input
+                                ? (instruction.has_result() &&
+                                   instruction.type.kind == TypeKind::I32 &&
+                                   function.value_type(instruction.result).kind ==
+                                       TypeKind::I32)
+                                : (!instruction.has_result() &&
+                                   instruction.type.kind == TypeKind::Unit);
+                            if (!valid_count || !valid_argument || !valid_result) {
+                                error(
+                                    "invalid call to builtin '" + instruction.symbol + "'",
+                                    instruction.span,
+                                    is_input
+                                        ? "input expects one str argument and returns i32."
+                                        : "print expects one str or i32 argument and returns unit."
+                                );
+                            }
+                            break;
+                        }
                         const auto callee = functions_.find(instruction.symbol);
 
                         if (callee == functions_.end()) {

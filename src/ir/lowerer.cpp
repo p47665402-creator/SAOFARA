@@ -1541,7 +1541,9 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             arguments.push_back(value);
         }
 
-        if (functions_.find(call->callee) == functions_.end()) {
+        const bool builtin_io =
+            call->callee == "input" || call->callee == "print";
+        if (!builtin_io && functions_.find(call->callee) == functions_.end()) {
             error(
                 diagnostics::ir_codes::lowering_failure,
                 "call target '" + call->callee + "' was not resolved",

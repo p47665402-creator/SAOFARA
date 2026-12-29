@@ -149,6 +149,36 @@ void test_numeric_literals() {
     expect_token(tokens, 5, TokenType::EndOfFile, "");
 }
 
+void test_scientific_notation_literals() {
+    Lexer lexer("1e3 1E+3 1.25e-3 6.02E23");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 5, "Unexpected scientific notation token count.");
+    expect_token(tokens, 0, TokenType::FloatLiteral, "1e3");
+    expect_token(tokens, 1, TokenType::FloatLiteral, "1E+3");
+    expect_token(tokens, 2, TokenType::FloatLiteral, "1.25e-3");
+    expect_token(tokens, 3, TokenType::FloatLiteral, "6.02E23");
+    expect_token(tokens, 4, TokenType::EndOfFile, "");
+    require(
+        lexer.diagnostics().empty(),
+        "Valid scientific notation must not produce diagnostics."
+    );
+}
+
+void test_malformed_scientific_notation() {
+    Lexer lexer("1e 2E+");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 3, "Malformed exponents must each produce one token.");
+    expect_token(tokens, 0, TokenType::Invalid, "1e");
+    expect_token(tokens, 1, TokenType::Invalid, "2E+");
+    expect_token(tokens, 2, TokenType::EndOfFile, "");
+    require(
+        lexer.diagnostics().size() == 2,
+        "Each malformed exponent must produce one lexical diagnostic."
+    );
+}
+
 void test_string_literals() {
     Lexer lexer("\"hello\" \"SAOFARA\" \"escaped\\\"quote\"");
     const auto tokens = lexer.tokenize();
@@ -626,6 +656,8 @@ int main() {
     test_unreserved_words_are_identifiers();
     test_identifiers();
     test_numeric_literals();
+    test_scientific_notation_literals();
+    test_malformed_scientific_notation();
     test_string_literals();
     test_arithmetic_operators();
     test_comparison_and_logical_operators();

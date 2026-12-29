@@ -225,23 +225,43 @@ Token Lexer::scan_number() {
     const std::size_t start_offset = current_;
     const SourcePosition start_position = position_;
 
-    while (
-        is_ascii_digit(peek())
-    ) {
+    while (is_ascii_digit(peek())) {
         advance();
     }
 
     TokenType type = TokenType::IntegerLiteral;
 
-    if (
-        peek() == '.' &&
-        is_ascii_digit(peek_next())
-    ) {
+    if (peek() == '.' && is_ascii_digit(peek_next())) {
         advance();
 
-        while (
-            is_ascii_digit(peek())
-        ) {
+        while (is_ascii_digit(peek())) {
+            advance();
+        }
+
+        type = TokenType::FloatLiteral;
+    }
+
+    // Scientific notation is accepted for both integer and decimal mantissas:
+    // 1e3, 1E+3, 1.25e-3. The exponent marker is consumed only as part of a
+    // complete exponent; malformed exponents become one lexical error token.
+    if (peek() == 'e' || peek() == 'E') {
+        advance();
+
+        if (peek() == '+' || peek() == '-') {
+            advance();
+        }
+
+        if (!is_ascii_digit(peek())) {
+            return invalid_token(
+                start_offset,
+                start_position,
+                "Malformed floating-point exponent",
+                "A scientific exponent must contain at least one digit after "
+                "the optional sign, for example 1e3 or 1.0E-3."
+            );
+        }
+
+        while (is_ascii_digit(peek())) {
             advance();
         }
 

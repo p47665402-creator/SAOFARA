@@ -1108,6 +1108,35 @@ fn main() -> i32 {
     std::filesystem::remove(marker, ignored);
 }
 
+void test_llvm_standard_io_builtins() {
+    const auto module = lower_valid(R"(
+fn main() -> i32 {
+    let first: i32 = input("First number: ");
+    let second: i32 = input("Second number: ");
+    print("Sum:");
+    print(first + second);
+    return 0;
+}
+)", "standard I/O builtins");
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(module);
+    require(emitted.ok, "LLVM must emit standard I/O builtins: " + emitted.error);
+    require(emitted.text.find("@scanf") != std::string::npos,
+            "LLVM output must read from standard input.");
+    require(emitted.text.find("@strtoll") != std::string::npos,
+            "LLVM input must parse into a wide integer before narrowing.");
+    require(emitted.text.find("icmp sge i64") != std::string::npos &&
+            emitted.text.find("-2147483648") != std::string::npos &&
+            emitted.text.find("2147483647") != std::string::npos,
+            "LLVM input must reject values outside the i32 range.");
+    require(emitted.text.find("%127s") != std::string::npos,
+            "LLVM input must bound the scanned token length.");
+    require(emitted.text.find("@printf") != std::string::npos,
+            "LLVM output must write to standard output.");
+    require(emitted.text.find("@fflush") != std::string::npos,
+            "LLVM input prompt must be flushed before reading.");
+}
+
 void test_llvm_rejects_invalid_ir() {
     saofara::ir::Module module = lower_valid(R"(
 fn main() -> i32 {
@@ -1164,6 +1193,7 @@ int main() {
     test_native_rejects_invalid_timeout();
     test_native_output_path_with_special_characters();
     test_llvm_rejects_invalid_ir();
+    test_llvm_standard_io_builtins();
 
     std::cout << "[PASS] LLVM backend tests\n";
     return EXIT_SUCCESS;
