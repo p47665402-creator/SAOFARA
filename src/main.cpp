@@ -1,4 +1,5 @@
 #include "saofara/ast/ast_printer.hpp"
+#include "saofara/cli/options.hpp"
 
 #include "saofara/backend/sandbox.hpp"
 
@@ -57,15 +58,7 @@ namespace {
 
 using Compilation = saofara::protocol::Analysis;
 
-struct CliOptions {
-    std::string diagnostics_format = "human";
-    std::string ir_format = "text";
-    std::string request_id = "cli";
-    bool protocol_jsonl = false;
-    saofara::backend::SandboxMode native_sandbox =
-        saofara::backend::SandboxMode::Required;
-    std::vector<std::string> arguments;
-};
+using CliOptions = saofara::cli::Options;
 
 void print_usage(std::ostream& output) {
     output
@@ -156,132 +149,6 @@ bool read_file(const std::string& path, std::string& contents) {
 #endif
 }
 
-[[nodiscard]] std::optional<std::string> option_value(
-    const std::vector<std::string>& arguments,
-    std::size_t& index,
-    std::string_view name,
-    std::string& error
-) {
-    const std::string argument = arguments[index];
-    const std::string prefix = std::string(name) + "=";
-
-    if (argument.rfind(prefix, 0) == 0) {
-        return argument.substr(prefix.size());
-    }
-
-    if (argument == name) {
-        if (index + 1 >= arguments.size()) {
-            error = "missing value after '" + std::string(name) + "'";
-            return std::nullopt;
-        }
-
-        ++index;
-        return arguments[index];
-    }
-
-    return std::nullopt;
-}
-
-[[nodiscard]] std::optional<CliOptions> parse_cli_options(
-    const std::vector<std::string>& arguments,
-    std::string& error
-) {
-    CliOptions options;
-
-    for (std::size_t index = 0; index < arguments.size(); ++index) {
-        const std::string& argument = arguments[index];
-
-        if (auto value = option_value(
-                arguments,
-                index,
-                "--diagnostics-format",
-                error
-            )) {
-            options.diagnostics_format = std::move(*value);
-            continue;
-        }
-
-        if (auto value = option_value(arguments, index, "--ir-format", error)) {
-            options.ir_format = std::move(*value);
-            continue;
-        }
-
-        if (auto value = option_value(arguments, index, "--request-id", error)) {
-            options.request_id = std::move(*value);
-            continue;
-        }
-
-        if (auto value = option_value(
-                arguments,
-                index,
-                "--native-sandbox",
-                error
-            )) {
-            if (*value == "required") {
-                options.native_sandbox =
-                    saofara::backend::SandboxMode::Required;
-            } else if (*value == "best-effort") {
-                options.native_sandbox =
-                    saofara::backend::SandboxMode::BestEffort;
-            } else if (*value == "disabled") {
-                options.native_sandbox =
-                    saofara::backend::SandboxMode::Disabled;
-            } else {
-                error = "unsupported native sandbox mode '" + *value + "'";
-                return std::nullopt;
-            }
-
-            continue;
-        }
-
-        if (auto value = option_value(arguments, index, "--protocol", error)) {
-            if (*value != "jsonl") {
-                error = "unsupported protocol '" + *value + "'";
-                return std::nullopt;
-            }
-
-            options.protocol_jsonl = true;
-            continue;
-        }
-
-        if (argument == "--jsonl") {
-            options.protocol_jsonl = true;
-            continue;
-        }
-
-        options.arguments.push_back(argument);
-    }
-
-    if (!error.empty()) {
-        return std::nullopt;
-    }
-
-    if (options.diagnostics_format != "human" &&
-        options.diagnostics_format != "json" &&
-        options.diagnostics_format != "jsonl") {
-        error = "unsupported diagnostics format '" +
-                options.diagnostics_format + "'";
-        return std::nullopt;
-    }
-
-    if (options.ir_format != "text" && options.ir_format != "json") {
-        error = "unsupported IR format '" + options.ir_format + "'";
-        return std::nullopt;
-    }
-
-    if (options.request_id.empty()) {
-        error = "request id must not be empty";
-        return std::nullopt;
-    }
-
-    if (options.protocol_jsonl && !options.arguments.empty()) {
-        error = "--protocol=jsonl does not accept command arguments";
-        return std::nullopt;
-    }
-
-    return options;
-}
-
 void emit_json_value(
     const saofara::protocol::json::Value& value,
     bool pretty
@@ -297,8 +164,7 @@ void emit_machine_error(
 ) {
     emit_json_value(
         saofara::protocol::error_response(
-            options.request_id,
-            operation,
+            options.request_id,            operation,
             code,
             message
         ),
@@ -597,8 +463,7 @@ int verify_file_machine(const std::string& path, const CliOptions& options) {
         saofara::protocol::json::Value::array();
 
     if (!compilation.has_errors() && compilation.program) {
-        const saofara::verify::VerificationResult verified =
-            saofara::verify::verify_program(*compilation.program);
+        const saofara::verify::VerificationResult verified =            saofara::verify::verify_program(*compilation.program);
         verification_ok = verified.ok;
         diagnostics.insert(
             diagnostics.end(),
@@ -897,8 +762,7 @@ int capabilities_command(const CliOptions& options) {
     return 0;
 }
 
-#ifdef SAOFARA_HAS_LLVM_BACKEND
-int emit_llvm_file(const std::string& path) {
+#ifdef SAOFARA_HAS_LLVM_BACKENDint emit_llvm_file(const std::string& path) {
     int exit_code = 0;
     std::optional<saofara::ir::Module> module =
         prepare_ir(path, true, exit_code);
@@ -1010,7 +874,7 @@ int run_cli(int argc, char* argv[]) {
     const std::vector<std::string> raw_arguments(argv + 1, argv + argc);
     std::string option_error;
     std::optional<CliOptions> parsed_options =
-        parse_cli_options(raw_arguments, option_error);
+        saofara::cli::parse_options(raw_arguments, option_error);
 
     if (!parsed_options) {
         std::cerr << "error: " << option_error << "\n\n";
