@@ -850,7 +850,7 @@ ValueId Lowerer::lower_match(
             tag_constant.type = types::make_type(TypeKind::U32);
             tag_constant.result = expected_tag;
             tag_constant.literal.kind =
-                ast::LiteralValue::Kind::UnsignedInteger;
+                LiteralValue::Kind::UnsignedInteger;
             tag_constant.literal.unsigned_integer = static_cast<std::uint64_t>(
                 std::distance(definition->variants.begin(), variant)
             );
@@ -906,7 +906,7 @@ ValueId Lowerer::lower_match(
                     extract.operands.push_back(value);
                     extract.symbol = pattern.variant;
                     extract.literal.kind =
-                        ast::LiteralValue::Kind::UnsignedInteger;
+                        LiteralValue::Kind::UnsignedInteger;
                     extract.literal.unsigned_integer = index;
                     extract.span = subpattern.span;
                     emit(std::move(extract));
