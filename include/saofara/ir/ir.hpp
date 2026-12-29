@@ -31,6 +31,7 @@ enum class InstructionKind {
     Constant,
     Unary,
     Binary,
+    Cast,
     Call,
     LoadGlobal,
     StoreGlobal,

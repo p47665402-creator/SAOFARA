@@ -88,6 +88,11 @@ void print_instruction(std::ostringstream& output, const Instruction& instructio
                    << " = const." << types::format_type(instruction.type)
                    << ' ' << literal_text(instruction) << '\n';
             break;
+        case InstructionKind::Cast:
+            output << "  " << value_name(instruction.result)
+                   << " = cast." << types::format_type(instruction.type)
+                   << ' ' << value_name(instruction.operands[0]) << '\n';
+            break;
         case InstructionKind::Unary:
             output << "  " << value_name(instruction.result)
                    << " = unary." << operator_name(instruction.op) << ' '

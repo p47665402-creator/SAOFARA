@@ -36,6 +36,7 @@ using ast::LiteralValue;
             }
 
             return instruction.type.kind == TypeKind::Bool;
+        case InstructionKind::Cast:
         case InstructionKind::Call:
         case InstructionKind::LoadGlobal:
         case InstructionKind::StoreGlobal:

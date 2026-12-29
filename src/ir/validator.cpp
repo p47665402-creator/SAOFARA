@@ -762,6 +762,44 @@ private:
                         }
                         break;
                     }
+                    case InstructionKind::Cast: {
+                        if (!instruction.has_result() ||
+                            instruction.operands.size() != 1) {
+                            error(
+                                "numeric cast has an invalid shape",
+                                instruction.span,
+                                "A numeric cast consumes exactly one value and defines one result."
+                            );
+                            break;
+                        }
+
+                        const Type source = function.value_type(instruction.operands[0]);
+                        if (!types::is_numeric(source.kind) ||
+                            !types::is_numeric(instruction.type.kind)) {
+                            error(
+                                "numeric cast has a non-numeric source or target",
+                                instruction.span,
+                                "SAO-IR casts are restricted to numeric source and target types."
+                            );
+                        }
+                        if (instruction.type != function.value_type(instruction.result)) {
+                            error(
+                                "numeric cast result type does not match its target",
+                                instruction.span,
+                                "The result value must have the declared target type."
+                            );
+                        }
+                        if (!instruction.incoming.empty() ||
+                            instruction.literal.kind != ast::LiteralValue::Kind::None ||
+                            !instruction.symbol.empty()) {
+                            error(
+                                "numeric cast carries unexpected metadata",
+                                instruction.span,
+                                "Numeric casts use only their source operand and target type."
+                            );
+                        }
+                        break;
+                    }
                     case InstructionKind::Unary: {
                         if (!instruction.has_result()) {
                             error(

@@ -1418,6 +1418,9 @@ private:
                 operands_[instruction.result] = reg(instruction.result);
                 return;
             }
+            case InstructionKind::Cast:
+                fail("numeric cast lowering is not implemented in the LLVM backend");
+                return;
             case InstructionKind::Unary: {
                 if (!instruction.has_result() ||
                     instruction.operands.size() != 1) {

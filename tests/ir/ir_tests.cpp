@@ -1976,6 +1976,21 @@ fn main() -> i32 {
 )", "nested enum tag mismatch falls through safely");
 }
 
+void test_numeric_cast_lowering() {
+    LoweredProgram lowered = lower_valid(R"(
+fn main() -> i32 {
+    let narrow: i16 = 7 as i16;
+    return narrow as i32;
+}
+)", "numeric casts lower to typed SAO-IR");
+
+    require(
+        lowered.text.find("cast.i16") != std::string::npos &&
+        lowered.text.find("cast.i32") != std::string::npos,
+        "Numeric casts must be represented explicitly in the IR dump."
+    );
+}
+
 } // namespace
 
 int main() {
@@ -2013,6 +2028,7 @@ int main() {
     test_branch_shadowing();
     test_security_limits_and_optimizer_validation();
     test_ir_resource_limits_and_malformed_references();
+    test_numeric_cast_lowering();
 
     std::cout << "[PASS] SAO-IR tests\n";
     return EXIT_SUCCESS;

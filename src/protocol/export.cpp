@@ -57,6 +57,7 @@ namespace {
         case ir::InstructionKind::Constant: return "constant";
         case ir::InstructionKind::Unary: return "unary";
         case ir::InstructionKind::Binary: return "binary";
+        case ir::InstructionKind::Cast: return "cast";
         case ir::InstructionKind::Call: return "call";
         case ir::InstructionKind::LoadGlobal: return "load_global";
         case ir::InstructionKind::StoreGlobal: return "store_global";
