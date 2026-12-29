@@ -467,7 +467,7 @@ private:
                 const std::string wide=source==TypeKind::F32?"%wide":"%value";
                 const unsigned width=integer_width(target); const bool sign=types::is_signed_integer(target);
                 const double upper=std::ldexp(1.0,sign?width-1:width), lower=sign?-upper:0.0;
-                std::ostringstream hi,lo; hi<<std::setprecision(17)<<upper; lo<<std::setprecision(17)<<lower;
+                std::ostringstream hi,lo; hi<<std::scientific<<std::setprecision(17)<<upper; lo<<std::scientific<<std::setprecision(17)<<lower;
                 out_ << "  %ordered = fcmp ord double "<<wide<<", "<<wide<<'\n'
                      << "  %lower_ok = fcmp oge double "<<wide<<", "<<lo.str()<<'\n'
                      << "  %upper_ok = fcmp olt double "<<wide<<", "<<hi.str()<<'\n'
