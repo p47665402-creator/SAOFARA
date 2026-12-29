@@ -112,7 +112,7 @@ lexer with source spans and lexical diagnostics, a recursive-descent parser and
 AST, semantic analysis and static type checking, checked numeric semantics, a
 reference tree-walking interpreter, and check / run CLI paths. Unit and CLI
 integration test targets are registered in CMake; the latest main commit
-(8480f83c0a4f732f4b565464b0d6a55bc4289274) has successful GitHub Actions CI
+(2418b85fb109f64c3ba556b15b75e92e4a5951f8) has successful GitHub Actions CI
 runs. The implementation audit and scope boundaries are recorded in
 [M1_IMPLEMENTATION_AUDIT.md](M1_IMPLEMENTATION_AUDIT.md).
 
@@ -140,8 +140,8 @@ Scope:
 Explicitly outside M1 (introduced or tracked by later milestones): contracts
 and proof reporting, ownership and borrowing, tuples / arrays / structs / enums,
 SAO-IR and optimization, LLVM/native code generation, modules, standard library,
-source formatting and package management. The parser currently reports the
-first syntax error and stops; multi-error parser recovery is not an M1 claim.
+source formatting and package management. The parser reports multiple syntax errors across top-level declarations
+through declaration-level recovery; malformed input still yields no usable AST.
 The reference interpreter executes programs but does not provide standard
 input/output facilities or a standard library.
 
