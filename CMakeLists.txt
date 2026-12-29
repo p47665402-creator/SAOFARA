@@ -35,6 +35,20 @@ if(SAOFARA_BUILD_FUZZERS)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
+# CLI argument parsing library
+add_library(saofara_cli STATIC
+    src/cli/options.cpp
+)
+
+target_include_directories(saofara_cli
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(saofara_cli
+    PUBLIC saofara_options
+)
+
 # Shared compiler configuration
 add_library(saofara_options INTERFACE)
 
@@ -159,6 +173,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
             saofara_ir
             saofara_verify
             saofara_protocol
+            saofara_cli
     )
 else()
     message(STATUS
