@@ -9,6 +9,27 @@ namespace saofara::ir {
 
 namespace {
 
+Operator to_ir_operator(lexer::TokenType op) {
+    switch (op) {
+        case lexer::TokenType::Plus: return Operator::Add;
+        case lexer::TokenType::Minus: return Operator::Subtract;
+        case lexer::TokenType::Star: return Operator::Multiply;
+        case lexer::TokenType::Slash: return Operator::Divide;
+        case lexer::TokenType::Percent: return Operator::Remainder;
+        case lexer::TokenType::EqualEqual: return Operator::Equal;
+        case lexer::TokenType::BangEqual: return Operator::NotEqual;
+        case lexer::TokenType::Less: return Operator::Less;
+        case lexer::TokenType::LessEqual: return Operator::LessEqual;
+        case lexer::TokenType::Greater: return Operator::Greater;
+        case lexer::TokenType::GreaterEqual: return Operator::GreaterEqual;
+        case lexer::TokenType::AndAnd: return Operator::LogicalAnd;
+        case lexer::TokenType::OrOr: return Operator::LogicalOr;
+        case lexer::TokenType::Bang: return Operator::LogicalNot;
+        case lexer::TokenType::Amp: return Operator::Borrow;
+        default: return Operator::Invalid;
+    }
+}
+
 bool is_literal_expression(const ast::Expr& expression) {
     return std::holds_alternative<ast::IntegerLiteralExpr>(expression.node) ||
            std::holds_alternative<ast::FloatLiteralExpr>(expression.node) ||
@@ -858,7 +879,7 @@ ValueId Lowerer::lower_match(
             emit(std::move(tag_constant));
 
             const ValueId condition = emit_binary(
-                lexer::TokenType::EqualEqual,
+                Operator::Equal,
                 tag,
                 expected_tag,
                 types::make_type(TypeKind::Bool),
@@ -1021,7 +1042,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             borrow.kind = InstructionKind::Unary;
             borrow.type = expression.type;
             borrow.result = value;
-            borrow.op = lexer::TokenType::Amp;
+            borrow.op = Operator::Borrow;
             borrow.operands.push_back(operand);
             borrow.span = expression.span;
             emit(std::move(borrow));
@@ -1049,7 +1070,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             instruction.kind = InstructionKind::Unary;
             instruction.type = expression.type;
             instruction.result = value;
-            instruction.op = lexer::TokenType::Amp;
+            instruction.op = Operator::Borrow;
             instruction.operands.push_back(operand);
             instruction.span = expression.span;
             emit(std::move(instruction));
@@ -1071,7 +1092,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             instruction.kind = InstructionKind::Unary;
             instruction.type = expression.type;
             instruction.result = value;
-            instruction.op = lexer::TokenType::Amp;
+            instruction.op = Operator::Borrow;
             instruction.operands.push_back(operand);
             instruction.span = expression.span;
             emit(std::move(instruction));
@@ -1158,7 +1179,7 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.kind = InstructionKind::Unary;
         instruction.type = expression.type;
         instruction.result = value;
-        instruction.op = unary->op;
+        instruction.op = to_ir_operator(unary->op);
         instruction.operands.push_back(operand);
         instruction.span = expression.span;
         emit(std::move(instruction));
@@ -1170,11 +1191,11 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
             return invalid_value;
         }
 
-        if (binary->op == lexer::TokenType::AndAnd) {
+        if (binary->op == Operator::LogicalAnd) {
             return lower_logical(*binary, env, true);
         }
 
-        if (binary->op == lexer::TokenType::OrOr) {
+        if (binary->op == Operator::LogicalOr) {
             return lower_logical(*binary, env, false);
         }
 
@@ -1237,7 +1258,6 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.kind = InstructionKind::Extract;
         instruction.type = expression.type;
         instruction.result = value;
-        instruction.op = lexer::TokenType::Dot;
         instruction.literal.kind = LiteralValue::Kind::UnsignedInteger;
         instruction.literal.unsigned_integer = access->index;
         instruction.operands.push_back(base);
@@ -1525,7 +1545,6 @@ ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
         instruction.kind = InstructionKind::Field;
         instruction.type = expression.type;
         instruction.result = value;
-        instruction.op = lexer::TokenType::Dot;
         instruction.literal.kind = LiteralValue::Kind::UnsignedInteger;
         instruction.literal.unsigned_integer = index;
         instruction.operands.push_back(base);
@@ -1677,7 +1696,7 @@ ValueId Lowerer::emit_binary(
     instruction.kind = InstructionKind::Binary;
     instruction.type = type;
     instruction.result = value;
-    instruction.op = op;
+    instruction.op = to_ir_operator(op);
     instruction.operands = {left, right};
     instruction.span = span;
     emit(std::move(instruction));
