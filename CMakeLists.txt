@@ -58,6 +58,7 @@ endif()
 # CLI argument parsing library
 add_library(saofara_cli STATIC
     src/cli/options.cpp
+    src/cli/commands.cpp
 )
 
 target_include_directories(saofara_cli
