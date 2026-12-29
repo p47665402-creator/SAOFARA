@@ -164,7 +164,8 @@ void emit_machine_error(
 ) {
     emit_json_value(
         saofara::protocol::error_response(
-            options.request_id,            operation,
+            options.request_id,
+            operation,
             code,
             message
         ),
@@ -463,7 +464,8 @@ int verify_file_machine(const std::string& path, const CliOptions& options) {
         saofara::protocol::json::Value::array();
 
     if (!compilation.has_errors() && compilation.program) {
-        const saofara::verify::VerificationResult verified =            saofara::verify::verify_program(*compilation.program);
+        const saofara::verify::VerificationResult verified =
+            saofara::verify::verify_program(*compilation.program);
         verification_ok = verified.ok;
         diagnostics.insert(
             diagnostics.end(),
@@ -762,7 +764,8 @@ int capabilities_command(const CliOptions& options) {
     return 0;
 }
 
-#ifdef SAOFARA_HAS_LLVM_BACKENDint emit_llvm_file(const std::string& path) {
+#ifdef SAOFARA_HAS_LLVM_BACKEND
+int emit_llvm_file(const std::string& path) {
     int exit_code = 0;
     std::optional<saofara::ir::Module> module =
         prepare_ir(path, true, exit_code);
