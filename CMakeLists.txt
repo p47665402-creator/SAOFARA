@@ -55,6 +55,20 @@ else()
     )
 endif()
 
+# CLI argument parsing library
+add_library(saofara_cli STATIC
+    src/cli/options.cpp
+)
+
+target_include_directories(saofara_cli
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(saofara_cli
+    PUBLIC saofara_options
+)
+
 # Lexer library
 add_library(saofara_lexer STATIC
     src/lexer/lexer.cpp
@@ -159,6 +173,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
             saofara_ir
             saofara_verify
             saofara_protocol
+            saofara_cli
     )
 else()
     message(STATUS
@@ -261,6 +276,21 @@ include(CTest)
 
 if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     enable_testing()
+
+    # CLI option parsing unit tests
+    add_executable(saofara_cli_options_tests
+        tests/cli/options_tests.cpp
+    )
+
+    target_link_libraries(saofara_cli_options_tests
+        PRIVATE saofara_cli
+    )
+
+    add_test(
+        NAME saofara_cli_options_tests
+        COMMAND saofara_cli_options_tests
+    )
+
 
     # Lexer unit tests
     add_executable(saofara_lexer_tests
