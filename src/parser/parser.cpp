@@ -180,11 +180,17 @@ void Parser::synchronize_declaration(
     while (!is_at_end()) {
         const lexer::TokenType type = current().type;
 
+        // Function, struct and enum declarations are never valid inside a
+        // function body. Treat them as safe synchronization points even if
+        // the malformed declaration omitted a closing brace.
+        if (type == lexer::TokenType::Fn ||
+            type == lexer::TokenType::Struct ||
+            type == lexer::TokenType::Enum) {
+            return;
+        }
+
         if (brace_depth == 0) {
-            if (type == lexer::TokenType::Fn ||
-                type == lexer::TokenType::Struct ||
-                type == lexer::TokenType::Enum ||
-                type == lexer::TokenType::Let) {
+            if (type == lexer::TokenType::Let) {
                 return;
             }
 
