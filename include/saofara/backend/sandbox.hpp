@@ -1,6 +1,8 @@
 #ifndef SAOFARA_BACKEND_SANDBOX_HPP
 #define SAOFARA_BACKEND_SANDBOX_HPP
 
+#include "saofara/backend/sandbox_mode.hpp"
+
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -8,12 +10,6 @@
 #include <vector>
 
 namespace saofara::backend {
-
-enum class SandboxMode {
-    Required,
-    BestEffort,
-    Disabled
-};
 
 struct SandboxCapabilities {
     bool filesystem_restriction = false;
