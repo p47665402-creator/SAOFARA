@@ -187,6 +187,12 @@ add_library(saofara_sandbox STATIC
     src/backend/sandbox.cpp
 )
 
+if(UNIX)
+    target_sources(saofara_sandbox
+        PRIVATE src/backend/sandbox_unix.cpp
+    )
+endif()
+
 if(WIN32)
     target_sources(saofara_sandbox
         PRIVATE src/backend/sandbox_windows.cpp
