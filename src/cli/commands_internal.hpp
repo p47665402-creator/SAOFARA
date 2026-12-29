@@ -1,10 +1,13 @@
 #pragma once
 
 #include "saofara/cli/options.hpp"
+#include "saofara/diagnostics/diagnostic.hpp"
+#include "saofara/protocol/compiler.hpp"
 
 #include <iosfwd>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace saofara::cli::detail {
 
