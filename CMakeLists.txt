@@ -58,11 +58,16 @@ endif()
 # CLI argument parsing library
 add_library(saofara_cli STATIC
     src/cli/options.cpp
+    src/cli/commands.cpp
 )
 
 target_include_directories(saofara_cli
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_compile_definitions(saofara_cli
+    PRIVATE SAOFARA_PROJECT_VERSION="${PROJECT_VERSION}"
 )
 
 target_link_libraries(saofara_cli
@@ -156,24 +161,25 @@ target_link_libraries(saofara_protocol
     PUBLIC saofara_ir saofara_sandbox
 )
 
+# The CLI dispatcher uses the compiler services directly. Keep their static
+# link dependencies on the CLI target so they are linked after its objects.
+target_link_libraries(saofara_cli
+    PRIVATE
+        saofara_runtime
+        saofara_ast_printer
+        saofara_ir
+        saofara_verify
+        saofara_protocol
+)
+
 # Compiler executable
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     add_executable(saofara
         src/main.cpp
     )
 
-    target_compile_definitions(saofara
-        PRIVATE SAOFARA_PROJECT_VERSION="${PROJECT_VERSION}"
-    )
-
     target_link_libraries(saofara
-        PRIVATE
-            saofara_runtime
-            saofara_ast_printer
-            saofara_ir
-            saofara_verify
-            saofara_protocol
-            saofara_cli
+        PRIVATE saofara_cli
     )
 else()
     message(STATUS
@@ -240,8 +246,8 @@ if(SAOFARA_ENABLE_LLVM)
         )
     endif()
 
-    if(TARGET saofara)
-        target_link_libraries(saofara
+    if(TARGET saofara_cli)
+        target_link_libraries(saofara_cli
             PRIVATE saofara_backend
         )
     endif()
