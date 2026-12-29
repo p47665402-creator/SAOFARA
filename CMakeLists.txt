@@ -187,6 +187,12 @@ add_library(saofara_sandbox STATIC
     src/backend/sandbox.cpp
 )
 
+if(WIN32)
+    target_sources(saofara_sandbox
+        PRIVATE src/backend/sandbox_windows.cpp
+    )
+endif()
+
 target_include_directories(saofara_sandbox
     PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
