@@ -1,6 +1,7 @@
 #include "saofara/sema/semantic_analyzer.hpp"
 
 #include "saofara/types/numeric.hpp"
+#include "saofara/types/float_conversion.hpp"
 
 #include <cmath>
 #include <cstdint>
