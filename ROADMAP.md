@@ -257,7 +257,7 @@ Exit criteria:
   implemented behavior and its explicit limitations.
 ### M7. Generics, Traits, Inference and Conversions
 
-Status: in progress. Deterministic local initializer-based type inference is implemented and covered by semantic conformance tests. Generic functions and types, traits, explicit conversions, function values and compile-time evaluation remain planned.
+Status: in progress. Deterministic local initializer-based type inference is implemented and covered by semantic conformance tests. Explicit numeric `as` conversions have AST/parser, semantic constant checks and AST-interpreter support; checked SAO-IR representation and native LLVM lowering remain incomplete. Generic functions and types, traits, function values and general compile-time evaluation remain planned.
 
 Goal: support reusable abstractions without weakening static checking.
 
@@ -269,7 +269,9 @@ Scope:
 - trait bounds and static dispatch;
 - dynamic dispatch design if required by the standard library;
 - function types and callable values;
-- explicit and checked numeric conversions;
+- checked numeric conversions end-to-end through SAO-IR and native lowering;
+- generic functions, generic types, traits and trait bounds;
+- function types and callable values;
 - compile-time constant evaluation for types and constants;
 - IR representation for generic instantiations and trait dispatch;
 - diagnostics for inference ambiguity, bound failures and conversion errors.

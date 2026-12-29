@@ -3,7 +3,7 @@ SAOFARA
 Numeric Conversion Specification
 
 Version: 0.4.0-draft
-Status: Design proposal
+Status: Partially implemented; SAO-IR and native lowering pending
 Milestone: M7
 Related specifications: NUMERIC_SEMANTICS.md, TYPE_SYSTEM.md
 
@@ -19,8 +19,12 @@ The proposal covers the existing integer types `i8`, `i16`, `i32`,
 `i64`, `u8`, `u16`, `u32`, `u64`, and floating-point types `f32`
 and `f64`.
 
-This is a design document. It does not claim that conversion syntax,
-runtime checks, interpreter support, or native lowering are implemented.
+Implementation status: the `as` syntax, AST representation, semantic type
+checks, constant-conversion diagnostics, and AST interpreter conversions are
+implemented and covered by tests. Runtime numeric conversions are not yet
+lowered into SAO-IR, so native execution of non-constant conversions is not
+complete. The requirements below define the conformance target for the full
+pipeline.
 
 ## 2. Design requirements
 
@@ -38,7 +42,7 @@ A conforming implementation must:
 
 ## 3. Proposed syntax
 
-Use a postfix `as` conversion expression:
+The implemented syntax is a postfix `as` conversion expression:
 
 ```sao
 let small: i16 = 120i16 as i16;
@@ -211,15 +215,19 @@ This proposal does not define:
 
 ## 11. Implementation sequence
 
-1. Approve and stabilize this specification.
-2. Add the AST node and parser grammar for `as`.
-3. Add semantic validation and constant conversion evaluation.
-4. Add a checked IR operation and verifier rules.
-5. Implement interpreter behavior and runtime diagnostics.
-6. Implement LLVM lowering with precondition checks.
-7. Add differential, sanitizer and fuzz regression coverage.
-8. Update the language grammar, type system, numeric semantics, diagnostics,
+1. Stabilize this specification against the implemented semantic and runtime
+   behavior.
+2. Add a checked conversion instruction to SAO-IR, including source/target
+   type invariants and explicit failure semantics.
+3. Implement IR validation and textual IR serialization for conversions.
+4. Implement LLVM lowering with precondition checks that avoid undefined or
+   poison-producing conversions.
+5. Add interpreter/native differential tests for every conversion category,
+   including boundary failures and IEEE-754 edge cases.
+6. Verify optimizer preservation of conversion checks and add sanitizer/fuzz
+   regression coverage.
+7. Update the language grammar, type system, numeric semantics, diagnostics,
    roadmap and user-facing feature status.
 
-Until those steps are complete, explicit numeric conversion remains
-unsupported by the compiler.
+The feature is available in the front end and AST interpreter, but is not yet
+available end-to-end through SAO-IR and native compilation.
