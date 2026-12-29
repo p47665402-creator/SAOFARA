@@ -194,6 +194,29 @@ fn main() -> i32 {
     return converted as i32;
 }
 )","out-of-range integer conversion traps consistently");
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let source: f64 = 1e300;
+    let converted: f32 = source as f32;
+    return 0;
+}
+)","finite floating-point narrowing overflow traps consistently");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let infinity: f64 = 1e300 * 1e300;
+    let converted: f32 = infinity as f32;
+    return 0;
+}
+)","infinite floating-point narrowing preserves infinity");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let infinity: f64 = 1e300 * 1e300;
+    let converted: i64 = infinity as i64;
+    return 0;
+}
+)","infinite floating-point to integer conversion traps consistently");
 }
 
 void test_native_matches_interpreter() {
