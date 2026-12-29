@@ -151,7 +151,7 @@ inline ir::Module make_ir(const std::uint8_t* data, std::size_t size) {
                 ir::Instruction instruction;
                 instruction.kind = instruction_kind(cursor.next());
                 instruction.type = fuzz_type(cursor.next());
-                instruction.op = lexer::TokenType::Plus;
+                instruction.op = Operator::Add;
 
                 if (cursor.next() & 1U) {
                     instruction.result = static_cast<ir::ValueId>(
