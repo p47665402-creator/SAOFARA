@@ -371,6 +371,9 @@ private:
         switch (instruction.kind) {
             case saofara::ir::InstructionKind::Constant:
                 return literal_value(instruction);
+            case saofara::ir::InstructionKind::Cast:
+                fail("numeric cast evaluation is not implemented in this evaluator");
+                return std::nullopt;
             case saofara::ir::InstructionKind::Unary:
                 return evaluate_unary(instruction, values);
             case saofara::ir::InstructionKind::Binary:
