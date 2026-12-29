@@ -117,6 +117,7 @@ public:
     [[nodiscard]] EmitResult run() {
         collect_symbols();
         collect_array_load_helpers();
+        collect_numeric_cast_helpers();
 
         if (failed_) {
             return failure();
@@ -128,6 +129,7 @@ public:
         emit_string_globals();
         emit_global_declarations();
         emit_trap_functions();
+        emit_numeric_cast_helpers();
         emit_array_load_helpers();
         emit_load_helpers();
         emit_enum_global_load_helpers();
@@ -172,6 +174,7 @@ private:
     std::vector<std::pair<std::string, std::string>> string_globals_;
     std::map<ValueId, std::string> operands_;
     std::vector<std::pair<Type, std::string>> array_load_helpers_;
+    std::vector<std::pair<TypeKind, TypeKind>> numeric_cast_helpers_;
     std::string error_;
     bool failed_ = false;
 
@@ -309,6 +312,23 @@ private:
         return types::is_signed_integer(kind);
     }
 
+    [[nodiscard]] static unsigned integer_width(TypeKind kind) {
+        switch (kind) {
+            case TypeKind::I8: case TypeKind::U8: return 8;
+            case TypeKind::I16: case TypeKind::U16: return 16;
+            case TypeKind::I32: case TypeKind::U32: return 32;
+            case TypeKind::I64: case TypeKind::U64: return 64;
+            default: return 0;
+        }
+    }
+
+    [[nodiscard]] static std::string numeric_cast_helper_name(
+        TypeKind source, TypeKind target
+    ) {
+        return "sao_cast_" + std::string(types::type_name(source)) + "_to_" +
+               std::string(types::type_name(target));
+    }
+
     [[nodiscard]] static std::string min_literal(TypeKind kind) {
         return std::to_string(types::integer_bounds(kind).min_signed);
     }
@@ -379,6 +399,86 @@ private:
                     );
                 }
             }
+        }
+    }
+
+    void collect_numeric_cast_helpers() {
+        for (const Function& function : module_.functions) {
+            for (const BasicBlock& block : function.blocks) {
+                for (const Instruction& instruction : block.instructions) {
+                    if (instruction.kind != InstructionKind::Cast || instruction.operands.size() != 1) continue;
+                    const auto pair = std::pair<TypeKind, TypeKind>{
+                        function.value_type(instruction.operands[0]).kind, instruction.type.kind};
+                    if (std::find(numeric_cast_helpers_.begin(), numeric_cast_helpers_.end(), pair) == numeric_cast_helpers_.end())
+                        numeric_cast_helpers_.push_back(pair);
+                }
+            }
+        }
+    }
+
+    void emit_numeric_cast_helpers() {
+        for (const auto& [source, target] : numeric_cast_helpers_) {
+            const std::string source_type = llvm_type(source);
+            const std::string target_type = llvm_type(target);
+            out_ << "define internal " << target_type << " @"
+                 << numeric_cast_helper_name(source, target) << "("
+                 << source_type << " %value) {\nentry:\n";
+            if (types::is_integer(source) && types::is_integer(target)) {
+                const unsigned sw = integer_width(source), tw = integer_width(target);
+                if (sw < 64) out_ << "  %wide = " << (is_signed(source) ? "sext" : "zext") << " i" << sw << " %value to i64\n";
+                const std::string wide = sw < 64 ? "%wide" : "%value";
+                std::vector<std::string> checks;
+                auto check = [&](const std::string& name, const std::string& pred, const std::string& bound) {
+                    out_ << "  %" << name << " = icmp " << pred << " i64 " << wide << ", " << bound << '\n';
+                    checks.push_back("%" + name);
+                };
+                if (types::is_signed_integer(target)) {
+                    const auto b = types::integer_bounds(target);
+                    if (types::is_signed_integer(source)) {
+                        check("below", "slt", std::to_string(b.min_signed));
+                        check("above", "sgt", std::to_string(b.max_signed));
+                    } else check("above", "ugt", std::to_string(b.max_signed));
+                } else {
+                    if (types::is_signed_integer(source)) check("negative", "slt", "0");
+                    if (tw < 64) check("above", "ugt", std::to_string(types::integer_bounds(target).max_unsigned));
+                }
+                std::string invalid = checks.front();
+                for (std::size_t i=1;i<checks.size();++i) {
+                    const std::string next="%invalid"+std::to_string(i);
+                    out_ << "  " << next << " = or i1 " << invalid << ", " << checks[i] << '\n'; invalid=next;
+                }
+                out_ << "  br i1 " << invalid << ", label %bad, label %ok\nbad:\n  call void @sao_trap_numeric_conversion()\n  unreachable\nok:\n";
+                std::string value="%value";
+                if(sw>tw){out_<<"  %converted = trunc i"<<sw<<" %value to i"<<tw<<'\n';value="%converted";}
+                else if(sw<tw){out_<<"  %converted = "<<(is_signed(source)?"sext":"zext")<<" i"<<sw<<" %value to i"<<tw<<'\n';value="%converted";}
+                out_ << "  ret " << target_type << ' ' << value << "\n}\n\n";
+            } else if (types::is_integer(source) && types::is_float(target)) {
+                out_ << "  %converted = " << (is_signed(source)?"sitofp":"uitofp") << ' ' << source_type << " %value to " << target_type << "\n  ret " << target_type << " %converted\n}\n\n";
+            } else if (types::is_float(source) && types::is_integer(target)) {
+                if(source==TypeKind::F32) out_ << "  %wide = fpext float %value to double\n";
+                const std::string wide=source==TypeKind::F32?"%wide":"%value";
+                const unsigned width=integer_width(target); const bool sign=types::is_signed_integer(target);
+                const double upper=std::ldexp(1.0,sign?width-1:width), lower=sign?-upper:0.0;
+                std::ostringstream hi,lo; hi<<std::setprecision(17)<<upper; lo<<std::setprecision(17)<<lower;
+                out_ << "  %ordered = fcmp ord double "<<wide<<", "<<wide<<'\n'
+                     << "  %lower_ok = fcmp oge double "<<wide<<", "<<lo.str()<<'\n'
+                     << "  %upper_ok = fcmp olt double "<<wide<<", "<<hi.str()<<'\n'
+                     << "  %range_ok = and i1 %lower_ok, %upper_ok\n"
+                     << "  %valid = and i1 %ordered, %range_ok\n"
+                     << "  %invalid = xor i1 %valid, true\n"
+                     << "  br i1 %invalid, label %bad, label %ok\nbad:\n  call void @sao_trap_numeric_conversion()\n  unreachable\nok:\n"
+                     << "  %converted = "<<(sign?"fptosi":"fptoui")<<" double "<<wide<<" to "<<target_type<<'\n'
+                     << "  ret "<<target_type<<" %converted\n}\n\n";
+            } else if(types::is_float(source)&&types::is_float(target)&&source==TypeKind::F64&&target==TypeKind::F32) {
+                constexpr const char* maxf="3.4028234663852886e+38";
+                out_ << "  %hi = fcmp ogt double %value, "<<maxf<<'\n'
+                     << "  %lo = fcmp olt double %value, -"<<maxf<<'\n'
+                     << "  %invalid = or i1 %hi, %lo\n"
+                     << "  br i1 %invalid, label %bad, label %ok\nbad:\n  call void @sao_trap_numeric_conversion()\n  unreachable\nok:\n"
+                     << "  %converted = fptrunc double %value to float\n  ret float %converted\n}\n\n";
+            } else if(types::is_float(source)&&types::is_float(target)&&source==TypeKind::F32&&target==TypeKind::F64) {
+                out_ << "  %converted = fpext float %value to double\n  ret double %converted\n}\n\n";
+            } else { fail("unsupported numeric cast pair"); return; }
         }
     }
 
@@ -523,7 +623,8 @@ private:
             {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"},
             {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"},
             {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"},
-            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"}
+            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"},
+            {"sao_msg_numeric_conversion", "SAOFARA runtime error: numeric conversion failed\n"}
         };
 
         for (const auto& [symbol, message] : traps) {
@@ -575,6 +676,11 @@ private:
             "sao_trap_enum_payload",
             "sao_msg_enum_payload",
             traps[8].second
+        );
+        emit_trap_definition(
+            "sao_trap_numeric_conversion",
+            "sao_msg_numeric_conversion",
+            traps[9].second
         );
     }
 
@@ -1418,9 +1524,16 @@ private:
                 operands_[instruction.result] = reg(instruction.result);
                 return;
             }
-            case InstructionKind::Cast:
-                fail("numeric cast lowering is not implemented in the LLVM backend");
+            case InstructionKind::Cast: {
+                if (!instruction.has_result() || instruction.operands.size() != 1) { fail("invalid numeric cast instruction"); return; }
+                const TypeKind source=function.value_type(instruction.operands[0]).kind;
+                const TypeKind target=instruction.type.kind;
+                out_ << "  " << reg(instruction.result) << " = call " << llvm_type(target)
+                     << " @" << numeric_cast_helper_name(source,target) << '(' 
+                     << typed_operand(instruction.operands[0],source) << ")\n";
+                operands_[instruction.result]=reg(instruction.result);
                 return;
+            }
             case InstructionKind::Unary: {
                 if (!instruction.has_result() ||
                     instruction.operands.size() != 1) {
