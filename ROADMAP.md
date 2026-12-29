@@ -2,7 +2,7 @@
 
 Status: active
 Baseline: SAOFARA 0.1.0
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## 1. How To Read This Roadmap
 
@@ -82,6 +82,9 @@ match its observable behavior.
 
 | Release | Milestone | Theme | Depends on |
 | --- | --- | --- | --- |
+| 0.1.0 | M1 | Lexer, parser, semantic analysis and reference execution | — |
+| 0.1.0 | M2 | Typed SAO-IR, validation, SSA and initial optimizer | M1 |
+| 0.1.1 | M3 | LLVM native backend and interpreter/native parity | M1, M2 |
 | 0.2 | M4 | Complete borrowing and lifetime safety | M1-M3 |
 | 0.2 | M5 | Machine-readable compiler protocol | M4 diagnostics surface |
 | 0.3 | M6 | Composite data types and pattern matching | M4 |
@@ -101,6 +104,80 @@ surface. M12 and M13 may overlap after the module and standard-library
 interfaces stabilize.
 
 ## 5. Detailed Milestones
+
+### M1. Core Front End and Reference Execution
+
+Status: done for the original 0.1.0 core language subset. The repository has a
+lexer with source spans and lexical diagnostics, a recursive-descent parser and
+AST, semantic analysis and static type checking, checked numeric semantics, a
+reference tree-walking interpreter, and check / run CLI paths. Unit and CLI
+integration test targets are registered in CMake; the latest main commit
+(8480f83c0a4f732f4b565464b0d6a55bc4289274) has successful GitHub Actions CI
+runs. The implementation audit and scope boundaries are recorded in
+[M1_IMPLEMENTATION_AUDIT.md](M1_IMPLEMENTATION_AUDIT.md).
+
+Goal: provide a small, deterministic, statically checked language that can be
+parsed, type-checked and executed end-to-end without depending on SAO-IR or
+LLVM.
+
+Scope:
+
+- byte-oriented lexer for the documented ASCII identifier and token grammar;
+- source offsets, line/column spans, stable lexical and parse diagnostics;
+- recursive-descent parser and typed AST for functions, parameters, globals,
+  local bindings, expressions, assignments, blocks, if / else, while,
+  calls, returns and the original primitive type set;
+- deterministic name resolution, scopes, shadowing, mutability checks, function
+  signatures, argument checking, return checking and static type validation;
+- checked integer arithmetic and the documented IEEE 754 floating-point
+  behavior, including constant evaluation and runtime traps;
+- reference interpreter with global initialization order, recursion, bounded
+  call depth and bounded execution steps;
+- check, run, token-dump and AST-dump CLI paths;
+- source, token, AST and parser-depth resource limits;
+- lexer, parser, semantic, interpreter and CLI tests, plus CI validation.
+
+Explicitly outside M1 (introduced or tracked by later milestones): contracts
+and proof reporting, ownership and borrowing, tuples / arrays / structs / enums,
+SAO-IR and optimization, LLVM/native code generation, modules, standard library,
+source formatting and package management. The parser currently reports the
+first syntax error and stops; multi-error parser recovery is not an M1 claim.
+The reference interpreter executes programs but does not provide standard
+input/output facilities or a standard library.
+
+Exit criteria:
+
+- valid M1 programs tokenize, parse, type-check and execute through the reference
+  interpreter;
+- malformed tokens and syntax, invalid names, invalid types and invalid entry
+  points produce deterministic diagnostics and non-zero CLI status;
+- integer overflow and invalid integer arithmetic trap rather than invoke
+  undefined behavior; floating-point behavior matches the specified IEEE 754
+  rules;
+- lexical, parser, semantic, interpreter and CLI test targets pass in CI;
+- source and nesting limits reject oversized inputs deterministically;
+- M1's implemented scope and exclusions are documented without implying that
+  later milestones are part of the original core.
+
+### M2. Typed SAO-IR and Initial Optimization
+
+Status: implemented in the current baseline. Typed lowering, SSA locals,
+control-flow blocks, phi nodes, IR validation and printing, plus initial
+optimization passes are present. M2 remains dependent on the M1 reference
+semantics as the behavioral baseline.
+
+Goal: create a typed, backend-independent representation suitable for
+validation, optimization and multiple code-generation targets.
+
+### M3. LLVM Native Backend
+
+Status: implemented for the current Linux host configuration. The textual LLVM
+emitter, object / executable emission and native execution path are present;
+interpreter/native differential tests provide the conformance check. Platform
+support remains limited to configurations actually built and tested by CI.
+
+Goal: lower validated SAO-IR to native code while preserving the observable
+semantics of the reference interpreter.
 
 ### M4. Complete Borrowing and Lifetime Safety
 
