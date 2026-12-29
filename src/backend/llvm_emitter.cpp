@@ -1800,56 +1800,56 @@ private:
                     out_ << "  " << prompt
                          << " = call i32 (ptr, ...) @printf(ptr @sao_fmt_prompt, "
                          << typed_operand(instruction.operands[0], TypeKind::Str)
-                         << ")\\n";
-                    out_ << "  call i32 @fflush(ptr null)\\n";
-                    out_ << "  " << buffer << " = alloca [128 x i8]\\n";
+                         << ")\n";
+                    out_ << "  call i32 @fflush(ptr null)\n";
+                    out_ << "  " << buffer << " = alloca [128 x i8]\n";
                     out_ << "  " << token << " = getelementptr inbounds [128 x i8], ptr "
-                         << buffer << ", i64 0, i64 0\\n";
-                    out_ << "  store i8 0, ptr " << token << "\\n";
+                         << buffer << ", i64 0, i64 0\n";
+                    out_ << "  store i8 0, ptr " << token << "\n";
                     out_ << "  " << scan
                          << " = call i32 (ptr, ...) @scanf(ptr @sao_fmt_input_i32, ptr "
-                         << token << ")\\n";
-                    out_ << "  " << end_pointer << " = alloca ptr\\n";
+                         << token << ")\n";
+                    out_ << "  " << end_pointer << " = alloca ptr\n";
                     out_ << "  " << parsed << " = call i64 @strtoll(ptr " << token
-                         << ", ptr " << end_pointer << ", i32 10)\\n";
+                         << ", ptr " << end_pointer << ", i32 10)\n";
                     const std::string end_value = "%io.end_value" +
                         std::to_string(instruction.result);
                     out_ << "  " << end_value << " = load ptr, ptr "
-                         << end_pointer << "\\n";
+                         << end_pointer << "\n";
                     out_ << "  " << has_digits << " = icmp ne ptr "
-                         << end_value << ", " << token << "\\n";
+                         << end_value << ", " << token << "\n";
                     out_ << "  " << last_char << " = load i8, ptr "
-                         << end_value << "\\n";
+                         << end_value << "\n";
                     out_ << "  " << terminated << " = icmp eq i8 "
-                         << last_char << ", 0\\n";
+                         << last_char << ", 0\n";
                     out_ << "  " << lower << " = icmp sge i64 " << parsed
-                         << ", -2147483648\\n";
+                         << ", -2147483648\n";
                     out_ << "  " << upper << " = icmp sle i64 " << parsed
-                         << ", 2147483647\\n";
+                         << ", 2147483647\n";
                     out_ << "  " << range_ok << " = and i1 " << lower
-                         << ", " << upper << "\\n";
+                         << ", " << upper << "\n";
                     const std::string syntax_digits = "%io.syntax_digits" +
                         std::to_string(instruction.result);
                     out_ << "  " << syntax_digits << " = and i1 " << has_digits
-                         << ", " << terminated << "\\n";
+                         << ", " << terminated << "\n";
                     out_ << "  " << scan_ok << " = icmp eq i32 " << scan
-                         << ", 1\\n";
+                         << ", 1\n";
                     out_ << "  " << syntax_ok << " = and i1 " << syntax_digits
-                         << ", " << scan_ok << "\\n";
+                         << ", " << scan_ok << "\n";
                     const std::string all_valid = "%io.all_valid" +
                         std::to_string(instruction.result);
                     out_ << "  " << all_valid << " = and i1 " << syntax_ok
-                         << ", " << range_ok << "\\n";
+                         << ", " << range_ok << "\n";
                     out_ << "  " << valid << " = icmp eq i1 " << all_valid
-                         << ", true\\n";
+                         << ", true\n";
                     out_ << "  br i1 " << valid << ", label %" << ok_label
-                         << ", label %" << fail_label << "\\n";
-                    out_ << fail_label << ":\\n";
-                    out_ << "  call void @exit(i32 1)\\n";
-                    out_ << "  unreachable\\n";
-                    out_ << ok_label << ":\\n";
+                         << ", label %" << fail_label << "\n";
+                    out_ << fail_label << ":\n";
+                    out_ << "  call void @exit(i32 1)\n";
+                    out_ << "  unreachable\n";
+                    out_ << ok_label << ":\n";
                     out_ << "  " << reg(instruction.result) << " = trunc i64 "
-                         << parsed << " to i32\\n";
+                         << parsed << " to i32\n";
                     operands_[instruction.result] = reg(instruction.result);
                     return;
                 }
