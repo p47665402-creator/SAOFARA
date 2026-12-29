@@ -428,7 +428,7 @@ private:
     ) {
         if (instruction.type.kind != saofara::types::TypeKind::Enum ||
             instruction.literal.kind !=
-                saofara::ast::LiteralValue::Kind::UnsignedInteger) {
+                saofara::ir::LiteralValue::Kind::UnsignedInteger) {
             fail("enum construction has an invalid runtime representation");
             return std::nullopt;
         }
@@ -488,7 +488,7 @@ private:
     ) {
         if (instruction.operands.size() != 1 ||
             instruction.literal.kind !=
-                saofara::ast::LiteralValue::Kind::UnsignedInteger) {
+                saofara::ir::LiteralValue::Kind::UnsignedInteger) {
             fail("enum.payload has an invalid runtime shape");
             return std::nullopt;
         }
@@ -534,22 +534,22 @@ private:
         const auto& literal = instruction.literal;
 
         if (instruction.type.kind == saofara::types::TypeKind::Bool &&
-            literal.kind == saofara::ast::LiteralValue::Kind::Bool) {
+            literal.kind == saofara::ir::LiteralValue::Kind::Bool) {
             return Value::make_bool(literal.boolean);
         }
 
         if (saofara::types::is_signed_integer(instruction.type.kind) &&
-            literal.kind == saofara::ast::LiteralValue::Kind::SignedInteger) {
+            literal.kind == saofara::ir::LiteralValue::Kind::SignedInteger) {
             return Value::make_signed(literal.signed_integer);
         }
 
         if (saofara::types::is_unsigned_integer(instruction.type.kind) &&
-            literal.kind == saofara::ast::LiteralValue::Kind::UnsignedInteger) {
+            literal.kind == saofara::ir::LiteralValue::Kind::UnsignedInteger) {
             return Value::make_unsigned(literal.unsigned_integer);
         }
 
         if (saofara::types::is_float(instruction.type.kind) &&
-            literal.kind == saofara::ast::LiteralValue::Kind::Float) {
+            literal.kind == saofara::ir::LiteralValue::Kind::Float) {
             double value = literal.floating;
 
             if (instruction.type.kind == saofara::types::TypeKind::F32) {
@@ -560,7 +560,7 @@ private:
         }
 
         if (instruction.type.kind == saofara::types::TypeKind::Str &&
-            literal.kind == saofara::ast::LiteralValue::Kind::String) {
+            literal.kind == saofara::ir::LiteralValue::Kind::String) {
             return Value::make_string(literal.string);
         }
 
