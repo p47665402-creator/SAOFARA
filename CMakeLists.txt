@@ -81,6 +81,7 @@ target_link_libraries(saofara_parser
 # Semantic analysis library
 add_library(saofara_sema STATIC
     src/sema/semantic_analyzer.cpp
+    src/sema/semantic_analyzer_patterns.cpp
 )
 
 target_link_libraries(saofara_sema
