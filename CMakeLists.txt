@@ -161,6 +161,17 @@ target_link_libraries(saofara_protocol
     PUBLIC saofara_ir saofara_sandbox
 )
 
+# The CLI dispatcher uses the compiler services directly. Keep their static
+# link dependencies on the CLI target so they are linked after its objects.
+target_link_libraries(saofara_cli
+    PRIVATE
+        saofara_runtime
+        saofara_ast_printer
+        saofara_ir
+        saofara_verify
+        saofara_protocol
+)
+
 # Compiler executable
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     add_executable(saofara
@@ -168,13 +179,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
     )
 
     target_link_libraries(saofara
-        PRIVATE
-            saofara_runtime
-            saofara_ast_printer
-            saofara_ir
-            saofara_verify
-            saofara_protocol
-            saofara_cli
+        PRIVATE saofara_cli
     )
 else()
     message(STATUS
