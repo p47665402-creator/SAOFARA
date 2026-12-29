@@ -433,17 +433,34 @@ private:
                     const long double truncated = std::trunc(
                         static_cast<long double>(source.floating)
                     );
-                    const auto bounds = saofara::types::integer_bounds(target_kind);
-                    if (bounds.is_signed) {
-                        if (truncated < static_cast<long double>(bounds.min_signed) ||
-                            truncated > static_cast<long double>(bounds.max_signed)) {
+                    unsigned width = 0;
+                    switch (target_kind) {
+                        case saofara::types::TypeKind::I8:
+                        case saofara::types::TypeKind::U8: width = 8; break;
+                        case saofara::types::TypeKind::I16:
+                        case saofara::types::TypeKind::U16: width = 16; break;
+                        case saofara::types::TypeKind::I32:
+                        case saofara::types::TypeKind::U32: width = 32; break;
+                        case saofara::types::TypeKind::I64:
+                        case saofara::types::TypeKind::U64: width = 64; break;
+                        default:
+                            fail("invalid integer cast target");
+                            return std::nullopt;
+                    }
+                    const bool signed_target =
+                        saofara::types::is_signed_integer(target_kind);
+                    const long double exclusive_limit = std::ldexp(
+                        1.0L, signed_target ? width - 1 : width
+                    );
+                    if (signed_target) {
+                        if (truncated < -exclusive_limit ||
+                            truncated >= exclusive_limit) {
                             fail("numeric conversion failed");
                             return std::nullopt;
                         }
                         return Value::make_signed(static_cast<std::int64_t>(truncated));
                     }
-                    if (truncated < 0.0L ||
-                        truncated > static_cast<long double>(bounds.max_unsigned)) {
+                    if (truncated < 0.0L || truncated >= exclusive_limit) {
                         fail("numeric conversion failed");
                         return std::nullopt;
                     }
