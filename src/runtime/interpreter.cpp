@@ -1032,7 +1032,7 @@ Value Interpreter::eval_call(
             std::cout << arguments[0].string;
             std::int32_t value = 0;
             if (!(std::cin >> value)) {
-                fail(diagnostics::runtime_codes::internal_error,
+                fail(diagnostics::runtime_codes::input_failure,
                      "failed to read a valid i32 from standard input",
                      expression.span,
                      "Enter a signed 32-bit integer.");

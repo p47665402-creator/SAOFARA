@@ -1773,9 +1773,23 @@ private:
                     out_ << "  call i32 @fflush(ptr null)\n";
                     out_ << "  " << slot << " = alloca i32\n";
                     out_ << "  store i32 0, ptr " << slot << "\n";
+                    const std::string valid = "%io.valid" +
+                        std::to_string(instruction.result);
+                    const std::string ok_label = "io.ok." +
+                        std::to_string(instruction.result);
+                    const std::string fail_label = "io.fail." +
+                        std::to_string(instruction.result);
                     out_ << "  " << scan
                          << " = call i32 (ptr, ...) @scanf(ptr @sao_fmt_input_i32, ptr "
                          << slot << ")\n";
+                    out_ << "  " << valid << " = icmp eq i32 " << scan
+                         << ", 1\n";
+                    out_ << "  br i1 " << valid << ", label %" << ok_label
+                         << ", label %" << fail_label << "\n";
+                    out_ << fail_label << ":\n";
+                    out_ << "  call void @exit(i32 1)\n";
+                    out_ << "  unreachable\n";
+                    out_ << ok_label << ":\n";
                     out_ << "  " << reg(instruction.result)
                          << " = load i32, ptr " << slot << "\n";
                     operands_[instruction.result] = reg(instruction.result);

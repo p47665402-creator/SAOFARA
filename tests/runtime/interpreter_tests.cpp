@@ -905,6 +905,18 @@ fn main() -> i32 {
         "Premier nombre : Deuxieme nombre : Somme :\n42\n") {
         fail("standard I/O builtin output mismatch: " + output.str());
     }
+
+    std::istringstream invalid_input("not-a-number\\n");
+    std::ostringstream invalid_output;
+    previous_input = std::cin.rdbuf(invalid_input.rdbuf());
+    previous_output = std::cout.rdbuf(invalid_output.rdbuf());
+    const auto invalid_result = test_support::run(*compilation.program);
+    std::cin.rdbuf(previous_input);
+    std::cout.rdbuf(previous_output);
+    if (invalid_result.ok || invalid_result.diagnostics.empty() ||
+        invalid_result.diagnostics.front().code != "SAO-RUN-007") {
+        fail("invalid standard input must produce SAO-RUN-007");
+    }
 }
 
 void test_contracts() {
