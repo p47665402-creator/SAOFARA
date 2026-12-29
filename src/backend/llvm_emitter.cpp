@@ -28,7 +28,7 @@ using ir::TerminatorKind;
 using ir::Type;
 using ir::TypeKind;
 using ir::ValueId;
-using lexer::TokenType;
+using ir::Operator;
 
 std::string sanitize(std::string_view name) {
     std::string result;
@@ -993,45 +993,45 @@ private:
     }
 
     [[nodiscard]] std::string integer_compare_predicate(
-        TokenType op,
+        Operator op,
         bool signed_kind
     ) {
         switch (op) {
-            case TokenType::Less: return signed_kind ? "slt" : "ult";
-            case TokenType::LessEqual: return signed_kind ? "sle" : "ule";
-            case TokenType::Greater: return signed_kind ? "sgt" : "ugt";
-            case TokenType::GreaterEqual: return signed_kind ? "sge" : "uge";
-            case TokenType::EqualEqual: return "eq";
-            case TokenType::BangEqual: return "ne";
+            case Operator::Less: return signed_kind ? "slt" : "ult";
+            case Operator::LessEqual: return signed_kind ? "sle" : "ule";
+            case Operator::Greater: return signed_kind ? "sgt" : "ugt";
+            case Operator::GreaterEqual: return signed_kind ? "sge" : "uge";
+            case Operator::EqualEqual: return "eq";
+            case Operator::BangEqual: return "ne";
             default: return {};
         }
     }
 
-    [[nodiscard]] std::string float_compare_predicate(TokenType op) {
+    [[nodiscard]] std::string float_compare_predicate(Operator op) {
         switch (op) {
-            case TokenType::Less: return "olt";
-            case TokenType::LessEqual: return "ole";
-            case TokenType::Greater: return "ogt";
-            case TokenType::GreaterEqual: return "oge";
-            case TokenType::EqualEqual: return "oeq";
-            case TokenType::BangEqual: return "une";
+            case Operator::Less: return "olt";
+            case Operator::LessEqual: return "ole";
+            case Operator::Greater: return "ogt";
+            case Operator::GreaterEqual: return "oge";
+            case Operator::EqualEqual: return "oeq";
+            case Operator::BangEqual: return "une";
             default: return {};
         }
     }
 
     [[nodiscard]] std::string arithmetic_helper_name(
         TypeKind kind,
-        TokenType op
+        Operator op
     ) {
         const std::string suffix = integer_suffix(kind);
         std::string operation;
 
         switch (op) {
-            case TokenType::Plus: operation = "add"; break;
-            case TokenType::Minus: operation = "sub"; break;
-            case TokenType::Star: operation = "mul"; break;
-            case TokenType::Slash: operation = "div"; break;
-            case TokenType::Percent: operation = "rem"; break;
+            case Operator::Plus: operation = "add"; break;
+            case Operator::Minus: operation = "sub"; break;
+            case Operator::Star: operation = "mul"; break;
+            case Operator::Slash: operation = "div"; break;
+            case Operator::Percent: operation = "rem"; break;
             default: break;
         }
 
@@ -1430,10 +1430,10 @@ private:
                     instruction.type.kind
                 );
 
-                if (instruction.op == TokenType::Bang) {
+                if (instruction.op == Operator::Bang) {
                     out_ << "  " << reg(instruction.result)
                          << " = xor " << value << ", true\n";
-                } else if (instruction.op == TokenType::Minus) {
+                } else if (instruction.op == Operator::Minus) {
                     if (instruction.type.kind == TypeKind::F32 ||
                         instruction.type.kind == TypeKind::F64) {
                         out_ << "  " << reg(instruction.result)
@@ -1452,7 +1452,7 @@ private:
                              << llvm_type(instruction.type.kind) << " @"
                              << helper << '(' << value << ")\n";
                     }
-                } else if (instruction.op == TokenType::Amp) {
+                } else if (instruction.op == Operator::Amp) {
                     operands_[instruction.result] =
                         operand(instruction.operands[0]);
                     return;
@@ -1523,10 +1523,10 @@ private:
                         std::string operation;
 
                         switch (instruction.op) {
-                            case TokenType::Plus: operation = "fadd"; break;
-                            case TokenType::Minus: operation = "fsub"; break;
-                            case TokenType::Star: operation = "fmul"; break;
-                            case TokenType::Slash: operation = "fdiv"; break;
+                            case Operator::Plus: operation = "fadd"; break;
+                            case Operator::Minus: operation = "fsub"; break;
+                            case Operator::Star: operation = "fmul"; break;
+                            case Operator::Slash: operation = "fdiv"; break;
                             default: break;
                         }
 
@@ -1540,19 +1540,19 @@ private:
                              << '\n';
                     }
                 } else if (operand_kind == TypeKind::Bool) {
-                    if (instruction.op == TokenType::AndAnd) {
+                    if (instruction.op == Operator::AndAnd) {
                         out_ << "  " << reg(instruction.result)
                              << " = and " << left << ", " << right
                              << '\n';
-                    } else if (instruction.op == TokenType::OrOr) {
+                    } else if (instruction.op == Operator::OrOr) {
                         out_ << "  " << reg(instruction.result)
                              << " = or " << left << ", " << right
                              << '\n';
-                    } else if (instruction.op == TokenType::EqualEqual ||
-                               instruction.op == TokenType::BangEqual) {
+                    } else if (instruction.op == Operator::EqualEqual ||
+                               instruction.op == Operator::BangEqual) {
                         out_ << "  " << reg(instruction.result)
                              << " = icmp "
-                             << (instruction.op == TokenType::EqualEqual
+                             << (instruction.op == Operator::EqualEqual
                                      ? "eq"
                                      : "ne")
                              << ' ' << left << ", " << right << '\n';
@@ -1583,11 +1583,11 @@ private:
                          << " = call i32 @strcmp(" << left_string << ", "
                          << right_string << ")\n";
 
-                    if (instruction.op == TokenType::EqualEqual ||
-                        instruction.op == TokenType::BangEqual) {
+                    if (instruction.op == Operator::EqualEqual ||
+                        instruction.op == Operator::BangEqual) {
                         out_ << "  " << reg(instruction.result)
                              << " = icmp "
-                             << (instruction.op == TokenType::EqualEqual
+                             << (instruction.op == Operator::EqualEqual
                                      ? "eq"
                                      : "ne")
                              << " i32 %cmp" << instruction.result
