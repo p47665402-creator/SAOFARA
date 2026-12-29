@@ -1,0 +1,10 @@
+fn main() -> i32 {
+    let premier: i32 = input("Premier nombre : ");
+    let deuxieme: i32 = input("Deuxieme nombre : ");
+    let somme: i32 = premier + deuxieme;
+
+    print("La somme est :");
+    print(somme);
+
+    return 0;
+}
