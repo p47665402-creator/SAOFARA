@@ -154,6 +154,48 @@ void require_native_matches_interpreter(
     }
 }
 
+void test_checked_numeric_casts() {
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let narrowed: i16 = 257 as i16;
+    let widened: i32 = narrowed as i32;
+    return widened - 200;
+}
+)","checked integer widening and narrowing");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let source: f64 = 12.75;
+    let converted: i32 = source as i32;
+    return converted;
+}
+)","checked floating-point to integer conversion");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let source: i32 = 42;
+    let converted: f32 = source as f32;
+    return converted as i32;
+}
+)","integer to floating-point conversion");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let source: f64 = 1.5;
+    let converted: f32 = source as f32;
+    return converted as i32;
+}
+)","checked floating-point narrowing");
+
+    require_native_matches_interpreter(R"(
+fn main() -> i32 {
+    let source: i32 = 128;
+    let converted: i8 = source as i8;
+    return converted as i32;
+}
+)","out-of-range integer conversion traps consistently");
+}
+
 void test_native_matches_interpreter() {
     require_native_matches_interpreter(R"(
 fn fib(n: i32) -> i32 {
@@ -1050,6 +1092,7 @@ fn main() -> i32 {
 
 int main() {
     test_llvm_emission_shape();
+    test_checked_numeric_casts();
     test_native_matches_interpreter();
     test_llvm_payload_free_enum_emission();
     test_llvm_payload_enum_emission();
