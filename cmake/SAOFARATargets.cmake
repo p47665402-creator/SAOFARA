@@ -4,6 +4,7 @@ add_library(saofara_cli STATIC
     src/cli/options.cpp
     src/cli/commands.cpp
     src/cli/command_handlers.cpp
+    src/cli/command_diagnostics.cpp
 )
 
 target_include_directories(saofara_cli
