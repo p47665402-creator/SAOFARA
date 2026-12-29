@@ -298,8 +298,10 @@ void test_checked_integer_conversions() {
 
     auto result = saofara::types::checked_convert_integer(
         TypeKind::I32, TypeKind::I64, signed_value(127));
-    require(result.ok && result.value.signed_value == 127,
-            "i32 to i64 widening must preserve the value");
+    require(result.ok && !result.value.is_unsigned &&
+                result.value.signed_value == 127 &&
+                result.value.unsigned_value == 0,
+            "i32 to i64 widening must use the signed target representation");
 
     result = saofara::types::checked_convert_integer(
         TypeKind::I32, TypeKind::I8, signed_value(i8_max));
@@ -340,8 +342,24 @@ void test_checked_integer_conversions() {
 
     result = saofara::types::checked_convert_integer(
         TypeKind::I64, TypeKind::U64, signed_value(42));
-    require(result.ok && result.value.signed_value == 42,
-            "non-negative i64 to u64 must preserve the mathematical value");
+    require(result.ok && result.value.is_unsigned &&
+                result.value.unsigned_value == 42 &&
+                result.value.signed_value == 0,
+            "non-negative i64 to u64 must use the unsigned target representation");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::U64, TypeKind::I64, unsigned_value(42));
+    require(result.ok && !result.value.is_unsigned &&
+                result.value.signed_value == 42 &&
+                result.value.unsigned_value == 0,
+            "u64 to i64 must use the signed target representation");
+
+    result = saofara::types::checked_convert_integer(
+        TypeKind::I32, TypeKind::U32, signed_value(0));
+    require(result.ok && result.value.is_unsigned &&
+                result.value.unsigned_value == 0 &&
+                result.value.signed_value == 0,
+            "zero converted to unsigned must use the unsigned target representation");
 
     result = saofara::types::checked_convert_integer(
         TypeKind::F64, TypeKind::I32, signed_value(1));
