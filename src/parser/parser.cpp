@@ -129,17 +129,91 @@ std::string Parser::describe(const lexer::Token& token) const {
 }
 
 std::optional<ast::Program> Parser::parse() {
-    try {
-        ast::Program program;
-        program.source_name = source_name_;
+    ast::Program program;
+    program.source_name = source_name_;
 
-        while (!is_at_end()) {
+    while (!is_at_end()) {
+        const std::size_t declaration_start = current_;
+
+        try {
             parse_declaration(program);
+        } catch (const ParseError&) {
+            synchronize_declaration(declaration_start);
         }
 
-        return program;
-    } catch (const ParseError&) {
+        // Recovery must always make progress, even for malformed input that
+        // fails without consuming the offending token.
+        if (current_ == declaration_start && !is_at_end()) {
+            advance();
+        }
+    }
+
+    if (!diagnostics_.empty()) {
         return std::nullopt;
+    }
+
+    return program;
+}
+
+void Parser::synchronize_declaration(
+    std::size_t declaration_start
+) noexcept {
+    std::size_t brace_depth = 0;
+    const std::size_t consumed_end = std::min(current_, tokens_.size());
+
+    // Reconstruct the nesting depth of the failed declaration. This lets
+    // recovery skip malformed function bodies without mistaking local
+    // declarations for top-level declarations.
+    for (std::size_t index = declaration_start;
+         index < consumed_end;
+         ++index) {
+        if (tokens_[index].type == lexer::TokenType::LeftBrace) {
+            ++brace_depth;
+        } else if (
+            tokens_[index].type == lexer::TokenType::RightBrace &&
+            brace_depth > 0
+        ) {
+            --brace_depth;
+        }
+    }
+
+    while (!is_at_end()) {
+        const lexer::TokenType type = current().type;
+
+        if (brace_depth == 0) {
+            if (type == lexer::TokenType::Fn ||
+                type == lexer::TokenType::Struct ||
+                type == lexer::TokenType::Enum ||
+                type == lexer::TokenType::Let) {
+                return;
+            }
+
+            if (type == lexer::TokenType::RightBrace) {
+                advance();
+                return;
+            }
+        }
+
+        if (type == lexer::TokenType::LeftBrace) {
+            ++brace_depth;
+        } else if (
+            type == lexer::TokenType::RightBrace &&
+            brace_depth > 0
+        ) {
+            --brace_depth;
+        }
+
+        advance();
+
+        if (brace_depth == 0 &&
+            previous().type == lexer::TokenType::RightBrace) {
+            return;
+        }
+
+        if (brace_depth == 0 &&
+            previous().type == lexer::TokenType::Semicolon) {
+            return;
+        }
     }
 }
 
