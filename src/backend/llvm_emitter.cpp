@@ -1002,7 +1002,7 @@ private:
             case Operator::Greater: return signed_kind ? "sgt" : "ugt";
             case Operator::GreaterEqual: return signed_kind ? "sge" : "uge";
             case Operator::Equal: return "eq";
-            case Operator::LogicalNotEqual: return "ne";
+            case Operator::NotEqual: return "ne";
             default: return {};
         }
     }
@@ -1014,7 +1014,7 @@ private:
             case Operator::Greater: return "ogt";
             case Operator::GreaterEqual: return "oge";
             case Operator::Equal: return "oeq";
-            case Operator::LogicalNotEqual: return "une";
+            case Operator::NotEqual: return "une";
             default: return {};
         }
     }
@@ -1549,7 +1549,7 @@ private:
                              << " = or " << left << ", " << right
                              << '\n';
                     } else if (instruction.op == Operator::Equal ||
-                               instruction.op == Operator::LogicalNotEqual) {
+                               instruction.op == Operator::NotEqual) {
                         out_ << "  " << reg(instruction.result)
                              << " = icmp "
                              << (instruction.op == Operator::Equal
@@ -1584,7 +1584,7 @@ private:
                          << right_string << ")\n";
 
                     if (instruction.op == Operator::Equal ||
-                        instruction.op == Operator::LogicalNotEqual) {
+                        instruction.op == Operator::NotEqual) {
                         out_ << "  " << reg(instruction.result)
                              << " = icmp "
                              << (instruction.op == Operator::Equal
