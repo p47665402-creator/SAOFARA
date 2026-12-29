@@ -417,6 +417,24 @@ void test_unterminated_escape_diagnostic() {
     );
 }
 
+
+void test_escaped_newline_in_string_diagnostic() {
+    Lexer lexer("\"line\\\\\ncontinued\"", "escaped-newline.sao");
+    const auto tokens = lexer.tokenize();
+
+    require(
+        tokens.size() == 2 && tokens[0].type == TokenType::Invalid,
+        "An escaped line feed must invalidate the string literal."
+    );
+
+    require(
+        lexer.diagnostics().size() == 1 &&
+            std::string_view(lexer.diagnostics().front().code) ==
+                saofara::diagnostics::lex_codes::newline_in_string,
+        "An escaped line feed must use SAO-LEX-003."
+    );
+}
+
 void test_source_positions() {
     Lexer lexer("let\nvalue");
     const auto tokens = lexer.tokenize();
@@ -629,6 +647,7 @@ int main() {
     test_invalid_character_diagnostic();
     test_unterminated_string_diagnostic();
     test_newline_in_string_diagnostic();
+    test_escaped_newline_in_string_diagnostic();
     test_single_operator_diagnostics();
     test_resource_limits();
 
