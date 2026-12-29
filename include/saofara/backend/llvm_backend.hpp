@@ -1,7 +1,7 @@
 #ifndef SAOFARA_BACKEND_LLVM_BACKEND_HPP
 #define SAOFARA_BACKEND_LLVM_BACKEND_HPP
 
-#include "saofara/backend/sandbox.hpp"
+#include "saofara/backend/sandbox_mode.hpp"
 #include "saofara/ir/ir.hpp"
 
 #include <chrono>
