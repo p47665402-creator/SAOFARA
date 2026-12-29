@@ -649,7 +649,7 @@ private:
         }
 
         if (saofara::types::is_signed_integer(instruction.type.kind) &&
-            literal.kind == saofara::ast::LiteralValue::Kind::Signed) {
+            literal.kind == saofara::ast::LiteralValue::Kind::SignedInteger) {
             return Value::make_signed(literal.signed_integer);
         }
 
