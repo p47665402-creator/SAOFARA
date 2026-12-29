@@ -649,7 +649,7 @@ private:
         }
 
         if (saofara::types::is_signed_integer(instruction.type.kind) &&
-            literal.kind == saofara::ast::LiteralValue::Kind::SignedInteger) {
+            literal.kind == saofara::ast::LiteralValue::Kind::Signed) {
             return Value::make_signed(literal.signed_integer);
         }
 
@@ -1031,7 +1031,7 @@ private:
             if (value->second.kind == Value::Kind::String) {
                 std::cout << value->second.string;
             } else if (value->second.kind == Value::Kind::SignedInteger) {
-                std::cout << value->second.signed_integer;
+                std::cout << value->second.signed_value;
             } else {
                 fail("unsupported print value");
                 return std::nullopt;
