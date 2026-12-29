@@ -453,7 +453,15 @@ private:
                 else if(sw<tw){out_<<"  %converted = "<<(is_signed(source)?"sext":"zext")<<" i"<<sw<<" %value to i"<<tw<<'\n';value="%converted";}
                 out_ << "  ret " << target_type << ' ' << value << "\n}\n\n";
             } else if (types::is_integer(source) && types::is_float(target)) {
-                out_ << "  %converted = " << (is_signed(source)?"sitofp":"uitofp") << ' ' << source_type << " %value to " << target_type << "\n  ret " << target_type << " %converted\n}\n\n";
+                if (target == TypeKind::F32) {
+                    out_ << "  %as_double = " << (is_signed(source) ? "sitofp" : "uitofp")
+                         << ' ' << source_type << " %value to double\n"
+                         << "  %converted = fptrunc double %as_double to float\n";
+                } else {
+                    out_ << "  %converted = " << (is_signed(source) ? "sitofp" : "uitofp")
+                         << ' ' << source_type << " %value to double\n";
+                }
+                out_ << "  ret " << target_type << " %converted\n}\n\n";
             } else if (types::is_float(source) && types::is_integer(target)) {
                 if(source==TypeKind::F32) out_ << "  %wide = fpext float %value to double\n";
                 const std::string wide=source==TypeKind::F32?"%wide":"%value";
@@ -473,7 +481,12 @@ private:
                 constexpr const char* maxf="3.4028234663852886e+38";
                 out_ << "  %hi = fcmp ogt double %value, "<<maxf<<'\n'
                      << "  %lo = fcmp olt double %value, -"<<maxf<<'\n'
-                     << "  %invalid = or i1 %hi, %lo\n"
+                     << "  %pos_inf = fcmp oeq double %value, 0x7FF0000000000000\n"
+                     << "  %neg_inf = fcmp oeq double %value, 0xFFF0000000000000\n"
+                     << "  %is_inf = or i1 %pos_inf, %neg_inf\n"
+                     << "  %out_of_range = or i1 %hi, %lo\n"
+                     << "  %not_inf = xor i1 %is_inf, true\n"
+                     << "  %invalid = and i1 %out_of_range, %not_inf\n"
                      << "  br i1 %invalid, label %bad, label %ok\nbad:\n  call void @sao_trap_numeric_conversion()\n  unreachable\nok:\n"
                      << "  %converted = fptrunc double %value to float\n  ret float %converted\n}\n\n";
             } else if(types::is_float(source)&&types::is_float(target)&&source==TypeKind::F32&&target==TypeKind::F64) {
