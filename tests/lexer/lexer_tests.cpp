@@ -419,7 +419,7 @@ void test_unterminated_escape_diagnostic() {
 
 
 void test_escaped_newline_in_string_diagnostic() {
-    Lexer lexer("\"line\\\\\ncontinued\"", "escaped-newline.sao");
+    Lexer lexer("\"line\\\ncontinued\"", "escaped-newline.sao");
     const auto tokens = lexer.tokenize();
 
     require(
