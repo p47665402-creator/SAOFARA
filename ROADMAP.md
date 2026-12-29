@@ -2,7 +2,7 @@
 
 Status: active
 Baseline: SAOFARA 0.1.0
-Last updated: 2026-12-28
+Last updated: 2026-12-29
 
 ## 1. How To Read This Roadmap
 
@@ -61,7 +61,7 @@ match its observable behavior.
 | --- | --- | --- | --- |
 | Memory safety | move-only `str`, `&str`, `&mut str`, lexical lifetimes | explicit lifetimes, allocation, drop, unsafe blocks, raw pointers | M4, M10 |
 | Data types | primitives, tuples, arrays, structs, enum declarations, enum construction, checked `match` in the reference interpreter | SAO-IR and LLVM enum/match execution, function types | M6 |
-| Abstraction | functions, contracts | generics, traits, inference, explicit conversions, compile-time evaluation | M7 |
+| Abstraction | functions, contracts, deterministic local type inference, numeric `as` in AST/interpreter | checked numeric conversions in SAO-IR and LLVM, generics, traits, function values, compile-time evaluation | M7 |
 | Program structure | single translation unit | modules, imports, visibility, modular compilation, module cache | M8 |
 | Errors and effects | traps, contracts | error values, propagation, recovery, panic policy, effects, async | M9 |
 | Runtime | reference interpreter | native ABI, allocator, drop, resource cleanup, panic runtime, concurrency | M10 |
