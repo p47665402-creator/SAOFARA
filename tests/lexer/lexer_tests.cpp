@@ -582,6 +582,23 @@ void test_resource_limits() {
     );
 }
 
+
+void test_non_ascii_single_byte_is_rejected() {
+    const std::string source(1, static_cast<char>(0xE9));
+    Lexer lexer(source, "non-ascii.sao");
+    const auto tokens = lexer.tokenize();
+
+    require(tokens.size() == 2, "A non-ASCII byte must produce an invalid token and EOF.");
+    expect_token(tokens, 0, TokenType::Invalid, source);
+    expect_token(tokens, 1, TokenType::EndOfFile, "");
+
+    require(
+        lexer.diagnostics().size() == 1 &&
+            lexer.diagnostics().front().message == "Unexpected byte 0xE9",
+        "A non-ASCII byte must be rejected deterministically as a byte."
+    );
+}
+
 } // namespace
 
 int main() {
@@ -605,6 +622,7 @@ int main() {
     test_trailing_dot_is_separate_token();
     test_comment_at_end_of_file();
     test_non_ascii_bytes_diagnostics();
+    test_non_ascii_single_byte_is_rejected();
     test_unterminated_escape_diagnostic();
     test_source_positions();
     test_no_diagnostics_for_valid_source();
