@@ -121,7 +121,21 @@ struct IntegerConversionResult {
         };
     }
 
-    return {true, value, ConversionError::None};
+    // Normalize the payload to the target integer representation.
+    // The target range check above guarantees representability.
+    if (is_signed_integer(target)) {
+        std::int64_t converted = 0;
+        if (!as_signed(value, converted)) {
+            return {false, {}, ConversionError::InvalidType};
+        }
+        return {true, IntegerValue{false, converted, 0}, ConversionError::None};
+    }
+
+    std::uint64_t converted = 0;
+    if (!as_unsigned(value, converted)) {
+        return {false, {}, ConversionError::InvalidType};
+    }
+    return {true, IntegerValue{true, 0, converted}, ConversionError::None};
 }
 
 [[nodiscard]] inline ArithmeticResult success(IntegerValue value) noexcept {
