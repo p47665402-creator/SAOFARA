@@ -43,7 +43,7 @@ using namespace detail;
 int run(int argc, char* argv[]) {
     const std::vector<std::string> raw_arguments(argv + 1, argv + argc);
     std::string option_error;
-    std::optional<CliOptions> parsed_options =
+    std::optional<Options> parsed_options =
         saofara::cli::parse_options(raw_arguments, option_error);
 
     if (!parsed_options) {
@@ -52,7 +52,7 @@ int run(int argc, char* argv[]) {
         return 2;
     }
 
-    CliOptions options = std::move(*parsed_options);
+    Options options = std::move(*parsed_options);
 
     if (options.protocol_jsonl) {
         saofara::protocol::TransportOptions transport_options;
