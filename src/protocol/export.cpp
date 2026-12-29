@@ -96,23 +96,23 @@ namespace {
     return "unknown";
 }
 
-[[nodiscard]] std::string_view operator_name(lexer::TokenType op) {
+[[nodiscard]] std::string_view operator_name(ir::Operator op) {
     switch (op) {
-        case lexer::TokenType::Plus: return "add";
-        case lexer::TokenType::Minus: return "sub";
-        case lexer::TokenType::Star: return "mul";
-        case lexer::TokenType::Slash: return "div";
-        case lexer::TokenType::Percent: return "rem";
-        case lexer::TokenType::EqualEqual: return "eq";
-        case lexer::TokenType::BangEqual: return "ne";
-        case lexer::TokenType::Less: return "lt";
-        case lexer::TokenType::LessEqual: return "le";
-        case lexer::TokenType::Greater: return "gt";
-        case lexer::TokenType::GreaterEqual: return "ge";
-        case lexer::TokenType::AndAnd: return "and";
-        case lexer::TokenType::OrOr: return "or";
-        case lexer::TokenType::Bang: return "not";
-        case lexer::TokenType::Amp: return "borrow";
+        case Operator::Add: return "add";
+        case Operator::Subtract: return "sub";
+        case Operator::Multiply: return "mul";
+        case Operator::Divide: return "div";
+        case Operator::Remainder: return "rem";
+        case Operator::Equal: return "eq";
+        case Operator::NotEqual: return "ne";
+        case Operator::Less: return "lt";
+        case Operator::LessEqual: return "le";
+        case Operator::Greater: return "gt";
+        case Operator::GreaterEqual: return "ge";
+        case Operator::LogicalAnd: return "and";
+        case Operator::LogicalOr: return "or";
+        case Operator::LogicalNot: return "not";
+        case Operator::Borrow: return "borrow";
         default: return "invalid";
     }
 }
@@ -203,7 +203,7 @@ namespace {
     result.set("type", json::Value::string(type_text(instruction.type)));
     result.set(
         "op",
-        instruction.op == lexer::TokenType::Invalid
+        instruction.op == Operator::Invalid
             ? json::Value::null()
             : json::Value::string(std::string(operator_name(instruction.op)))
     );
