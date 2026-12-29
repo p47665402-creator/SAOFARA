@@ -442,12 +442,17 @@ private:
                     if (types::is_signed_integer(source)) check("negative", "slt", "0");
                     if (tw < 64) check("above", "ugt", std::to_string(types::integer_bounds(target).max_unsigned));
                 }
-                std::string invalid = checks.front();
-                for (std::size_t i=1;i<checks.size();++i) {
-                    const std::string next="%invalid"+std::to_string(i);
-                    out_ << "  " << next << " = or i1 " << invalid << ", " << checks[i] << '\n'; invalid=next;
+                if (checks.empty()) {
+                    out_ << "  br label %ok\nok:\n";
+                } else {
+                    std::string invalid = checks.front();
+                    for (std::size_t i=1;i<checks.size();++i) {
+                        const std::string next="%invalid"+std::to_string(i);
+                        out_ << "  " << next << " = or i1 " << invalid << ", " << checks[i] << '\n';
+                        invalid=next;
+                    }
+                    out_ << "  br i1 " << invalid << ", label %bad, label %ok\nbad:\n  call void @sao_trap_numeric_conversion()\n  unreachable\nok:\n";
                 }
-                out_ << "  br i1 " << invalid << ", label %bad, label %ok\nbad:\n  call void @sao_trap_numeric_conversion()\n  unreachable\nok:\n";
                 std::string value="%value";
                 if(sw>tw){out_<<"  %converted = trunc i"<<sw<<" %value to i"<<tw<<'\n';value="%converted";}
                 else if(sw<tw){out_<<"  %converted = "<<(is_signed(source)?"sext":"zext")<<" i"<<sw<<" %value to i"<<tw<<'\n';value="%converted";}
