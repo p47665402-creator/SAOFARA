@@ -84,6 +84,7 @@ add_library(saofara_sema STATIC
     src/sema/semantic_analyzer_patterns.cpp
     src/sema/semantic_analyzer_scopes.cpp
     src/sema/semantic_analyzer_ownership.cpp
+    src/sema/semantic_analyzer_types.cpp
 )
 
 target_link_libraries(saofara_sema
