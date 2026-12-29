@@ -1,7 +1,7 @@
 #ifndef SAOFARA_CLI_OPTIONS_HPP
 #define SAOFARA_CLI_OPTIONS_HPP
 
-#include "saofara/backend/sandbox_mode.hpp"
+#include "saofara/backend/sandbox.hpp"
 
 #include <optional>
 #include <string>
