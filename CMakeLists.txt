@@ -35,20 +35,6 @@ if(SAOFARA_BUILD_FUZZERS)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
-# CLI argument parsing library
-add_library(saofara_cli STATIC
-    src/cli/options.cpp
-)
-
-target_include_directories(saofara_cli
-    PUBLIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/include"
-)
-
-target_link_libraries(saofara_cli
-    PUBLIC saofara_options
-)
-
 # Shared compiler configuration
 add_library(saofara_options INTERFACE)
 
@@ -68,6 +54,20 @@ else()
         -Wpedantic
     )
 endif()
+
+# CLI argument parsing library
+add_library(saofara_cli STATIC
+    src/cli/options.cpp
+)
+
+target_include_directories(saofara_cli
+    PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+)
+
+target_link_libraries(saofara_cli
+    PUBLIC saofara_options
+)
 
 # Lexer library
 add_library(saofara_lexer STATIC
@@ -274,7 +274,7 @@ endif()
 include(CTest)
 
 # CLI option parsing unit tests
-if(SAOFARA_BUILD_TESTS)
+if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     add_executable(saofara_cli_options_tests
         tests/cli/options_tests.cpp
     )
@@ -288,7 +288,6 @@ if(SAOFARA_BUILD_TESTS)
         COMMAND saofara_cli_options_tests
     )
 endif()
-
 
 if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     enable_testing()
