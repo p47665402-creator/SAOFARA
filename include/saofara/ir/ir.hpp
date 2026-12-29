@@ -1,7 +1,6 @@
 #ifndef SAOFARA_IR_IR_HPP
 #define SAOFARA_IR_IR_HPP
 
-#include "saofara/ast/ast.hpp"
 #include "saofara/lexer/token.hpp"
 #include "saofara/support/source.hpp"
 #include "saofara/types/type.hpp"
@@ -64,12 +63,34 @@ struct PhiIncoming {
     BlockId block = invalid_block;
 };
 
+struct LiteralValue {
+    enum class Kind {
+        None,
+        Bool,
+        SignedInteger,
+        UnsignedInteger,
+        Float,
+        String
+    };
+
+    Kind kind = Kind::None;
+    bool boolean = false;
+    std::int64_t signed_integer = 0;
+    std::uint64_t unsigned_integer = 0;
+    double floating = 0.0;
+    std::string string;
+
+    [[nodiscard]] bool has_value() const noexcept {
+        return kind != Kind::None;
+    }
+};
+
 struct Instruction {
     InstructionKind kind = InstructionKind::Constant;
     Type type{TypeKind::Invalid};
     ValueId result = invalid_value;
     lexer::TokenType op = lexer::TokenType::Invalid;
-    ast::LiteralValue literal;
+    LiteralValue literal;
     std::vector<ValueId> operands;
     std::string symbol;
     std::vector<PhiIncoming> incoming;
