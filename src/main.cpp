@@ -60,6 +60,95 @@ using Compilation = saofara::protocol::Analysis;
 
 using CliOptions = saofara::cli::Options;
 
+void print_usage(std::ostream& output) {
+    output
+        << "Usage:\n"
+        << "  saofara                            Show compiler information.\n"
+        << "  saofara check FILE                 Lex, parse and type-check FILE.\n"
+        << "  saofara verify FILE                Verify contracts and report proofs.\n"
+        << "  saofara run FILE                   Compile and execute FILE.\n"
+        << "  saofara inspect FILE               Print machine-readable program data.\n"
+        << "  saofara capabilities               Print machine-readable capabilities.\n"
+        << "  saofara --dump-tokens FILE         Print the token stream.\n"
+        << "  saofara --dump-ast FILE            Print the syntax tree.\n"
+        << "  saofara --dump-ir FILE             Lower to SAO-IR and print it.\n"
+        << "  saofara --dump-ir-opt FILE         Optimize SAO-IR and print it.\n"
+#ifdef SAOFARA_HAS_LLVM_BACKEND
+        << "  saofara --emit-llvm FILE           Emit textual LLVM IR.\n"
+        << "  saofara --emit-object FILE -o OUT  Emit a native object file.\n"
+        << "  saofara --emit-exe FILE -o OUT     Emit a native executable.\n"
+        << "  saofara --run-native FILE          Compile and run FILE natively.\n"
+#endif
+        << "  saofara --protocol=jsonl           Serve JSONL requests on stdin.\n"
+        << "\n"
+        << "Machine-readable options:\n"
+        << "  --diagnostics-format=human|json|jsonl\n"
+        << "  --ir-format=text|json\n"
+        << "  --request-id=ID\n"
+        << "  --native-sandbox=required|best-effort|disabled\n"
+        << "\n"
+        << "  saofara --help                     Show this help.\n";
+}
+
+bool read_file(const std::string& path, std::string& contents) {
+    std::ifstream input(path, std::ios::binary);
+
+    if (!input) {
+        return false;
+    }
+
+    constexpr std::size_t chunk_size = 64U * 1024U;
+    const std::size_t limit =
+        saofara::support::ResourceLimits{}.max_source_bytes;
+
+    contents.clear();
+    std::string buffer(chunk_size, '\0');
+
+    while (input) {
+        input.read(
+            buffer.data(),
+            static_cast<std::streamsize>(buffer.size())
+        );
+
+        const std::streamsize count = input.gcount();
+
+        if (count > 0) {
+            const std::size_t available = limit - contents.size();
+
+            if (static_cast<std::size_t>(count) > available) {
+                return false;
+            }
+
+            contents.append(
+                buffer.data(),
+                static_cast<std::size_t>(count)
+            );
+        }
+
+        if (input.bad()) {
+            return false;
+        }
+
+        if (input.eof()) {
+            break;
+        }
+
+        if (input.fail()) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+[[nodiscard]] bool llvm_backend_available() noexcept {
+#ifdef SAOFARA_HAS_LLVM_BACKEND
+    return true;
+#else
+    return false;
+#endif
+}
+
 void emit_json_value(
     const saofara::protocol::json::Value& value,
     bool pretty
