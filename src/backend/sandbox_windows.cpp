@@ -111,6 +111,8 @@ std::string windows_error_message(DWORD code) {
     ).message();
 }
 
+} // namespace
+
 SandboxResult run_sandboxed_windows(
     const std::vector<std::string>& arguments,
     const SandboxPolicy& policy,
@@ -389,7 +391,7 @@ SandboxResult run_sandboxed_windows(
 
 
 
-} // namespace
+
 } // namespace saofara::backend
 
 #endif // _WIN32
