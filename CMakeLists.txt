@@ -66,6 +66,10 @@ target_include_directories(saofara_cli
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
 )
 
+target_compile_definitions(saofara_cli
+    PRIVATE SAOFARA_PROJECT_VERSION="${PROJECT_VERSION}"
+)
+
 target_link_libraries(saofara_cli
     PUBLIC saofara_options
 )
@@ -163,10 +167,6 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp")
         src/main.cpp
     )
 
-    target_compile_definitions(saofara
-        PRIVATE SAOFARA_PROJECT_VERSION="${PROJECT_VERSION}"
-    )
-
     target_link_libraries(saofara
         PRIVATE
             saofara_runtime
@@ -241,8 +241,8 @@ if(SAOFARA_ENABLE_LLVM)
         )
     endif()
 
-    if(TARGET saofara)
-        target_link_libraries(saofara
+    if(TARGET saofara_cli)
+        target_link_libraries(saofara_cli
             PRIVATE saofara_backend
         )
     endif()
