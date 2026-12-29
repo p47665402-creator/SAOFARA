@@ -1,6 +1,7 @@
 #include "../support/test_support.hpp"
 
 #include "saofara/backend/llvm_backend.hpp"
+#include "saofara/backend/sandbox.hpp"
 #include "saofara/ir/lowerer.hpp"
 #include "saofara/ir/optimizer.hpp"
 #include "saofara/ir/validator.hpp"
