@@ -1118,7 +1118,8 @@ fn main() -> i32 {
     return 0;
 }
 )", "standard I/O builtins");
-    const emitted = saofara::backend::emit_llvm(module);
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(module);
     require(emitted.ok, "LLVM must emit standard I/O builtins: " + emitted.error);
     require(emitted.text.find("@scanf") != std::string::npos,
             "LLVM output must read from standard input.");
