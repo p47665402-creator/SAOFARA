@@ -1991,6 +1991,22 @@ fn main() -> i32 {
     );
 }
 
+    require_optimizer_preserves(R"(
+fn main() -> i32 {
+    let narrow: i16 = 257 as i16;
+    let wide: i32 = narrow as i32;
+    return wide - 200;
+}
+)", "numeric cast interpreter and optimized IR parity");
+
+    require_optimizer_preserves(R"(
+fn main() -> i32 {
+    let source: f64 = 12.75;
+    let converted: i32 = source as i32;
+    return converted;
+}
+)", "floating-point cast interpreter and optimized IR parity");
+
 } // namespace
 
 int main() {
