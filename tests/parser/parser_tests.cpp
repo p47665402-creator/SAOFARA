@@ -595,7 +595,6 @@ void test_parser_recovers_across_top_level_declarations() {
     const std::string source = R"(
 fn broken_expression() -> i32 {
     return 1 + ;
-}
 
 fn broken_signature( {
 }
