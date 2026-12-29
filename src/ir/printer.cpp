@@ -40,20 +40,20 @@ std::string literal_text(const Instruction& instruction) {
     const auto& literal = instruction.literal;
 
     switch (literal.kind) {
-        case ast::LiteralValue::Kind::Bool:
+        case LiteralValue::Kind::Bool:
             return literal.boolean ? "true" : "false";
-        case ast::LiteralValue::Kind::SignedInteger:
+        case LiteralValue::Kind::SignedInteger:
             return std::to_string(literal.signed_integer);
-        case ast::LiteralValue::Kind::UnsignedInteger:
+        case LiteralValue::Kind::UnsignedInteger:
             return std::to_string(literal.unsigned_integer);
-        case ast::LiteralValue::Kind::Float: {
+        case LiteralValue::Kind::Float: {
             std::ostringstream output;
             output << std::setprecision(17) << literal.floating;
             return output.str();
         }
-        case ast::LiteralValue::Kind::String:
+        case LiteralValue::Kind::String:
             return quote(literal.string);
-        case ast::LiteralValue::Kind::None:
+        case LiteralValue::Kind::None:
             return "<none>";
     }
 
