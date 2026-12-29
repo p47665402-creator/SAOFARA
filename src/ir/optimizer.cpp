@@ -23,11 +23,11 @@ namespace {
         case InstructionKind::LoadLocal:
             return true;
         case InstructionKind::Unary:
-            if (instruction.op == lexer::TokenType::Bang) {
+            if (instruction.op == Operator::LogicalNot) {
                 return true;
             }
 
-            return instruction.op == lexer::TokenType::Minus &&
+            return instruction.op == Operator::Subtract &&
                    types::is_float(instruction.type.kind);
         case InstructionKind::Binary:
             if (types::is_float(instruction.type.kind)) {
@@ -121,7 +121,7 @@ namespace {
     const Instruction& instruction,
     const LiteralValue& operand
 ) {
-    if (instruction.op == lexer::TokenType::Bang) {
+    if (instruction.op == Operator::LogicalNot) {
         if (operand.kind != LiteralValue::Kind::Bool) {
             return std::nullopt;
         }
@@ -132,7 +132,7 @@ namespace {
         return result;
     }
 
-    if (instruction.op != lexer::TokenType::Minus) {
+    if (instruction.op != Operator::Subtract) {
         return std::nullopt;
     }
 
@@ -175,29 +175,29 @@ namespace {
     return from_integer(instruction.type.kind, folded.value);
 }
 
-[[nodiscard]] bool is_arithmetic(lexer::TokenType op) {
-    return op == lexer::TokenType::Plus ||
-           op == lexer::TokenType::Minus ||
-           op == lexer::TokenType::Star ||
-           op == lexer::TokenType::Slash ||
-           op == lexer::TokenType::Percent;
+[[nodiscard]] bool is_arithmetic(Operator op) {
+    return op == Operator::Add ||
+           op == Operator::Subtract ||
+           op == Operator::Multiply ||
+           op == Operator::Divide ||
+           op == Operator::Remainder;
 }
 
-[[nodiscard]] bool is_relational(lexer::TokenType op) {
-    return op == lexer::TokenType::Less ||
-           op == lexer::TokenType::LessEqual ||
-           op == lexer::TokenType::Greater ||
-           op == lexer::TokenType::GreaterEqual;
+[[nodiscard]] bool is_relational(Operator op) {
+    return op == Operator::Less ||
+           op == Operator::LessEqual ||
+           op == Operator::Greater ||
+           op == Operator::GreaterEqual;
 }
 
-[[nodiscard]] bool is_equality(lexer::TokenType op) {
-    return op == lexer::TokenType::EqualEqual ||
-           op == lexer::TokenType::BangEqual;
+[[nodiscard]] bool is_equality(Operator op) {
+    return op == Operator::Equal ||
+           op == Operator::NotEqual;
 }
 
-[[nodiscard]] bool is_logical(lexer::TokenType op) {
-    return op == lexer::TokenType::AndAnd ||
-           op == lexer::TokenType::OrOr;
+[[nodiscard]] bool is_logical(Operator op) {
+    return op == Operator::LogicalAnd ||
+           op == Operator::LogicalOr;
 }
 
 [[nodiscard]] std::optional<LiteralValue> fold_integer_binary(
@@ -227,12 +227,12 @@ namespace {
                 : static_cast<std::uint64_t>(right->signed_value);
 
             switch (instruction.op) {
-                case lexer::TokenType::Less: comparison = a < b; break;
-                case lexer::TokenType::LessEqual: comparison = a <= b; break;
-                case lexer::TokenType::Greater: comparison = a > b; break;
-                case lexer::TokenType::GreaterEqual: comparison = a >= b; break;
-                case lexer::TokenType::EqualEqual: comparison = a == b; break;
-                case lexer::TokenType::BangEqual: comparison = a != b; break;
+                case Operator::Less: comparison = a < b; break;
+                case Operator::LessEqual: comparison = a <= b; break;
+                case Operator::Greater: comparison = a > b; break;
+                case Operator::GreaterEqual: comparison = a >= b; break;
+                case Operator::Equal: comparison = a == b; break;
+                case Operator::NotEqual: comparison = a != b; break;
                 default: return std::nullopt;
             }
         } else {
@@ -244,12 +244,12 @@ namespace {
                 : right->signed_value;
 
             switch (instruction.op) {
-                case lexer::TokenType::Less: comparison = a < b; break;
-                case lexer::TokenType::LessEqual: comparison = a <= b; break;
-                case lexer::TokenType::Greater: comparison = a > b; break;
-                case lexer::TokenType::GreaterEqual: comparison = a >= b; break;
-                case lexer::TokenType::EqualEqual: comparison = a == b; break;
-                case lexer::TokenType::BangEqual: comparison = a != b; break;
+                case Operator::Less: comparison = a < b; break;
+                case Operator::LessEqual: comparison = a <= b; break;
+                case Operator::Greater: comparison = a > b; break;
+                case Operator::GreaterEqual: comparison = a >= b; break;
+                case Operator::Equal: comparison = a == b; break;
+                case Operator::NotEqual: comparison = a != b; break;
                 default: return std::nullopt;
             }
         }
@@ -274,19 +274,19 @@ namespace {
     types::ArithmeticResult folded;
 
     switch (instruction.op) {
-        case lexer::TokenType::Plus:
+        case Operator::Add:
             folded = types::checked_add(kind, *left, *right);
             break;
-        case lexer::TokenType::Minus:
+        case Operator::Subtract:
             folded = types::checked_subtract(kind, *left, *right);
             break;
-        case lexer::TokenType::Star:
+        case Operator::Multiply:
             folded = types::checked_multiply(kind, *left, *right);
             break;
-        case lexer::TokenType::Slash:
+        case Operator::Divide:
             folded = types::checked_divide(kind, *left, *right);
             break;
-        case lexer::TokenType::Percent:
+        case Operator::Remainder:
             folded = types::checked_remainder(kind, *left, *right);
             break;
         default:
@@ -323,12 +323,12 @@ namespace {
         bool comparison = false;
 
         switch (instruction.op) {
-            case lexer::TokenType::Less: comparison = left < right; break;
-            case lexer::TokenType::LessEqual: comparison = left <= right; break;
-            case lexer::TokenType::Greater: comparison = left > right; break;
-            case lexer::TokenType::GreaterEqual: comparison = left >= right; break;
-            case lexer::TokenType::EqualEqual: comparison = left == right; break;
-            case lexer::TokenType::BangEqual: comparison = left != right; break;
+            case Operator::Less: comparison = left < right; break;
+            case Operator::LessEqual: comparison = left <= right; break;
+            case Operator::Greater: comparison = left > right; break;
+            case Operator::GreaterEqual: comparison = left >= right; break;
+            case Operator::Equal: comparison = left == right; break;
+            case Operator::NotEqual: comparison = left != right; break;
             default: return std::nullopt;
         }
 
@@ -339,17 +339,17 @@ namespace {
     }
 
     if (!is_arithmetic(instruction.op) ||
-        instruction.op == lexer::TokenType::Percent) {
+        instruction.op == Operator::Remainder) {
         return std::nullopt;
     }
 
     double value = 0.0;
 
     switch (instruction.op) {
-        case lexer::TokenType::Plus: value = left + right; break;
-        case lexer::TokenType::Minus: value = left - right; break;
-        case lexer::TokenType::Star: value = left * right; break;
-        case lexer::TokenType::Slash: value = left / right; break;
+        case Operator::Add: value = left + right; break;
+        case Operator::Subtract: value = left - right; break;
+        case Operator::Multiply: value = left * right; break;
+        case Operator::Divide: value = left / right; break;
         default: return std::nullopt;
     }
 
@@ -386,7 +386,7 @@ namespace {
 
         LiteralValue result;
         result.kind = LiteralValue::Kind::Bool;
-        result.boolean = instruction.op == lexer::TokenType::AndAnd
+        result.boolean = instruction.op == Operator::LogicalAnd
             ? left.boolean && right.boolean
             : left.boolean || right.boolean;
         return result;
@@ -398,7 +398,7 @@ namespace {
 
         if (left.kind == LiteralValue::Kind::Bool &&
             right.kind == LiteralValue::Kind::Bool) {
-            result.boolean = instruction.op == lexer::TokenType::EqualEqual
+            result.boolean = instruction.op == Operator::Equal
                 ? left.boolean == right.boolean
                 : left.boolean != right.boolean;
             return result;
@@ -406,7 +406,7 @@ namespace {
 
         if (left.kind == LiteralValue::Kind::String &&
             right.kind == LiteralValue::Kind::String) {
-            result.boolean = instruction.op == lexer::TokenType::EqualEqual
+            result.boolean = instruction.op == Operator::Equal
                 ? left.string == right.string
                 : left.string != right.string;
             return result;
@@ -463,7 +463,7 @@ bool fold_constants(Function& function) {
 
             instruction.kind = InstructionKind::Constant;
             instruction.literal = *folded;
-            instruction.op = lexer::TokenType::Invalid;
+            instruction.op = Operator::Invalid;
             instruction.operands.clear();
             instruction.incoming.clear();
             constants[instruction.result] = *folded;
@@ -960,7 +960,7 @@ bool remove_unreachable_blocks(Function& function) {
 
 struct CseKey {
     InstructionKind kind = InstructionKind::Constant;
-    lexer::TokenType op = lexer::TokenType::Invalid;
+    Operator op = Operator::Invalid;
     TypeKind type = TypeKind::Invalid;
     std::vector<ValueId> operands;
 
