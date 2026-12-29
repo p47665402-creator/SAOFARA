@@ -11,6 +11,7 @@
 #include <cmath>
 #include <map>
 #include <limits>
+#include <iostream>
 #include <optional>
 #include <string>
 #include <utility>
@@ -1004,6 +1005,40 @@ private:
         const saofara::ir::Instruction& instruction,
         const std::map<saofara::ir::ValueId, Value>& values
     ) {
+        if (instruction.symbol == "input" || instruction.symbol == "print") {
+            if (instruction.operands.size() != 1) {
+                fail("invalid I/O builtin argument count");
+                return std::nullopt;
+            }
+            const auto value = values.find(instruction.operands[0]);
+            if (value == values.end()) {
+                fail("I/O builtin argument is undefined");
+                return std::nullopt;
+            }
+            if (instruction.symbol == "input") {
+                if (value->second.kind != Value::Kind::String) {
+                    fail("input prompt is not a string");
+                    return std::nullopt;
+                }
+                std::cout << value->second.string;
+                std::int32_t number = 0;
+                if (!(std::cin >> number)) {
+                    fail("failed to read i32 from standard input");
+                    return std::nullopt;
+                }
+                return Value::make_signed(number);
+            }
+            if (value->second.kind == Value::Kind::String) {
+                std::cout << value->second.string;
+            } else if (value->second.kind == Value::Kind::SignedInteger) {
+                std::cout << value->second.signed_integer;
+            } else {
+                fail("unsupported print value");
+                return std::nullopt;
+            }
+            std::cout << '\n';
+            return Value::make_unit();
+        }
         const saofara::ir::Function* function =
             module_.find_function(instruction.symbol);
 

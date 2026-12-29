@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <iostream>
 
 #include <utility>
 
@@ -1013,6 +1014,44 @@ Value Interpreter::eval_call(
     ast::Expr& expression,
     ast::CallExpr& call
 ) {
+    if (call.callee == "input" || call.callee == "print") {
+        std::vector<Value> arguments;
+        arguments.reserve(call.arguments.size());
+        for (auto& argument : call.arguments) arguments.push_back(eval(*argument));
+        if (arguments.size() != 1) {
+            fail(diagnostics::runtime_codes::internal_error,
+                 "invalid builtin argument count", expression.span,
+                 "Semantic analysis should reject invalid builtin calls.");
+        }
+        if (call.callee == "input") {
+            if (arguments[0].kind != Value::Kind::String) {
+                fail(diagnostics::runtime_codes::internal_error,
+                     "input prompt is not a string", expression.span,
+                     "Semantic analysis should enforce the input signature.");
+            }
+            std::cout << arguments[0].string;
+            std::int32_t value = 0;
+            if (!(std::cin >> value)) {
+                fail(diagnostics::runtime_codes::internal_error,
+                     "failed to read a valid i32 from standard input",
+                     expression.span,
+                     "Enter a signed 32-bit integer.");
+            }
+            return Value::make_signed(value);
+        }
+        if (arguments[0].kind == Value::Kind::String) {
+            std::cout << arguments[0].string;
+        } else if (arguments[0].kind == Value::Kind::SignedInteger) {
+            std::cout << arguments[0].signed_integer;
+        } else {
+            fail(diagnostics::runtime_codes::internal_error,
+                 "unsupported value passed to print", expression.span,
+                 "Semantic analysis should enforce the print signature.");
+        }
+        std::cout << '\n';
+        return Value::unit();
+    }
+
     const auto iterator = functions_.find(call.callee);
 
     if (iterator == functions_.end()) {

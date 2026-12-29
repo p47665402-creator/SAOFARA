@@ -3760,6 +3760,53 @@ ast::Type SemanticAnalyzer::check_call(
     const ast::Type* expected,
     std::string_view mismatch_code
 ) {
+    if (call.callee == "input") {
+        if (call.arguments.size() != 1) {
+            error(diagnostics::type_codes::invalid_call,
+                diagnostics::Phase::TypeChecking,
+                "function 'input' expects 1 argument, found " +
+                    std::to_string(call.arguments.size()),
+                expression.span,
+                "input(prompt) reads one signed 32-bit integer.");
+            for (auto& argument : call.arguments) check_expr(*argument);
+            expression.type = types::make_type(TypeKind::Invalid);
+            return expression.type;
+        }
+        const ast::Type prompt_expected = types::make_type(TypeKind::Str);
+        check_expr(*call.arguments[0], &prompt_expected,
+                   diagnostics::type_codes::invalid_argument);
+        return finish_expr(expression, types::make_type(TypeKind::I32),
+                           expected, mismatch_code);
+    }
+
+    if (call.callee == "print") {
+        if (call.arguments.size() != 1) {
+            error(diagnostics::type_codes::invalid_call,
+                diagnostics::Phase::TypeChecking,
+                "function 'print' expects 1 argument, found " +
+                    std::to_string(call.arguments.size()),
+                expression.span,
+                "print accepts one string or i32 value.");
+            for (auto& argument : call.arguments) check_expr(*argument);
+            expression.type = types::make_type(TypeKind::Invalid);
+            return expression.type;
+        }
+        const ast::Type argument_type = check_expr(*call.arguments[0]);
+        if (argument_type.kind != TypeKind::Str &&
+            argument_type.kind != TypeKind::I32) {
+            error(diagnostics::type_codes::invalid_operation,
+                diagnostics::Phase::TypeChecking,
+                "print accepts only 'str' or 'i32', found '" +
+                    types::format_type(argument_type) + "'",
+                call.arguments[0]->span,
+                "Convert the value to a supported printable type.");
+            expression.type = types::make_type(TypeKind::Invalid);
+            return expression.type;
+        }
+        return finish_expr(expression, types::make_type(TypeKind::Unit),
+                           expected, mismatch_code);
+    }
+
     const auto iterator = functions_.find(call.callee);
 
     if (iterator == functions_.end()) {

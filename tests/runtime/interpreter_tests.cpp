@@ -6,6 +6,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <sstream>
 
 namespace {
 
@@ -872,6 +873,40 @@ fn main() -> i32 {
 )", 42, "enum binding pattern runtime");
 }
 
+void test_standard_input_and_output() {
+    const std::string source = R"(
+fn main() -> i32 {
+    let a: i32 = input("Premier nombre : ");
+    let b: i32 = input("Deuxieme nombre : ");
+    let somme: i32 = a + b;
+    print("Somme :");
+    print(somme);
+    return 0;
+}
+)";
+    auto compilation = test_support::compile_source(source);
+    if (compilation.has_errors() || !compilation.program) {
+        print_diagnostics(compilation);
+        fail("standard I/O builtin program must compile");
+    }
+
+    std::istringstream input("19\n23\n");
+    std::ostringstream output;
+    std::streambuf* previous_input = std::cin.rdbuf(input.rdbuf());
+    std::streambuf* previous_output = std::cout.rdbuf(output.rdbuf());
+    const auto result = test_support::run(*compilation.program);
+    std::cin.rdbuf(previous_input);
+    std::cout.rdbuf(previous_output);
+
+    if (!result.ok || result.exit_code != 0) {
+        fail("standard I/O builtin program must execute successfully");
+    }
+    if (output.str() !=
+        "Premier nombre : Deuxieme nombre : Somme :\n42\n") {
+        fail("standard I/O builtin output mismatch: " + output.str());
+    }
+}
+
 void test_contracts() {
     expect_exit(R"(
 fn checked(x: i32) -> i32
@@ -934,6 +969,7 @@ int main() {
     test_structs();
     test_enums_and_match_runtime();
     test_contracts();
+    test_standard_input_and_output();
 
     std::cout << "[PASS] interpreter tests\n";
     return EXIT_SUCCESS;

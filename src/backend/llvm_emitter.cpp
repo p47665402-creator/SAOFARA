@@ -538,7 +538,14 @@ private:
     void emit_runtime_declarations() {
         out_ << "declare i64 @write(i32, ptr, i64)\n";
         out_ << "declare void @exit(i32)\n";
-        out_ << "declare i32 @strcmp(ptr, ptr)\n\n";
+        out_ << "declare i32 @strcmp(ptr, ptr)\n";
+        out_ << "declare i32 @printf(ptr, ...)\n";
+        out_ << "declare i32 @scanf(ptr, ...)\n";
+        out_ << "declare i32 @fflush(ptr)\n\n";
+        string_globals_.emplace_back("sao_fmt_string", "%s\n");
+        string_globals_.emplace_back("sao_fmt_prompt", "%s");
+        string_globals_.emplace_back("sao_fmt_i32", "%d\n");
+        string_globals_.emplace_back("sao_fmt_input_i32", "%d");
     }
 
     void emit_c_string_global(
@@ -1748,6 +1755,53 @@ private:
                 return;
             }
             case InstructionKind::Call: {
+                if (instruction.symbol == "input") {
+                    if (instruction.operands.size() != 1 ||
+                        !instruction.has_result() ||
+                        instruction.type.kind != TypeKind::I32) {
+                        fail("invalid input builtin instruction");
+                        return;
+                    }
+                    const std::string slot = "%io.slot" +
+                        std::to_string(instruction.result);
+                    const std::string scan = "%io.scan" +
+                        std::to_string(instruction.result);
+                    out_ << "  %io.prompt" << instruction.result
+                         << " = call i32 (ptr, ...) @printf(ptr @sao_fmt_prompt, "
+                         << typed_operand(instruction.operands[0], TypeKind::Str)
+                         << ")\n";
+                    out_ << "  call i32 @fflush(ptr null)\n";
+                    out_ << "  " << slot << " = alloca i32\n";
+                    out_ << "  store i32 0, ptr " << slot << "\n";
+                    out_ << "  " << scan
+                         << " = call i32 (ptr, ...) @scanf(ptr @sao_fmt_input_i32, ptr "
+                         << slot << ")\n";
+                    out_ << "  " << reg(instruction.result)
+                         << " = load i32, ptr " << slot << "\n";
+                    operands_[instruction.result] = reg(instruction.result);
+                    return;
+                }
+                if (instruction.symbol == "print") {
+                    if (instruction.operands.size() != 1 ||
+                        instruction.has_result()) {
+                        fail("invalid print builtin instruction");
+                        return;
+                    }
+                    const TypeKind argument_kind =
+                        function.value_type(instruction.operands[0]).kind;
+                    if (argument_kind == TypeKind::Str) {
+                        out_ << "  call i32 (ptr, ...) @printf(ptr @sao_fmt_string, "
+                             << typed_operand(instruction.operands[0], TypeKind::Str)
+                             << ")\n";
+                    } else if (argument_kind == TypeKind::I32) {
+                        out_ << "  call i32 (ptr, ...) @printf(ptr @sao_fmt_i32, "
+                             << typed_operand(instruction.operands[0], TypeKind::I32)
+                             << ")\n";
+                    } else {
+                        fail("print builtin supports only str and i32");
+                    }
+                    return;
+                }
                 const std::string symbol = function_symbol(instruction.symbol);
 
                 if (symbol.empty()) {
