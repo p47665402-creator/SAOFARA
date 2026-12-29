@@ -707,7 +707,7 @@ private:
                         }
 
                         switch (instruction.literal.kind) {
-                            case ast::LiteralValue::Kind::Bool:
+                            case LiteralValue::Kind::Bool:
                                 if (instruction.type.kind != TypeKind::Bool) {
                                     error(
                                         "boolean constant has a non-boolean type",
@@ -716,7 +716,7 @@ private:
                                     );
                                 }
                                 break;
-                            case ast::LiteralValue::Kind::SignedInteger:
+                            case LiteralValue::Kind::SignedInteger:
                                 if (!types::is_signed_integer(instruction.type.kind)) {
                                     error(
                                         "signed integer constant has a non-signed type",
@@ -725,7 +725,7 @@ private:
                                     );
                                 }
                                 break;
-                            case ast::LiteralValue::Kind::UnsignedInteger:
+                            case LiteralValue::Kind::UnsignedInteger:
                                 if (!types::is_unsigned_integer(instruction.type.kind)) {
                                     error(
                                         "unsigned integer constant has a non-unsigned type",
@@ -734,7 +734,7 @@ private:
                                     );
                                 }
                                 break;
-                            case ast::LiteralValue::Kind::Float:
+                            case LiteralValue::Kind::Float:
                                 if (!types::is_float(instruction.type.kind)) {
                                     error(
                                         "floating-point constant has a non-floating type",
@@ -743,7 +743,7 @@ private:
                                     );
                                 }
                                 break;
-                            case ast::LiteralValue::Kind::String:
+                            case LiteralValue::Kind::String:
                                 if (instruction.type.kind != TypeKind::Str) {
                                     error(
                                         "string constant has a non-string type",
@@ -752,7 +752,7 @@ private:
                                     );
                                 }
                                 break;
-                            case ast::LiteralValue::Kind::None:
+                            case LiteralValue::Kind::None:
                                 error(
                                     "constant instruction has no literal value",
                                     instruction.span,
@@ -1243,7 +1243,7 @@ private:
                         }
 
                         if (instruction.literal.kind !=
-                            ast::LiteralValue::Kind::UnsignedInteger) {
+                            LiteralValue::Kind::UnsignedInteger) {
                             error(
                                 "tuple extract has no field index",
                                 instruction.span,
@@ -1393,7 +1393,7 @@ private:
                         if (!instruction.has_result() ||
                             instruction.type.kind != TypeKind::Enum ||
                             instruction.literal.kind !=
-                                ast::LiteralValue::Kind::UnsignedInteger) {
+                                LiteralValue::Kind::UnsignedInteger) {
                             error(
                                 "enum construction has an invalid shape",
                                 instruction.span,
@@ -1471,7 +1471,7 @@ private:
                         if (!instruction.has_result() ||
                             instruction.operands.size() != 1 ||
                             instruction.literal.kind !=
-                                ast::LiteralValue::Kind::UnsignedInteger ||
+                                LiteralValue::Kind::UnsignedInteger ||
                             instruction.symbol.empty()) {
                             error(
                                 "enum payload instruction has an invalid shape",
@@ -1559,7 +1559,7 @@ private:
                         }
 
                         if (instruction.literal.kind !=
-                            ast::LiteralValue::Kind::UnsignedInteger) {
+                            LiteralValue::Kind::UnsignedInteger) {
                             error(
                                 "field instruction has no field index",
                                 instruction.span,
