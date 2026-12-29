@@ -1,7 +1,6 @@
 #ifndef SAOFARA_IR_IR_HPP
 #define SAOFARA_IR_IR_HPP
 
-#include "saofara/lexer/token.hpp"
 #include "saofara/support/source.hpp"
 #include "saofara/types/type.hpp"
 
@@ -85,11 +84,30 @@ struct LiteralValue {
     }
 };
 
+enum class Operator {
+    Invalid,
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Remainder,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+    LogicalAnd,
+    LogicalOr,
+    LogicalNot,
+    Borrow
+};
+
 struct Instruction {
     InstructionKind kind = InstructionKind::Constant;
     Type type{TypeKind::Invalid};
     ValueId result = invalid_value;
-    lexer::TokenType op = lexer::TokenType::Invalid;
+    Operator op = Operator::Invalid;
     LiteralValue literal;
     std::vector<ValueId> operands;
     std::string symbol;
