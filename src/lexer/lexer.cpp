@@ -1,7 +1,6 @@
 
 #include "saofara/lexer/lexer.hpp"
 
-#include <cctype>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -9,6 +8,19 @@
 namespace saofara::lexer {
 
 namespace {
+
+bool is_ascii_alpha(char value) noexcept {
+    return (value >= 'a' && value <= 'z') ||
+           (value >= 'A' && value <= 'Z');
+}
+
+bool is_ascii_digit(char value) noexcept {
+    return value >= '0' && value <= '9';
+}
+
+bool is_ascii_alphanumeric(char value) noexcept {
+    return is_ascii_alpha(value) || is_ascii_digit(value);
+}
 
 std::string unexpected_character_message(unsigned char value) {
     if (value >= 0x20 && value <= 0x7E) {
@@ -192,9 +204,7 @@ Token Lexer::scan_identifier() {
     const SourcePosition start_position = position_;
 
     while (
-        std::isalnum(
-            static_cast<unsigned char>(peek())
-        ) || peek() == '_'
+        is_ascii_alphanumeric(peek()) || peek() == '_'
     ) {
         advance();
     }
@@ -216,9 +226,7 @@ Token Lexer::scan_number() {
     const SourcePosition start_position = position_;
 
     while (
-        std::isdigit(
-            static_cast<unsigned char>(peek())
-        )
+        is_ascii_digit(peek())
     ) {
         advance();
     }
@@ -227,16 +235,12 @@ Token Lexer::scan_number() {
 
     if (
         peek() == '.' &&
-        std::isdigit(
-            static_cast<unsigned char>(peek_next())
-        )
+        is_ascii_digit(peek_next())
     ) {
         advance();
 
         while (
-            std::isdigit(
-                static_cast<unsigned char>(peek())
-            )
+            is_ascii_digit(peek())
         ) {
             advance();
         }
@@ -277,7 +281,10 @@ Token Lexer::scan_string() {
         if (peek() == '\\') {
             advance();
 
-            if (!is_at_end()) {
+            // Leave an escaped line feed for the newline diagnostic below.
+            // Escapes may quote characters, but they cannot continue a string
+            // literal onto another source line.
+            if (!is_at_end() && peek() != '\n') {
                 advance();
             }
         } else {
@@ -330,14 +337,14 @@ Token Lexer::scan_token() {
 
     // Identifiers and keywords.
     if (
-        std::isalpha(static_cast<unsigned char>(current)) ||
+        is_ascii_alpha(current) ||
         current == '_'
     ) {
         return scan_identifier();
     }
 
     // Numeric literals.
-    if (std::isdigit(static_cast<unsigned char>(current))) {
+    if (is_ascii_digit(current)) {
         return scan_number();
     }
 
