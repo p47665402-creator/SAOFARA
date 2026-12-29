@@ -52,6 +52,7 @@ add_library(saofara_sema STATIC
     src/sema/semantic_analyzer_constants.cpp
     src/sema/semantic_analyzer_aggregates.cpp
     src/sema/semantic_analyzer_operators.cpp
+    src/sema/semantic_analyzer_statements.cpp
 )
 
 target_link_libraries(saofara_sema
