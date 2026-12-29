@@ -1805,6 +1805,7 @@ private:
                     out_ << "  " << buffer << " = alloca [128 x i8]\\n";
                     out_ << "  " << token << " = getelementptr inbounds [128 x i8], ptr "
                          << buffer << ", i64 0, i64 0\\n";
+                    out_ << "  store i8 0, ptr " << token << "\\n";
                     out_ << "  " << scan
                          << " = call i32 (ptr, ...) @scanf(ptr @sao_fmt_input_i32, ptr "
                          << token << ")\\n";
