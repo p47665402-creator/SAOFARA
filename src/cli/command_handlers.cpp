@@ -843,6 +843,4 @@ int run_file(const std::string& path) {
     return result.ok ? result.exit_code : 1;
 }
 
-} // namespace
-
 } // namespace saofara::cli::detail
