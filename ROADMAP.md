@@ -257,7 +257,7 @@ Exit criteria:
   implemented behavior and its explicit limitations.
 ### M7. Generics, Traits, Inference and Conversions
 
-Status: in progress. Deterministic local initializer-based type inference is implemented and covered by semantic conformance tests. Generic functions and types, traits, explicit conversions, function values and compile-time evaluation remain planned.
+Status: in progress. Deterministic local initializer-based type inference is implemented and covered by semantic conformance tests. M7 phase 1 is now specified in `GENERIC_FUNCTIONS_SPECIFICATION.md`: generic functions, call-site inference, explicit type arguments and deterministic monomorphization. Parser and compiler implementation remain in progress. Generic types, traits, explicit conversions, function values and compile-time evaluation remain planned.
 
 Goal: support reusable abstractions without weakening static checking.
 
