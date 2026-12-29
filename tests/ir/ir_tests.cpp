@@ -1989,7 +1989,6 @@ fn main() -> i32 {
         lowered.text.find("cast.i32") != std::string::npos,
         "Numeric casts must be represented explicitly in the IR dump."
     );
-}
 
     require_optimizer_preserves(R"(
 fn main() -> i32 {
@@ -2006,6 +2005,7 @@ fn main() -> i32 {
     return converted;
 }
 )", "floating-point cast interpreter and optimized IR parity");
+}
 
 } // namespace
 
