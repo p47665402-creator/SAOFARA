@@ -49,14 +49,30 @@ struct Value {
             case Kind::UnsignedInteger:
             case Kind::Float:
             case Kind::String:
+                return true;
             case Kind::Tuple:
+                for (const auto& element : tuple) {
+                    if (!element.has_valid_payload()) return false;
+                }
+                return true;
             case Kind::Array:
+                for (const auto& element : array) {
+                    if (!element.has_valid_payload()) return false;
+                }
+                return true;
             case Kind::Struct:
+                for (const auto& field : structure) {
+                    if (!field.has_valid_payload()) return false;
+                }
                 return true;
             case Kind::Reference:
                 return reference != nullptr;
             case Kind::Enum:
-                return !enum_name.empty() && !enum_variant.empty();
+                if (enum_name.empty() || enum_variant.empty()) return false;
+                for (const auto& element : enum_payload) {
+                    if (!element.has_valid_payload()) return false;
+                }
+                return true;
         }
         return false;
     }
