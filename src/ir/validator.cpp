@@ -670,11 +670,25 @@ private:
              block_index < function.blocks.size();
              ++block_index) {
             const BasicBlock& block = function.blocks[block_index];
+            bool saw_non_phi_instruction = false;
 
             for (std::size_t instruction_index = 0;
                  instruction_index < block.instructions.size();
                  ++instruction_index) {
                 const Instruction& instruction = block.instructions[instruction_index];
+
+                if (instruction.kind == InstructionKind::Phi) {
+                    if (saw_non_phi_instruction) {
+                        error(
+                            "phi instruction appears after a non-phi instruction",
+                            instruction.span,
+                            "All phi instructions must form a contiguous prefix "
+                            "of their basic block."
+                        );
+                    }
+                } else {
+                    saw_non_phi_instruction = true;
+                }
 
                 for (const ValueId operand : instruction.operands) {
                     check_use(
