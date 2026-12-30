@@ -993,6 +993,7 @@ fn main() -> i32 {
 
 int main() {
     test_interpreter_reuse();
+    test_interpreter_reuse_after_failure();
     test_arithmetic();
     test_contextual_literals();
     test_floating_point();
