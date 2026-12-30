@@ -158,6 +158,10 @@ ast::Type SemanticAnalyzer::resolve_type(
     DepthGuard guard(*this);
 
     if (type.kind == TypeKind::Struct) {
+        if (type.is_type_parameter) {
+            return type;
+        }
+
         if (type.struct_name.empty()) {
             error(
                 diagnostics::type_codes::invalid_operation,

@@ -43,6 +43,7 @@ struct Type {
     std::vector<Type> elements;
     std::vector<std::string> field_names;
     std::string struct_name;
+    bool is_type_parameter = false;
     std::string enum_name;
     std::size_t array_length = 0;
 
@@ -69,6 +70,7 @@ struct Type {
     return left.kind == right.kind &&
            left.array_length == right.array_length &&
            left.struct_name == right.struct_name &&
+           left.is_type_parameter == right.is_type_parameter &&
            left.enum_name == right.enum_name &&
            left.elements == right.elements &&
            left.field_names == right.field_names;

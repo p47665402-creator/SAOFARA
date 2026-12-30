@@ -321,6 +321,12 @@ ast::FunctionDecl Parser::parse_function() {
         );
     }
 
+    const std::size_t type_parameter_scope_size =
+        active_type_parameters_.size();
+    for (const auto& parameter : type_parameters) {
+        active_type_parameters_.push_back(parameter.name);
+    }
+
     consume(
         lexer::TokenType::LeftParen,
         "expected '(' after function name",
@@ -366,6 +372,7 @@ ast::FunctionDecl Parser::parse_function() {
     std::vector<ast::ContractClause> contracts = parse_contracts();
     ast::Block body = parse_block();
     const support::SourceSpan body_span = body.span;
+    active_type_parameters_.resize(type_parameter_scope_size);
 
     ast::FunctionDecl function;
     function.name = name;
@@ -1832,6 +1839,11 @@ ast::Type Parser::parse_type() {
     ast::Type named;
     named.kind = types::TypeKind::Struct;
     named.struct_name = token.lexeme;
+    named.is_type_parameter = std::find(
+        active_type_parameters_.begin(),
+        active_type_parameters_.end(),
+        token.lexeme
+    ) != active_type_parameters_.end();
     named.span = token.span;
     return named;
 }
