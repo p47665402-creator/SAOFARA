@@ -101,6 +101,20 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_value_tests
     )
 
+    # Runtime I/O host contract tests
+    add_executable(saofara_io_host_tests
+        tests/runtime/io_host_tests.cpp
+    )
+
+    target_link_libraries(saofara_io_host_tests
+        PRIVATE saofara_runtime
+    )
+
+    add_test(
+        NAME saofara_io_host_tests
+        COMMAND saofara_io_host_tests
+    )
+
     # Interpreter unit tests
     add_executable(saofara_interpreter_tests
         tests/runtime/interpreter_tests.cpp

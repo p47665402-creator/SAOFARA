@@ -69,6 +69,7 @@ target_link_libraries(saofara_sema
 # Reference runtime library
 add_library(saofara_runtime STATIC
     src/runtime/interpreter.cpp
+    src/runtime/io_host.cpp
 )
 
 target_link_libraries(saofara_runtime

@@ -150,6 +150,12 @@ The implementation reference is
 is [`schema/saofara-protocol-1.0.schema.json`](schema/saofara-protocol-1.0.schema.json).
 Protocol error codes are `SAO-AGENT-001..008`.
 
+The M17.1 branch also contains an internal C++ standard-stream host boundary
+and a process-backed adapter. This is infrastructure only: the reference
+interpreter does not yet route source-program operations through the host, and
+SAOFARA source programs do not yet have `print`, `println` or `read_line`.
+Native-backend I/O is not implemented.
+
 ## Language core (0.1.0)
 
 ```sao
