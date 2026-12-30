@@ -146,7 +146,8 @@ private:
 private:
     const ast::Program& program_;
     std::string source_name_;
-    IoHost* io_host_ = nullptr;\n
+    IoHost* io_host_ = nullptr;
+
     std::vector<GlobalSlot> globals_;
     std::unordered_map<std::string, std::size_t> global_index_;
     std::unordered_map<std::string, const ast::FunctionDecl*> functions_;
