@@ -127,42 +127,6 @@ Compilation compile_source(std::string source, const std::string& path) {
     return saofara::protocol::analyze_source(std::move(source), path);
 }
 
-int dump_tokens(const std::string& path) {
-    std::string source;
-
-    if (!read_file(path, source)) {
-        std::cerr << "error: cannot read '" << path
-                  << "' or source exceeds the 8 MiB limit\n";
-        return 1;
-    }
-
-    saofara::lexer::Lexer lexer(source, path);
-    const auto tokens = lexer.tokenize();
-
-    for (const auto& token : tokens) {
-        std::cout
-            << saofara::lexer::token_type_name(token.type)
-            << ' ' << quote_lexeme(token.lexeme)
-            << ' ' << token.span.start.line
-            << ':' << token.span.start.column
-            << '-' << token.span.end.line
-            << ':' << token.span.end.column
-            << '\n';
-    }
-
-    bool has_error = false;
-
-    for (const auto& diagnostic : lexer.diagnostics()) {
-        if (diagnostic.severity == saofara::diagnostics::Severity::Error) {
-            has_error = true;
-        }
-
-        print_diagnostic(diagnostic);
-    }
-
-    return has_error ? 1 : 0;
-}
-
 int check_file(const std::string& path) {
     std::string source;
 
@@ -213,25 +177,6 @@ int verify_file(const std::string& path) {
     }
 
     return result.ok ? 0 : 1;
-}
-
-int dump_ast(const std::string& path) {
-    std::string source;
-
-    if (!read_file(path, source)) {
-        std::cerr << "error: cannot read '" << path
-                  << "' or source exceeds the 8 MiB limit\n";
-        return 2;
-    }
-
-    Compilation compilation = compile_source(std::move(source), path);
-    print_diagnostics(compilation);
-
-    if (compilation.program) {
-        std::cout << saofara::ast::dump_program(*compilation.program);
-    }
-
-    return compilation.has_errors() ? 1 : 0;
 }
 
 std::optional<saofara::ir::Module> prepare_ir(
@@ -637,7 +582,6 @@ int capabilities_command(const CliOptions& options) {
     );
     return 0;
 }
-
 
 int run_file(const std::string& path) {
     std::string source;
