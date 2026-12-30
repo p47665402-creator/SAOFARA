@@ -172,6 +172,45 @@ fn main() -> i32 {
     }
 }
 
+void test_reference_write_guards() {
+    auto immutable_borrow = test_support::compile_source(R"(
+fn main() -> i32 {
+    let mut original: str = "before";
+    let mut alias: &str = &original;
+    alias = "after";
+    return 0;
+}
+)", "immutable-reference-assignment.sao");
+
+    if (!immutable_borrow.has_errors()) {
+        fail("Immutable reference reassignment must be rejected statically");
+    }
+
+    bool immutable_reassignment_diagnostic = false;
+    for (const auto& diagnostic : immutable_borrow.diagnostics) {
+        if (diagnostic.code == "SAO-OWN-012") {
+            immutable_reassignment_diagnostic = true;
+        }
+    }
+    if (!immutable_reassignment_diagnostic) {
+        print_diagnostics(immutable_borrow);
+        fail("Immutable reference reassignment must report SAO-OWN-012");
+    }
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut original: str = "before";
+    let mut alias: &mut str = &mut original;
+    alias = "after";
+    if original == "after" { return 1; }
+    return 0;
+}
+)",
+        1,
+        "mutable string reference assignment"
+    );
+}
+
 void test_arithmetic() {
     expect_exit(
         "fn main() -> i32 { return 1 + 2 * 3; }",
@@ -994,6 +1033,7 @@ fn main() -> i32 {
 int main() {
     test_interpreter_reuse();
     test_interpreter_reuse_after_failure();
+    test_reference_write_guards();
     test_arithmetic();
     test_contextual_literals();
     test_floating_point();

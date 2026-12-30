@@ -50,6 +50,30 @@ int main() {
     expect(Value::make_reference(std::make_shared<Value>(Value::unit()), false)
                .has_valid_payload(),
            "non-null reference payload");
+
+    Value immutable_target = Value::make_signed(10);
+    Value immutable_reference = Value::make_reference(
+        std::make_shared<Value>(immutable_target), false
+    );
+    expect(!saofara::runtime::assign_through_reference(
+               immutable_reference, Value::make_signed(20)),
+           "immutable references must reject writes");
+    expect(immutable_reference.reference->signed_integer == 10,
+           "rejected immutable writes must not mutate the referent");
+
+    Value mutable_reference = Value::make_reference(
+        std::make_shared<Value>(Value::make_signed(10)), true
+    );
+    expect(saofara::runtime::assign_through_reference(
+               mutable_reference, Value::make_signed(20)),
+           "mutable references must permit writes");
+    expect(mutable_reference.reference->signed_integer == 20,
+           "mutable writes must update the referent");
+
+    Value null_reference = Value::make_reference(nullptr, true);
+    expect(!saofara::runtime::assign_through_reference(
+               null_reference, Value::make_signed(30)),
+           "null references must reject writes");
     expect(!Value::make_enum("", "Some", {}).has_valid_payload(),
            "enum without a type name must be rejected");
     expect(!Value::make_enum("Option", "", {}).has_valid_payload(),

@@ -1239,8 +1239,16 @@ void Interpreter::assign_variable(
     support::SourceSpan span
 ) {
     if (const auto cell = lookup_local_cell(name)) {
-        if (cell->kind == Value::Kind::Reference && cell->reference) {
-            *cell->reference = value;
+        if (cell->kind == Value::Kind::Reference) {
+            if (!assign_through_reference(*cell, value)) {
+                fail(
+                    diagnostics::ownership_codes::invalid_borrow,
+                    "write through an invalid or immutable reference",
+                    span,
+                    "Only a live mutable reference may be used to modify its "
+                    "referent."
+                );
+            }
         } else {
             *cell = value;
         }
