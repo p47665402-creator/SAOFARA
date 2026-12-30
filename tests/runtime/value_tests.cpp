@@ -3,13 +3,11 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
-#include <string>
-#include <vector>
 
 namespace {
 void expect(bool condition, const char* message) {
     if (!condition) {
-        std::cerr << "[FAIL] " << message << '\\n';
+        std::cerr << "[FAIL] " << message << '\n';
         std::exit(EXIT_FAILURE);
     }
 }
@@ -43,6 +41,6 @@ int main() {
     invalid_kind.kind = static_cast<Value::Kind>(255);
     expect(!invalid_kind.has_valid_payload(), "unknown value tag must be rejected");
 
-    std::cout << "[PASS] runtime value payload tests\\n";
+    std::cout << "[PASS] runtime value payload tests\n";
     return EXIT_SUCCESS;
 }
