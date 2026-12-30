@@ -178,6 +178,22 @@ struct Value {
     }
 };
 
+// Write through a reference only when its ownership contract permits it.
+// A false result leaves both the reference cell and its target unchanged.
+[[nodiscard]] inline bool assign_through_reference(
+    Value& reference_value,
+    const Value& assigned_value
+) {
+    if (reference_value.kind != Value::Kind::Reference ||
+        !reference_value.reference ||
+        !reference_value.mutable_reference) {
+        return false;
+    }
+
+    *reference_value.reference = assigned_value;
+    return true;
+}
+
 [[nodiscard]] inline Value dereference(Value value) {
     // References are shared-owned and may be assembled into cycles by runtime
     // clients. Detect a repeated target and leave the cyclic reference intact;
