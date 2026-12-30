@@ -190,6 +190,23 @@ void expect_invalid(
     }
 }
 
+void test_generic_templates_are_not_lowered() {
+    const LoweredProgram program = lower_valid(R"(
+fn identity<T>(value: T) -> T {
+    return value;
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)", "generic templates excluded from IR");
+
+    require(program.module.find_function("main") != nullptr,
+            "Ordinary functions must still be lowered.");
+    require(program.module.find_function("identity") == nullptr,
+            "Uninstantiated generic templates must not be emitted into SAO-IR.");
+}
+
 void test_straight_line_and_calls() {
     const LoweredProgram program = lower_valid(R"(
 fn add(a: i32, b: i32) -> i32 {
@@ -2045,6 +2062,7 @@ fn main() -> i32 {
 } // namespace
 
 int main() {
+    test_generic_templates_are_not_lowered();
     test_straight_line_and_calls();
     test_if_phi();
     test_while_phi();
