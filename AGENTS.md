@@ -236,8 +236,8 @@ ctest --test-dir build-asan --output-on-failure
 
 ## Runtime I/O boundary (M17.1)
 
-The M17.1 branch adds an internal C++ `IoHost` contract and `StdioIoHost`
-adapter. These are not source-language I/O features. The current reference
+The M17.1 work merged in PR #74 adds an internal C++ `IoHost` contract and
+`StdioIoHost` adapter. These are not source-language I/O features. The current reference
 interpreter is not yet wired to the host; do not claim interpreter-level I/O
 integration, `print`, `println`,
 `read_line`, a native I/O ABI, or native-backend I/O. Adapter tests do not
