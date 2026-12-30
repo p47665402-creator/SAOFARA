@@ -2,10 +2,12 @@
 
 #include "saofara/cli/options.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
+#include "saofara/ir/ir.hpp"
 #include "saofara/protocol/compiler.hpp"
 #include "saofara/protocol/json.hpp"
 
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,6 +33,12 @@ void emit_machine_error(
     std::string_view operation,
     std::string_view code,
     std::string_view message
+);
+
+std::optional<saofara::ir::Module> prepare_ir(
+    const std::string& path,
+    bool optimize,
+    int& exit_code
 );
 
 int dump_tokens(const std::string& path);
