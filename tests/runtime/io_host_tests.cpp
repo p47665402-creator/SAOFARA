@@ -1,5 +1,6 @@
 #include "saofara/runtime/io_host.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
