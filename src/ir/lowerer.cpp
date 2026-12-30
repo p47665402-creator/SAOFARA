@@ -144,7 +144,11 @@ Lowerer::Lowerer(const ast::Program& program)
     }
 
     for (const auto& function_declaration : program_.functions) {
-        functions_.emplace(function_declaration.name, &function_declaration);
+        // Generic declarations are templates, not executable IR functions.
+        // They become ordinary functions only after semantic specialization.
+        if (function_declaration.type_parameters.empty()) {
+            functions_.emplace(function_declaration.name, &function_declaration);
+        }
     }
 }
 
@@ -152,6 +156,11 @@ LoweringResult Lowerer::lower() {
     global_initializer_name_ = unique_global_initializer_name();
 
     for (const auto& declaration : program_.functions) {
+        // Never leak unresolved type parameters into SAO-IR. The M7
+        // specialization pass will emit concrete instances in a later stage.
+        if (!declaration.type_parameters.empty()) {
+            continue;
+        }
         lower_function(declaration);
     }
 
