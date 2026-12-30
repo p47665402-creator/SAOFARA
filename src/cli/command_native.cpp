@@ -80,7 +80,7 @@ int emit_native_file(
 ) {
     int exit_code = 0;
     std::optional<saofara::ir::Module> module =
-        prepare_ir(path, true, exit_code);
+        prepare_native_ir(path, exit_code);
 
     if (!module) {
         return exit_code;
@@ -105,7 +105,7 @@ int run_native_file(
 ) {
     int exit_code = 0;
     std::optional<saofara::ir::Module> module =
-        prepare_ir(path, true, exit_code);
+        prepare_native_ir(path, exit_code);
 
     if (!module) {
         return exit_code;
