@@ -48,6 +48,13 @@ int main() {
     expect(!Value::make_enum("Option", "", {}).has_valid_payload(),
            "enum without a variant name must be rejected");
 
+    Value deeply_nested = Value::make_signed(1);
+    for (int depth = 0; depth < 2048; ++depth) {
+        deeply_nested = Value::make_tuple({std::move(deeply_nested)});
+    }
+    expect(deeply_nested.has_valid_payload(),
+           "deep aggregate validation must use bounded native stack space");
+
     auto invalid_kind = Value::unit();
     invalid_kind.kind = static_cast<Value::Kind>(255);
     expect(!invalid_kind.has_valid_payload(), "unknown value tag must be rejected");
