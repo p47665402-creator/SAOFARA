@@ -2,7 +2,27 @@
 
 Status: active
 Baseline: SAOFARA 0.1.0
-Last updated: 2026-12-29
+Last updated: 2026-12-30
+
+## Engineering Workstream A — Architecture and Design
+
+This workstream tracks internal architecture and build-system refactoring. Its
+completion does not imply that the language milestones M1–M16 are complete.
+
+| ID | Scope | Status | Evidence |
+| --- | --- | --- | --- |
+| A1 | Decouple SAO-IR from AST and lexer token types | Done | PRs #33–#34 |
+| A2 | Modularize semantic analysis by responsibility | Done | PRs #35–#36, #52–#53, #61 |
+| A3 | Decouple the LLVM backend interface from sandbox implementation details | Done | PR #37 |
+| A4 | Split CLI parsing, dispatch, diagnostics, frontend, machine and native commands | Done | PRs #40, #55–#60 |
+| A5 | Separate Windows and Unix sandbox implementations | Done | PRs #42–#43 |
+| A6 | Modularize CMake options, targets and test registration; audit target dependencies and configuration gates | Done | PR #51; reviewed against the seven-job CI matrix |
+
+A2 keeps the SemanticAnalyzer class interface centralized while its method
+implementations are separated into dedicated translation units. A6 is validated
+by the configured Linux, Windows/MSVC, LLVM, warnings-as-errors, sanitizer and
+fuzzing CI jobs. Android/Termux is not a dedicated CI runner and is not claimed
+as independently validated by this workstream.
 
 ## 1. How To Read This Roadmap
 
