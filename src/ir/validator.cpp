@@ -1,6 +1,7 @@
 #include "saofara/ir/validator.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
 #include <map>
 #include <optional>
