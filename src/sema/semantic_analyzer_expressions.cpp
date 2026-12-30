@@ -6,9 +6,6 @@ namespace saofara::sema {
 
 using types::TypeKind;
 
-
-namespace saofara::sema {
-
 ast::Type SemanticAnalyzer::check_expr(
     ast::Expr& expression,
     const ast::Type* expected,
