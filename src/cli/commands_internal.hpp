@@ -1,16 +1,28 @@
 #pragma once
 
 #include "saofara/cli/options.hpp"
+#include "saofara/diagnostics/diagnostic.hpp"
+#include "saofara/protocol/compiler.hpp"
+#include "saofara/protocol/json.hpp"
 
 #include <iosfwd>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace saofara::cli::detail {
 
 void print_usage(std::ostream& output);
 [[nodiscard]] bool llvm_backend_available() noexcept;
 [[nodiscard]] bool is_machine_diagnostics(const Options& options);
+void emit_json_value(const saofara::protocol::json::Value& value, bool pretty);
+void emit_diagnostic_stream(
+    const std::vector<saofara::diagnostics::Diagnostic>& diagnostics,
+    std::string_view request_id
+);
+std::string quote_lexeme(std::string_view text);
+void print_diagnostic(const saofara::diagnostics::Diagnostic& diagnostic);
+void print_diagnostics(const saofara::protocol::Analysis& compilation);
 
 void emit_machine_error(
     const Options& options,
