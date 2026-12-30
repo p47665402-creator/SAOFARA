@@ -178,6 +178,11 @@ void test_normal_exit_and_timeout() {
 }
 
 void test_memory_limit() {
+#if defined(__APPLE__)
+    // macOS has no enforceable RLIMIT_AS equivalent.
+    std::cout << "[sandbox] address-space limit test skipped on macOS\n";
+    return;
+#endif
     if (address_sanitized) {
         std::cout << "[sandbox] memory limit test skipped under ASan\n";
         return;

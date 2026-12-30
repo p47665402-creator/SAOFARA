@@ -133,6 +133,9 @@ int apply_resource_limits(const SandboxPolicy& policy) {
         }
     }
 
+#if !defined(__APPLE__)
+    // macOS does not implement RLIMIT_AS or RLIMIT_NPROC as usable limits.
+    // Skip them instead of aborting every sandboxed child with EINVAL.
     if (policy.memory_limit_bytes > 0) {
         const rlim_t bytes = static_cast<rlim_t>(
             std::min<std::uint64_t>(
@@ -157,6 +160,7 @@ int apply_resource_limits(const SandboxPolicy& policy) {
             return errno;
         }
     }
+#endif
 
     if (policy.file_descriptor_limit > 0) {
         const rlim_t descriptors =
