@@ -686,9 +686,11 @@ execution wherever a backend supports the feature.
 
 ### M17.1. Runtime I/O boundary and standard streams
 
-Status: design contract added in `IO_SPECIFICATION.md`; source-level I/O is not
-implemented. The first implementation slice is the host-independent runtime
-I/O boundary, deterministic interpreter injection and native ABI adapter.
+Status: partial. The internal `IoHost` contract, `StdioIoHost` adapter,
+bounded write helper and deterministic adapter tests are implemented on the
+M17.1 work branch. Interpreter integration, independent-host interpreter tests
+and the versioned native ABI adapter remain unimplemented. No source-level I/O
+API is advertised.
 
 Exit criteria:
 
