@@ -321,8 +321,18 @@ ast::FunctionDecl Parser::parse_function() {
         );
     }
 
-    const std::size_t type_parameter_scope_size =
-        active_type_parameters_.size();
+    struct TypeParameterScope {
+        std::vector<std::string>& active;
+        std::size_t original_size;
+
+        explicit TypeParameterScope(std::vector<std::string>& names)
+            : active(names), original_size(names.size()) {}
+
+        ~TypeParameterScope() {
+            active.resize(original_size);
+        }
+    } type_parameter_scope(active_type_parameters_);
+
     for (const auto& parameter : type_parameters) {
         active_type_parameters_.push_back(parameter.name);
     }
@@ -372,7 +382,6 @@ ast::FunctionDecl Parser::parse_function() {
     std::vector<ast::ContractClause> contracts = parse_contracts();
     ast::Block body = parse_block();
     const support::SourceSpan body_span = body.span;
-    active_type_parameters_.resize(type_parameter_scope_size);
 
     ast::FunctionDecl function;
     function.name = name;
