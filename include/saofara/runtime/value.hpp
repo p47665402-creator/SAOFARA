@@ -39,6 +39,44 @@ struct Value {
     std::string enum_variant;
     std::vector<Value> enum_payload;
 
+    // Validate payload requirements that are determined by the runtime tag.
+    // Aggregate element counts remain the responsibility of typed construction.
+    [[nodiscard]] bool has_valid_payload() const noexcept {
+        switch (kind) {
+            case Kind::Unit:
+            case Kind::Bool:
+            case Kind::SignedInteger:
+            case Kind::UnsignedInteger:
+            case Kind::Float:
+            case Kind::String:
+                return true;
+            case Kind::Tuple:
+                for (const auto& element : tuple) {
+                    if (!element.has_valid_payload()) return false;
+                }
+                return true;
+            case Kind::Array:
+                for (const auto& element : array) {
+                    if (!element.has_valid_payload()) return false;
+                }
+                return true;
+            case Kind::Struct:
+                for (const auto& field : structure) {
+                    if (!field.has_valid_payload()) return false;
+                }
+                return true;
+            case Kind::Reference:
+                return reference != nullptr;
+            case Kind::Enum:
+                if (enum_name.empty() || enum_variant.empty()) return false;
+                for (const auto& element : enum_payload) {
+                    if (!element.has_valid_payload()) return false;
+                }
+                return true;
+        }
+        return false;
+    }
+
     [[nodiscard]] static Value unit() {
         return Value{};
     }

@@ -87,6 +87,20 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         COMMAND saofara_float_conversion_tests
     )
 
+    # Runtime value invariant tests
+    add_executable(saofara_value_tests
+        tests/runtime/value_tests.cpp
+    )
+
+    target_link_libraries(saofara_value_tests
+        PRIVATE saofara_runtime
+    )
+
+    add_test(
+        NAME saofara_value_tests
+        COMMAND saofara_value_tests
+    )
+
     # Interpreter unit tests
     add_executable(saofara_interpreter_tests
         tests/runtime/interpreter_tests.cpp
