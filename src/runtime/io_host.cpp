@@ -16,7 +16,17 @@ StdioIoHost::StdioIoHost(
 IoReadResult StdioIoHost::read_line(std::size_t max_bytes) {
     max_bytes = std::min(max_bytes, max_io_line_bytes);
     std::string line;
-    line.reserve(max_bytes < 4096 ? max_bytes : 4096);
+    line.reserve(max_bytes < 4096 ? max_bytes + 1 : 4096);
+
+    const auto discard_remainder = [this] {
+        while (input_.good()) {
+            const int discarded = input_.get();
+            if (discarded == std::char_traits<char>::eof() ||
+                discarded == '\n') {
+                break;
+            }
+        }
+    };
 
     while (true) {
         const int next = input_.get();
@@ -24,10 +34,17 @@ IoReadResult StdioIoHost::read_line(std::size_t max_bytes) {
             if (input_.bad()) {
                 return {IoStatus::Error, {}, "standard input read failed"};
             }
-            if (!line.empty()) {
-                return {IoStatus::Success, std::move(line), {}};
+            if (!line.empty() && line.back() == '\r') {
+                // A carriage return is a terminator only when followed by LF.
+                // At EOF it is ordinary payload and counts against the limit.
             }
-            return {IoStatus::EndOfFile, {}, {}};
+            if (line.empty()) {
+                return {IoStatus::EndOfFile, {}, {}};
+            }
+            if (line.size() > max_bytes) {
+                return {IoStatus::Error, {}, "input line exceeds configured limit"};
+            }
+            return {IoStatus::Success, std::move(line), {}};
         }
 
         const char byte = static_cast<char>(next);
@@ -35,20 +52,19 @@ IoReadResult StdioIoHost::read_line(std::size_t max_bytes) {
             if (!line.empty() && line.back() == '\r') {
                 line.pop_back();
             }
+            if (line.size() > max_bytes) {
+                return {IoStatus::Error, {}, "input line exceeds configured limit"};
+            }
             return {IoStatus::Success, std::move(line), {}};
         }
 
-        if (line.size() >= max_bytes) {
-            while (input_.good()) {
-                const int discarded = input_.get();
-                if (discarded == std::char_traits<char>::eof() ||
-                    discarded == '\n') {
-                    break;
-                }
-            }
+        line.push_back(byte);
+        // Permit one extra byte while awaiting LF so an exact-limit payload
+        // followed by CRLF is accepted. Any other excess is rejected.
+        if (line.size() > max_bytes + 1) {
+            discard_remainder();
             return {IoStatus::Error, {}, "input line exceeds configured limit"};
         }
-        line.push_back(byte);
     }
 }
 
