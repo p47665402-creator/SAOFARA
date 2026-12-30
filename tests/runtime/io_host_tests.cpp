@@ -71,6 +71,17 @@ void test_read_semantics() {
     MemoryHost too_long("abcd\n");
     require(too_long.read_line(3).status == IoStatus::Error,
         "oversized line reports an error");
+
+    MemoryHost failed_input("data");
+    failed_input.read_error_ = true;
+    require(failed_input.read_line(64).status == IoStatus::Error,
+        "read errors are distinct from EOF");
+
+    MemoryHost invalid_input(std::string("\\xFF", 1));
+    const auto invalid_line = invalid_input.read_line(64);
+    require(invalid_line.status == IoStatus::Success &&
+            !is_valid_utf8(invalid_line.line),
+        "invalid input bytes are detected before becoming language text");
 }
 
 void test_write_all() {
@@ -88,6 +99,22 @@ void test_write_all() {
     } zero_host;
     require(write_all(zero_host, IoStream::Stdout, "x").status == IoStatus::Error,
         "zero-byte write cannot spin forever");
+
+    MemoryHost ordered;
+    require(write_all(ordered, IoStream::Stdout, "one").status == IoStatus::Success &&
+            write_all(ordered, IoStream::Stdout, "two").status == IoStatus::Success &&
+            ordered.stdout_ == "onetwo",
+        "repeated writes preserve per-stream call order");
+
+    class InvalidCountHost final : public IoHost {
+        IoReadResult read_line(std::size_t) override { return {}; }
+        IoWriteResult write(IoStream, std::string_view bytes) override {
+            return {IoStatus::Success, bytes.size() + 1, {}};
+        }
+    } invalid_count_host;
+    require(write_all(invalid_count_host, IoStream::Stdout, "x").status ==
+                IoStatus::Error,
+        "invalid host byte counts are rejected");
 
     MemoryHost failed;
     failed.write_error_ = true;
@@ -118,6 +145,13 @@ void test_stdio_adapter() {
         "stdio adapter returns unterminated final line");
     require(host.read_line(32).status == IoStatus::EndOfFile,
         "stdio adapter reports EOF");
+
+    std::istringstream oversized_input("12345\\n");
+    std::ostringstream oversized_output;
+    std::ostringstream oversized_error;
+    StdioIoHost bounded(oversized_input, oversized_output, oversized_error);
+    require(bounded.read_line(4).status == IoStatus::Error,
+        "stdio adapter enforces the input line limit");
     require(write_all(host, IoStream::Stdout, "out").status == IoStatus::Success,
         "stdio stdout write succeeds");
     require(write_all(host, IoStream::Stderr, "err").status == IoStatus::Success,
