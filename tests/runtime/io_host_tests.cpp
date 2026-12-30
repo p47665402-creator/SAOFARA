@@ -77,7 +77,7 @@ void test_read_semantics() {
     require(failed_input.read_line(64).status == IoStatus::Error,
         "read errors are distinct from EOF");
 
-    MemoryHost invalid_input(std::string("\\xFF", 1));
+    MemoryHost invalid_input(std::string("\xFF", 1));
     const auto invalid_line = invalid_input.read_line(64);
     require(invalid_line.status == IoStatus::Success &&
             !is_valid_utf8(invalid_line.line),
@@ -146,7 +146,7 @@ void test_stdio_adapter() {
     require(host.read_line(32).status == IoStatus::EndOfFile,
         "stdio adapter reports EOF");
 
-    std::istringstream oversized_input("12345\\n");
+    std::istringstream oversized_input("12345\n");
     std::ostringstream oversized_output;
     std::ostringstream oversized_error;
     StdioIoHost bounded(oversized_input, oversized_output, oversized_error);
