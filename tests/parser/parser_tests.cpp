@@ -1,6 +1,7 @@
 #include "../support/test_support.hpp"
 
 #include "saofara/ast/ast.hpp"
+#include "saofara/ast/ast_printer.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/lexer/token.hpp"
 #include "saofara/support/limits.hpp"
@@ -37,6 +38,54 @@ void test_empty_program() {
     require(compilation.program.has_value(), "Empty program must produce an AST.");
     require(compilation.program->functions.empty(), "No functions expected.");
     require(compilation.program->globals.empty(), "No globals expected.");
+}
+
+void test_generic_function_signature_syntax() {
+    const std::string source = R"(
+fn identity<T>(value: T) -> T {
+    return value;
+}
+
+fn pair<A, B>(first: A, second: B) -> A {
+    return first;
+}
+)";
+    saofara::lexer::Lexer lexer(source, "generic-functions.sao");
+    auto tokens = lexer.tokenize();
+    require(lexer.diagnostics().empty(),
+            "Generic function signatures must tokenize without diagnostics.");
+
+    saofara::parser::Parser parser(std::move(tokens), "generic-functions.sao");
+    auto parsed = parser.parse();
+    require(parsed.has_value(),
+            "Generic function signatures must produce an AST.");
+    require(parser.diagnostics().empty(),
+            "Generic function signatures must parse without diagnostics.");
+    require(parsed->functions.size() == 2,
+            "Both generic function declarations must be retained.");
+
+    const FunctionDecl& identity = parsed->functions[0];
+    require(identity.type_parameters.size() == 1,
+            "identity must retain one generic type parameter.");
+    require(identity.type_parameters[0].name == "T",
+            "identity type parameter name mismatch.");
+    require(identity.parameters[0].type.name == "T" ||
+            identity.parameters[0].type.kind ==
+                saofara::types::TypeKind::Named,
+            "identity parameter type must retain its generic type name.");
+
+    const FunctionDecl& pair = parsed->functions[1];
+    require(pair.type_parameters.size() == 2,
+            "pair must retain both generic type parameters.");
+    require(pair.type_parameters[0].name == "A" &&
+            pair.type_parameters[1].name == "B",
+            "Generic type parameter order must be preserved.");
+
+    const std::string printed = saofara::ast::dump_program(*parsed);
+    require(printed.find("fn identity<T>(") != std::string::npos,
+            "AST printer must preserve generic function syntax.");
+    require(printed.find("fn pair<A, B>(") != std::string::npos,
+            "AST printer must preserve multiple generic parameters.");
 }
 
 void test_function_signature() {
@@ -758,6 +807,7 @@ int main() {
     test_empty_program();
     test_postfix_numeric_cast_syntax();
     test_function_signature();
+    test_generic_function_signature_syntax();
     test_globals_and_calls();
     test_expression_precedence();
     test_control_flow_ast();
