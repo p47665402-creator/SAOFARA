@@ -12,6 +12,8 @@ namespace saofara::runtime {
 enum class IoStatus { Success, EndOfFile, Error };
 enum class IoStream { Stdout, Stderr };
 
+inline constexpr std::size_t max_io_line_bytes = 1024U * 1024U;
+
 struct IoReadResult {
     IoStatus status = IoStatus::Error;
     std::string line;

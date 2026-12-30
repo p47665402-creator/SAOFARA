@@ -38,8 +38,11 @@ ScopeExit(Cleanup) -> ScopeExit<Cleanup>;
 } // namespace
 
 Interpreter::Interpreter(const ast::Program& program, std::string source_name)
-    : Interpreter(program, std::move(source_name), *static_cast<IoHost*>(nullptr)) {
-    io_host_ = nullptr;
+    : program_(program),
+      source_name_(std::move(source_name)) {
+    for (const auto& function : program_.functions) {
+        functions_.emplace(function.name, &function);
+    }
 }
 
 Interpreter::Interpreter(

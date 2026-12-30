@@ -5,6 +5,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace {
 using namespace saofara::runtime;
@@ -79,8 +80,6 @@ void test_write_all() {
         "partial writes are retried until complete");
     require(host.stdout_ == "abcde", "partial writes preserve byte order");
 
-    MemoryHost zero;
-    zero.write_error_ = false;
     class ZeroHost final : public IoHost {
         IoReadResult read_line(std::size_t) override { return {}; }
         IoWriteResult write(IoStream, std::string_view) override {
