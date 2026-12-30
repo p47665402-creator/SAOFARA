@@ -1,0 +1,48 @@
+#include "saofara/runtime/value.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+void expect(bool condition, const char* message) {
+    if (!condition) {
+        std::cerr << "[FAIL] " << message << '\\n';
+        std::exit(EXIT_FAILURE);
+    }
+}
+}
+
+int main() {
+    using saofara::runtime::Value;
+
+    expect(Value::unit().has_valid_payload(), "unit payload");
+    expect(Value::make_bool(true).has_valid_payload(), "boolean payload");
+    expect(Value::make_signed(-7).has_valid_payload(), "signed integer payload");
+    expect(Value::make_unsigned(7).has_valid_payload(), "unsigned integer payload");
+    expect(Value::make_float(1.5).has_valid_payload(), "float payload");
+    expect(Value::make_string("saofara").has_valid_payload(), "string payload");
+    expect(Value::make_tuple({Value::make_signed(1)}).has_valid_payload(), "tuple payload");
+    expect(Value::make_array({Value::make_signed(1)}).has_valid_payload(), "array payload");
+    expect(Value::make_struct({Value::make_signed(1)}).has_valid_payload(), "struct payload");
+    expect(Value::make_enum("Option", "Some", {Value::make_signed(1)}).has_valid_payload(), "enum payload");
+
+    expect(!Value::make_reference(nullptr, false).has_valid_payload(),
+           "null reference must be rejected");
+    expect(Value::make_reference(std::make_shared<Value>(Value::unit()), false)
+               .has_valid_payload(),
+           "non-null reference payload");
+    expect(!Value::make_enum("", "Some", {}).has_valid_payload(),
+           "enum without a type name must be rejected");
+    expect(!Value::make_enum("Option", "", {}).has_valid_payload(),
+           "enum without a variant name must be rejected");
+
+    auto invalid_kind = Value::unit();
+    invalid_kind.kind = static_cast<Value::Kind>(255);
+    expect(!invalid_kind.has_valid_payload(), "unknown value tag must be rejected");
+
+    std::cout << "[PASS] runtime value payload tests\\n";
+    return EXIT_SUCCESS;
+}
