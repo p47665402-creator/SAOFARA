@@ -1,6 +1,8 @@
 #include "saofara/runtime/io_host.hpp"
 
+#include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 namespace saofara::runtime {
@@ -12,6 +14,7 @@ StdioIoHost::StdioIoHost(
 ) : input_(input), output_(output), error_(error) {}
 
 IoReadResult StdioIoHost::read_line(std::size_t max_bytes) {
+    max_bytes = std::min(max_bytes, max_io_line_bytes);
     std::string line;
     line.reserve(max_bytes < 4096 ? max_bytes : 4096);
 
@@ -56,6 +59,10 @@ IoWriteResult StdioIoHost::write(
     std::ostream& output = stream == IoStream::Stdout ? output_ : error_;
     if (bytes.empty()) {
         return {IoStatus::Success, 0, {}};
+    }
+    if (bytes.size() > static_cast<std::size_t>(
+            std::numeric_limits<std::streamsize>::max())) {
+        return {IoStatus::Error, 0, "standard stream write is too large"};
     }
     output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     if (!output) {
