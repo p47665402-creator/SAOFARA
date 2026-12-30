@@ -580,7 +580,6 @@ private:
              block_index < function.blocks.size();
              ++block_index) {
             const BasicBlock& block = function.blocks[block_index];
-            bool saw_non_phi_instruction = false;
 
             for (std::size_t instruction_index = 0;
                  instruction_index < block.instructions.size();
@@ -671,6 +670,7 @@ private:
              block_index < function.blocks.size();
              ++block_index) {
             const BasicBlock& block = function.blocks[block_index];
+            bool saw_non_phi_instruction = false;
 
             for (std::size_t instruction_index = 0;
                  instruction_index < block.instructions.size();
