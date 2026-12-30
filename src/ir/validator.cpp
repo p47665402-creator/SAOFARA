@@ -1,7 +1,6 @@
 #include "saofara/ir/validator.hpp"
 
 #include <algorithm>
-#include <cstddef>
 #include <iterator>
 #include <map>
 #include <optional>
@@ -581,6 +580,7 @@ private:
              block_index < function.blocks.size();
              ++block_index) {
             const BasicBlock& block = function.blocks[block_index];
+            bool saw_non_phi_instruction = false;
 
             for (std::size_t instruction_index = 0;
                  instruction_index < block.instructions.size();
@@ -678,13 +678,7 @@ private:
                 const Instruction& instruction = block.instructions[instruction_index];
 
                 if (instruction.kind == InstructionKind::Phi) {
-                    if (std::any_of(
-                            block.instructions.begin(),
-                            block.instructions.begin() +
-                                static_cast<std::ptrdiff_t>(instruction_index),
-                            [](const Instruction& previous) {
-                                return previous.kind != InstructionKind::Phi;
-                            })) {
+                    if (saw_non_phi_instruction) {
                         error(
                             "phi instruction appears after a non-phi instruction",
                             instruction.span,
@@ -692,6 +686,8 @@ private:
                             "of their basic block."
                         );
                     }
+                } else {
+                    saw_non_phi_instruction = true;
                 }
 
                 for (const ValueId operand : instruction.operands) {
