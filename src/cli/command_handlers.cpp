@@ -15,6 +15,7 @@
 #include "saofara/protocol/json.hpp"
 #include "saofara/protocol/transport.hpp"
 #include "saofara/runtime/interpreter.hpp"
+#include "saofara/runtime/io_host.hpp"
 #include "saofara/support/limits.hpp"
 #include "saofara/verify/verifier.hpp"
 
@@ -246,7 +247,8 @@ int run_file(const std::string& path) {
         return 1;
     }
 
-    saofara::runtime::Interpreter interpreter(*compilation.program, path);
+    saofara::runtime::StdioIoHost io_host(std::cin, std::cout, std::cerr);
+    saofara::runtime::Interpreter interpreter(*compilation.program, path, io_host);
     saofara::runtime::Interpreter::Result result = interpreter.run();
 
     for (const auto& diagnostic : result.diagnostics) {

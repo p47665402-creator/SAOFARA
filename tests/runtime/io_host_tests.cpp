@@ -1,0 +1,138 @@
+#include "saofara/runtime/io_host.hpp"
+
+#include <cstdlib>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <string_view>
+
+namespace {
+using namespace saofara::runtime;
+
+void require(bool condition, std::string_view message) {
+    if (!condition) {
+        std::cerr << "[FAIL] " << message << '\n';
+        std::exit(EXIT_FAILURE);
+    }
+}
+
+class MemoryHost final : public IoHost {
+public:
+    explicit MemoryHost(std::string input = {}, std::size_t chunk = 0)
+        : input_(std::move(input)), chunk_(chunk) {}
+
+    IoReadResult read_line(std::size_t max_bytes) override {
+        if (read_error_) return {IoStatus::Error, {}, "injected read failure"};
+        if (position_ == input_.size()) return {IoStatus::EndOfFile, {}, {}};
+        std::string line;
+        while (position_ < input_.size() && input_[position_] != '\n') {
+            if (line.size() == max_bytes) {
+                while (position_ < input_.size() && input_[position_] != '\n') ++position_;
+                if (position_ < input_.size()) ++position_;
+                return {IoStatus::Error, {}, "line limit"};
+            }
+            line.push_back(input_[position_++]);
+        }
+        if (position_ < input_.size()) ++position_;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        return {IoStatus::Success, std::move(line), {}};
+    }
+
+    IoWriteResult write(IoStream stream, std::string_view bytes) override {
+        if (write_error_) return {IoStatus::Error, 0, "injected write failure"};
+        const std::size_t count = chunk_ == 0 || chunk_ > bytes.size()
+            ? bytes.size() : chunk_;
+        (stream == IoStream::Stdout ? stdout_ : stderr_).append(bytes.data(), count);
+        return {IoStatus::Success, count, {}};
+    }
+
+    std::string stdout_;
+    std::string stderr_;
+    bool read_error_ = false;
+    bool write_error_ = false;
+
+private:
+    std::string input_;
+    std::size_t position_ = 0;
+    std::size_t chunk_ = 0;
+};
+
+void test_read_semantics() {
+    MemoryHost host("\nlast-without-newline\r\n");
+    const auto empty = host.read_line(64);
+    require(empty.status == IoStatus::Success && empty.line.empty(),
+        "empty line is data, not EOF");
+    const auto final = host.read_line(64);
+    require(final.status == IoStatus::Success && final.line == "last-without-newline",
+        "final line and CRLF normalization");
+    require(host.read_line(64).status == IoStatus::EndOfFile, "EOF is distinct");
+
+    MemoryHost too_long("abcd\n");
+    require(too_long.read_line(3).status == IoStatus::Error,
+        "oversized line reports an error");
+}
+
+void test_write_all() {
+    MemoryHost host({}, 2);
+    const auto result = write_all(host, IoStream::Stdout, "abcde");
+    require(result.status == IoStatus::Success && result.bytes_written == 5,
+        "partial writes are retried until complete");
+    require(host.stdout_ == "abcde", "partial writes preserve byte order");
+
+    MemoryHost zero;
+    zero.write_error_ = false;
+    class ZeroHost final : public IoHost {
+        IoReadResult read_line(std::size_t) override { return {}; }
+        IoWriteResult write(IoStream, std::string_view) override {
+            return {IoStatus::Success, 0, {}};
+        }
+    } zero_host;
+    require(write_all(zero_host, IoStream::Stdout, "x").status == IoStatus::Error,
+        "zero-byte write cannot spin forever");
+
+    MemoryHost failed;
+    failed.write_error_ = true;
+    require(write_all(failed, IoStream::Stderr, "x").status == IoStatus::Error,
+        "write errors propagate");
+}
+
+void test_utf8() {
+    require(is_valid_utf8("plain ASCII"), "ASCII is valid UTF-8");
+    require(is_valid_utf8("\xC3\xA9"), "two-byte UTF-8 is valid");
+    require(is_valid_utf8("\xF0\x9F\x8C\x8D"), "four-byte UTF-8 is valid");
+    require(!is_valid_utf8("\xC0\xAF"), "overlong encodings are rejected");
+    require(!is_valid_utf8("\xED\xA0\x80"), "surrogates are rejected");
+    require(!is_valid_utf8("\xF4\x90\x80\x80"), "out-of-range code points are rejected");
+    require(!is_valid_utf8("\xE2\x82"), "truncated sequences are rejected");
+}
+
+void test_stdio_adapter() {
+    std::istringstream input("first\r\nsecond");
+    std::ostringstream output;
+    std::ostringstream error;
+    StdioIoHost host(input, output, error);
+    const auto first = host.read_line(32);
+    const auto second = host.read_line(32);
+    require(first.status == IoStatus::Success && first.line == "first",
+        "stdio adapter strips CRLF");
+    require(second.status == IoStatus::Success && second.line == "second",
+        "stdio adapter returns unterminated final line");
+    require(host.read_line(32).status == IoStatus::EndOfFile,
+        "stdio adapter reports EOF");
+    require(write_all(host, IoStream::Stdout, "out").status == IoStatus::Success,
+        "stdio stdout write succeeds");
+    require(write_all(host, IoStream::Stderr, "err").status == IoStatus::Success,
+        "stdio stderr write succeeds");
+    require(output.str() == "out" && error.str() == "err",
+        "stdio streams remain separate");
+}
+}
+
+int main() {
+    test_read_semantics();
+    test_write_all();
+    test_utf8();
+    test_stdio_adapter();
+    std::cout << "[PASS] runtime I/O host tests\n";
+    return EXIT_SUCCESS;
+}

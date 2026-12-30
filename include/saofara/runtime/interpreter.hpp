@@ -4,6 +4,7 @@
 #include "saofara/ast/ast.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/runtime/value.hpp"
+#include "saofara/runtime/io_host.hpp"
 #include "saofara/types/numeric.hpp"
 
 #include <cstddef>
@@ -24,6 +25,11 @@ public:
     };
 
     Interpreter(const ast::Program& program, std::string source_name);
+    Interpreter(
+        const ast::Program& program,
+        std::string source_name,
+        IoHost& io_host
+    );
 
     [[nodiscard]] Result run();
 
@@ -140,7 +146,7 @@ private:
 private:
     const ast::Program& program_;
     std::string source_name_;
-
+    IoHost* io_host_ = nullptr;\n
     std::vector<GlobalSlot> globals_;
     std::unordered_map<std::string, std::size_t> global_index_;
     std::unordered_map<std::string, const ast::FunctionDecl*> functions_;
