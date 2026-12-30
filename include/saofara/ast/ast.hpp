@@ -320,10 +320,16 @@ struct ContractClause {
     ExprPtr condition;
 };
 
+struct TypeParameter {
+    std::string name;
+    SourceSpan span{};
+};
+
 struct FunctionDecl {
     std::string name;
     SourceSpan name_span;
     SourceSpan span;
+    std::vector<TypeParameter> type_parameters;
     std::vector<Parameter> parameters;
     Type return_type{TypeKind::Unit};
     bool has_explicit_return_type = false;
