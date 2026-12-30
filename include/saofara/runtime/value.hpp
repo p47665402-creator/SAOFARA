@@ -41,40 +41,55 @@ struct Value {
 
     // Validate payload requirements that are determined by the runtime tag.
     // Aggregate element counts remain the responsibility of typed construction.
-    [[nodiscard]] bool has_valid_payload() const noexcept {
-        switch (kind) {
-            case Kind::Unit:
-            case Kind::Bool:
-            case Kind::SignedInteger:
-            case Kind::UnsignedInteger:
-            case Kind::Float:
-            case Kind::String:
-                return true;
-            case Kind::Tuple:
-                for (const auto& element : tuple) {
-                    if (!element.has_valid_payload()) return false;
-                }
-                return true;
-            case Kind::Array:
-                for (const auto& element : array) {
-                    if (!element.has_valid_payload()) return false;
-                }
-                return true;
-            case Kind::Struct:
-                for (const auto& field : structure) {
-                    if (!field.has_valid_payload()) return false;
-                }
-                return true;
-            case Kind::Reference:
-                return reference != nullptr;
-            case Kind::Enum:
-                if (enum_name.empty() || enum_variant.empty()) return false;
-                for (const auto& element : enum_payload) {
-                    if (!element.has_valid_payload()) return false;
-                }
-                return true;
+    [[nodiscard]] bool has_valid_payload() const {
+        // Use an explicit worklist so deeply nested aggregate values cannot
+        // exhaust the native call stack during invariant validation.
+        std::vector<const Value*> pending{this};
+
+        while (!pending.empty()) {
+            const Value& value = *pending.back();
+            pending.pop_back();
+
+            switch (value.kind) {
+                case Kind::Unit:
+                case Kind::Bool:
+                case Kind::SignedInteger:
+                case Kind::UnsignedInteger:
+                case Kind::Float:
+                case Kind::String:
+                    break;
+                case Kind::Tuple:
+                    for (const auto& element : value.tuple) {
+                        pending.push_back(&element);
+                    }
+                    break;
+                case Kind::Array:
+                    for (const auto& element : value.array) {
+                        pending.push_back(&element);
+                    }
+                    break;
+                case Kind::Struct:
+                    for (const auto& field : value.structure) {
+                        pending.push_back(&field);
+                    }
+                    break;
+                case Kind::Reference:
+                    if (!value.reference) return false;
+                    break;
+                case Kind::Enum:
+                    if (value.enum_name.empty() || value.enum_variant.empty()) {
+                        return false;
+                    }
+                    for (const auto& element : value.enum_payload) {
+                        pending.push_back(&element);
+                    }
+                    break;
+                default:
+                    return false;
+            }
         }
-        return false;
+
+        return true;
     }
 
     [[nodiscard]] static Value unit() {
