@@ -153,7 +153,7 @@ void test_stdio_adapter() {
     require(bounded.read_line(4).status == IoStatus::Error,
         "stdio adapter enforces the input line limit");
 
-    std::istringstream exact_crlf_input("1234\\r\\n");
+    std::istringstream exact_crlf_input("1234\r\n");
     std::ostringstream exact_crlf_output;
     std::ostringstream exact_crlf_error;
     StdioIoHost exact_crlf(exact_crlf_input, exact_crlf_output, exact_crlf_error);
@@ -162,7 +162,7 @@ void test_stdio_adapter() {
             exact_crlf_line.line == "1234",
         "CRLF terminator does not consume the payload byte limit");
 
-    std::istringstream zero_limit_input("\\r\\n");
+    std::istringstream zero_limit_input("\r\n");
     std::ostringstream zero_limit_output;
     std::ostringstream zero_limit_error;
     StdioIoHost zero_limit(zero_limit_input, zero_limit_output, zero_limit_error);
@@ -171,7 +171,7 @@ void test_stdio_adapter() {
             zero_limit_line.line.empty(),
         "empty CRLF line is valid with a zero-byte payload limit");
 
-    std::istringstream zero_limit_data("x\\n");
+    std::istringstream zero_limit_data("x\n");
     std::ostringstream zero_limit_data_output;
     std::ostringstream zero_limit_data_error;
     StdioIoHost zero_limit_bounded(
