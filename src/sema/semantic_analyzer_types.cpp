@@ -462,6 +462,10 @@ void SemanticAnalyzer::validate_declared_type(
     support::SourceSpan span,
     bool allow_aggregate
 ) {
+    if (type.kind == TypeKind::Struct && type.is_type_parameter) {
+        return;
+    }
+
     if (!types::is_aggregate(type.kind)) {
         return;
     }

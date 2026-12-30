@@ -1027,6 +1027,32 @@ void test_return_errors() {
     );
 }
 
+void test_generic_parameter_validation() {
+    expect_valid(R"(
+fn identity<T>(value: T) -> T {
+    return value;
+}
+
+fn main() -> i32 {
+    return 0;
+}
+)", "unique generic type parameter");
+
+    expect_error(
+        "fn identity<T, T>(value: T) -> T { return value; } "
+        "fn main() -> i32 { return 0; }",
+        "SAO-GEN-001",
+        "duplicate generic type parameter"
+    );
+
+    expect_error(
+        "fn identity<T>(value: U) -> T { return value; } "
+        "fn main() -> i32 { return 0; }",
+        "SAO-TYPE-002",
+        "undeclared generic type name"
+    );
+}
+
 void test_entry_point_errors() {
     expect_error(
         "fn main(value: i32) -> i32 { return value; }",
@@ -1203,6 +1229,7 @@ int main() {
     test_struct_errors();
     test_return_errors();
     test_entry_point_errors();
+    test_generic_parameter_validation();
 
     std::cout << "[PASS] semantic tests\n";
     return EXIT_SUCCESS;
