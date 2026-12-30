@@ -23,7 +23,7 @@ int emit_llvm_file(const std::string& path) {
         saofara::backend::emit_llvm(*module);
 
     if (!emitted.ok) {
-        std::cerr << "error: " << emitted.error << '\\n';
+        std::cerr << "error: " << emitted.error << '\n';
         return 1;
     }
 
@@ -50,7 +50,7 @@ int emit_native_file(
         : saofara::backend::emit_executable(*module, output_path, error);
 
     if (!ok) {
-        std::cerr << "error: " << error << '\\n';
+        std::cerr << "error: " << error << '\n';
         return 1;
     }
 
@@ -75,13 +75,13 @@ int run_native_file(
         saofara::backend::run_native(*module, execution);
 
     if (!result.ok) {
-        std::cerr << "error: " << result.error << '\\n';
+        std::cerr << "error: " << result.error << '\n';
         return 1;
     }
 
     if (result.sandbox_degraded &&
         sandbox_mode == saofara::backend::SandboxMode::BestEffort) {
-        std::cerr << "warning: native sandbox isolation is degraded\\n";
+        std::cerr << "warning: native sandbox isolation is degraded\n";
     }
 
     return result.exit_code;
