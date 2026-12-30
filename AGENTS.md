@@ -238,8 +238,8 @@ ctest --test-dir build-asan --output-on-failure
 
 The M17.1 branch adds an internal C++ `IoHost` contract and `StdioIoHost`
 adapter. These are not source-language I/O features. The current reference
-interpreter stores an injected host but does not yet consume it during
-execution; do not claim interpreter-level I/O integration, `print`, `println`,
+interpreter is not yet wired to the host; do not claim interpreter-level I/O
+integration, `print`, `println`,
 `read_line`, a native I/O ABI, or native-backend I/O. Adapter tests do not
 replace the required interpreter reuse tests with independent host instances.
 See `IO_SPECIFICATION.md` for the completion gates.
