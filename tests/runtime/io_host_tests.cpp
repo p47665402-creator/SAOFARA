@@ -27,15 +27,23 @@ public:
         if (position_ == input_.size()) return {IoStatus::EndOfFile, {}, {}};
         std::string line;
         while (position_ < input_.size() && input_[position_] != '\n') {
-            if (line.size() == max_bytes) {
-                while (position_ < input_.size() && input_[position_] != '\n') ++position_;
+            if (line.size() > max_bytes) {
+                while (position_ < input_.size() && input_[position_] != '\n') {
+                    ++position_;
+                }
                 if (position_ < input_.size()) ++position_;
                 return {IoStatus::Error, {}, "line limit"};
             }
             line.push_back(input_[position_++]);
         }
-        if (position_ < input_.size()) ++position_;
-        if (!line.empty() && line.back() == '\r') line.pop_back();
+        const bool terminated = position_ < input_.size();
+        if (terminated) ++position_;
+        if (terminated && !line.empty() && line.back() == '\r') {
+            line.pop_back();
+        }
+        if (line.size() > max_bytes) {
+            return {IoStatus::Error, {}, "line limit"};
+        }
         return {IoStatus::Success, std::move(line), {}};
     }
 
@@ -71,6 +79,11 @@ void test_read_semantics() {
     MemoryHost too_long("abcd\n");
     require(too_long.read_line(3).status == IoStatus::Error,
         "oversized line reports an error");
+
+    MemoryHost exact_crlf("1234\r\n");
+    const auto exact_line = exact_crlf.read_line(4);
+    require(exact_line.status == IoStatus::Success && exact_line.line == "1234",
+        "in-memory host accepts CRLF at the exact payload limit");
 
     MemoryHost failed_input("data");
     failed_input.read_error_ = true;
