@@ -56,7 +56,8 @@ int dump_ast(const std::string& path) {
         return 2;
     }
 
-    Compilation compilation = compile_source(std::move(source), path);
+    saofara::protocol::Analysis compilation =
+        compile_source(std::move(source), path);
     print_diagnostics(compilation);
 
     if (compilation.program) {
