@@ -788,6 +788,72 @@ fn main() -> i32 {
 void test_invalid_modules() {
     {
         saofara::ir::Module module;
+        module.source_name = "phi-after-instruction.sao";
+
+        saofara::ir::Function function;
+        function.name = "main";
+        function.return_type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        const auto entry = function.add_block("entry");
+        const auto merge = function.add_block("merge");
+        const auto incoming_value = function.add_value(
+            saofara::types::make_type(saofara::types::TypeKind::I32)
+        );
+        const auto intervening_value = function.add_value(
+            saofara::types::make_type(saofara::types::TypeKind::I32)
+        );
+        const auto merged_value = function.add_value(
+            saofara::types::make_type(saofara::types::TypeKind::I32)
+        );
+
+        saofara::ir::Instruction incoming_constant;
+        incoming_constant.kind = saofara::ir::InstructionKind::Constant;
+        incoming_constant.type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        incoming_constant.result = incoming_value;
+        incoming_constant.literal.kind =
+            saofara::ir::LiteralValue::Kind::SignedInteger;
+        incoming_constant.literal.signed_integer = 7;
+        function.blocks[entry].instructions.push_back(
+            std::move(incoming_constant)
+        );
+        function.blocks[entry].terminator.kind =
+            saofara::ir::TerminatorKind::Branch;
+        function.blocks[entry].terminator.target = merge;
+
+        saofara::ir::Instruction intervening_constant;
+        intervening_constant.kind = saofara::ir::InstructionKind::Constant;
+        intervening_constant.type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        intervening_constant.result = intervening_value;
+        intervening_constant.literal.kind =
+            saofara::ir::LiteralValue::Kind::SignedInteger;
+        intervening_constant.literal.signed_integer = 9;
+        function.blocks[merge].instructions.push_back(
+            std::move(intervening_constant)
+        );
+
+        saofara::ir::Instruction phi;
+        phi.kind = saofara::ir::InstructionKind::Phi;
+        phi.type = saofara::types::make_type(
+            saofara::types::TypeKind::I32
+        );
+        phi.result = merged_value;
+        phi.incoming.push_back({incoming_value, entry});
+        function.blocks[merge].instructions.push_back(std::move(phi));
+        function.blocks[merge].terminator.kind =
+            saofara::ir::TerminatorKind::Return;
+        function.blocks[merge].terminator.value = merged_value;
+
+        module.functions.push_back(std::move(function));
+        expect_invalid(std::move(module), "phi after non-phi instruction");
+    }
+
+    {
+        saofara::ir::Module module;
         module.source_name = "missing-terminator.sao";
 
         saofara::ir::Function function;
