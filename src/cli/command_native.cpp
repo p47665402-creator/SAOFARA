@@ -4,7 +4,9 @@
 #include "saofara/backend/sandbox.hpp"
 #ifdef SAOFARA_HAS_LLVM_BACKEND
 #include "saofara/backend/llvm_backend.hpp"
-#include "saofara/ir/module.hpp"
+#include "saofara/ir/ir.hpp"
+#include "saofara/protocol/compiler.hpp"
+#include "saofara/diagnostics/diagnostic.hpp"
 
 #include <iostream>
 #include <optional>
