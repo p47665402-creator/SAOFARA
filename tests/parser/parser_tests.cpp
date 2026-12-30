@@ -1,6 +1,7 @@
 #include "../support/test_support.hpp"
 
 #include "saofara/ast/ast.hpp"
+#include "saofara/ast/ast_printer.hpp"
 #include "saofara/diagnostics/diagnostic.hpp"
 #include "saofara/lexer/token.hpp"
 #include "saofara/support/limits.hpp"
@@ -80,6 +81,11 @@ fn pair<A, B>(first: A, second: B) -> A {
             pair.type_parameters[1].name == "B",
             "Generic type parameter order must be preserved.");
 
+    const std::string printed = saofara::ast::dump_program(*parsed);
+    require(printed.find("fn identity<T>(") != std::string::npos,
+            "AST printer must preserve generic function syntax.");
+    require(printed.find("fn pair<A, B>(") != std::string::npos,
+            "AST printer must preserve multiple generic parameters.");
 }
 
 void test_function_signature() {
