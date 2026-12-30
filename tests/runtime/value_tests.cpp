@@ -27,6 +27,17 @@ int main() {
     expect(Value::make_struct({Value::make_signed(1)}).has_valid_payload(), "struct payload");
     expect(Value::make_enum("Option", "Some", {Value::make_signed(1)}).has_valid_payload(), "enum payload");
 
+    auto invalid_nested = Value::unit();
+    invalid_nested.kind = static_cast<Value::Kind>(255);
+    expect(!Value::make_tuple({invalid_nested}).has_valid_payload(),
+           "tuple must reject invalid nested values");
+    expect(!Value::make_array({invalid_nested}).has_valid_payload(),
+           "array must reject invalid nested values");
+    expect(!Value::make_struct({invalid_nested}).has_valid_payload(),
+           "struct must reject invalid nested values");
+    expect(!Value::make_enum("Option", "Some", {invalid_nested}).has_valid_payload(),
+           "enum payload must reject invalid nested values");
+
     expect(!Value::make_reference(nullptr, false).has_valid_payload(),
            "null reference must be rejected");
     expect(Value::make_reference(std::make_shared<Value>(Value::unit()), false)
