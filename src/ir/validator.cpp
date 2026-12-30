@@ -676,6 +676,23 @@ private:
                  ++instruction_index) {
                 const Instruction& instruction = block.instructions[instruction_index];
 
+                if (instruction.kind == InstructionKind::Phi) {
+                    if (std::any_of(
+                            block.instructions.begin(),
+                            block.instructions.begin() +
+                                static_cast<std::ptrdiff_t>(instruction_index),
+                            [](const Instruction& previous) {
+                                return previous.kind != InstructionKind::Phi;
+                            })) {
+                        error(
+                            "phi instruction appears after a non-phi instruction",
+                            instruction.span,
+                            "All phi instructions must form a contiguous prefix "
+                            "of their basic block."
+                        );
+                    }
+                }
+
                 for (const ValueId operand : instruction.operands) {
                     check_use(
                         operand,
