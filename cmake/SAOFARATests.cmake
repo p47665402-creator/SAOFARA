@@ -509,6 +509,17 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
         )
 
         add_test(
+            NAME saofara_cli_run_json
+            COMMAND ${CMAKE_COMMAND}
+                -DSAOFARA=$<TARGET_FILE:saofara>
+                "-DARGS=run;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao;--diagnostics-format=json;--request-id=req-run-cli"
+                -DEXPECTED=42
+                "-DPATTERNS=req-run-cli;executed;runtime_ok;exit_code;42"
+                "-DFORBIDDEN=0x"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+        )
+
+        add_test(
             NAME saofara_cli_inspect
             COMMAND ${CMAKE_COMMAND}
                 -DSAOFARA=$<TARGET_FILE:saofara>
