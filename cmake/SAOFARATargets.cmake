@@ -5,6 +5,7 @@ add_library(saofara_cli STATIC
     src/cli/commands.cpp
     src/cli/command_handlers.cpp
     src/cli/command_frontend.cpp
+    src/cli/command_machine.cpp
     src/cli/command_diagnostics.cpp
     src/cli/command_native.cpp
 )
