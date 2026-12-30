@@ -69,9 +69,9 @@ fn pair<A, B>(first: A, second: B) -> A {
             "identity must retain one generic type parameter.");
     require(identity.type_parameters[0].name == "T",
             "identity type parameter name mismatch.");
-    require(identity.parameters[0].type.name == "T" ||
-            identity.parameters[0].type.kind ==
-                saofara::types::TypeKind::Named,
+    require(identity.parameters[0].type.kind ==
+                saofara::types::TypeKind::Struct &&
+            identity.parameters[0].type.struct_name == "T",
             "identity parameter type must retain its generic type name.");
 
     const FunctionDecl& pair = parsed->functions[1];
