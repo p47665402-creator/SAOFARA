@@ -50,6 +50,27 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build-msvc -C Debug --output-on-failure
 
+  macos:
+    name: Build and test (macOS)
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Configure project
+        run: >-
+          cmake -S . -B build-macos
+          -DSAOFARA_BUILD_TESTS=ON
+          -DSAOFARA_ENABLE_LLVM=OFF
+
+      - name: Build project
+        run: cmake --build build-macos --parallel 2
+
+      - name: Run tests
+        run: ctest --test-dir build-macos --output-on-failure
+
   warnings-as-errors:
     name: Warnings as errors
     runs-on: ubuntu-latest
