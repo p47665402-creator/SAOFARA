@@ -156,6 +156,27 @@ void SemanticAnalyzer::check_global(
 }
 
 void SemanticAnalyzer::check_function(ast::FunctionDecl& function) {
+    std::vector<std::string> declared_type_parameters;
+    for (const ast::TypeParameter& parameter : function.type_parameters) {
+        if (std::find(
+                declared_type_parameters.begin(),
+                declared_type_parameters.end(),
+                parameter.name
+            ) != declared_type_parameters.end()) {
+            error(
+                diagnostics::generic_codes::duplicate_type_parameter,
+                diagnostics::Phase::Semantic,
+                "duplicate generic type parameter '" + parameter.name +
+                    "' in function '" + function.name + "'",
+                parameter.span,
+                "Every generic type parameter name must be unique within "
+                "its function declaration. Rename or remove the duplicate."
+            );
+            continue;
+        }
+        declared_type_parameters.push_back(parameter.name);
+    }
+
     resolve_declared_type(function.return_type, function.name_span, true);
 
     for (auto& parameter : function.parameters) {
