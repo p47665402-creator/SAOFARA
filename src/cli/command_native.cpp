@@ -13,6 +13,8 @@
 
 namespace saofara::cli::detail {
 
+using Compilation = saofara::protocol::Analysis;
+
 namespace {
 
 std::optional<saofara::ir::Module> prepare_native_ir(
@@ -22,7 +24,7 @@ std::optional<saofara::ir::Module> prepare_native_ir(
     std::string source;
     if (!read_file(path, source)) {
         std::cerr << "error: cannot read '" << path
-                  << "' or source exceeds the 8 MiB limit\\n";
+                  << "' or source exceeds the 8 MiB limit\n";
         exit_code = 2;
         return std::nullopt;
     }
@@ -53,7 +55,7 @@ std::optional<saofara::ir::Module> prepare_native_ir(
 int emit_llvm_file(const std::string& path) {
     int exit_code = 0;
     std::optional<saofara::ir::Module> module =
-        prepare_ir(path, true, exit_code);
+        prepare_native_ir(path, exit_code);
 
     if (!module) {
         return exit_code;
