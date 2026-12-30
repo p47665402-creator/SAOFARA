@@ -37,7 +37,7 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
     )
 
     target_link_libraries(saofara_parser_tests
-        PRIVATE saofara_runtime
+        PRIVATE saofara_runtime saofara_ast_printer
     )
 
     add_test(

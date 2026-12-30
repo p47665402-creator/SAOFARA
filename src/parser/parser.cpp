@@ -303,6 +303,24 @@ ast::FunctionDecl Parser::parse_function() {
     const std::string name = parse_identifier("function name");
     const lexer::Token name_token = previous();
 
+    std::vector<ast::TypeParameter> type_parameters;
+    if (match(lexer::TokenType::Less)) {
+        do {
+            const std::string parameter_name =
+                parse_identifier("generic type parameter");
+            const lexer::Token parameter_token = previous();
+            type_parameters.push_back(ast::TypeParameter{
+                parameter_name, parameter_token.span
+            });
+        } while (match(lexer::TokenType::Comma));
+
+        consume(
+            lexer::TokenType::Greater,
+            "expected '>' after generic type parameters",
+            "Close the generic type parameter list with '>'."
+        );
+    }
+
     consume(
         lexer::TokenType::LeftParen,
         "expected '(' after function name",
@@ -352,6 +370,7 @@ ast::FunctionDecl Parser::parse_function() {
     ast::FunctionDecl function;
     function.name = name;
     function.name_span = name_token.span;
+    function.type_parameters = std::move(type_parameters);
     function.span = support::SourceSpan{
         function_token.span.start,
         body_span.end

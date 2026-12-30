@@ -103,7 +103,19 @@ private:
     }
 
     void print_function(const FunctionDecl& function) {
-        std::string header = "fn " + function.name + "(";
+        std::string header = "fn " + function.name;
+        if (!function.type_parameters.empty()) {
+            header += "<";
+            for (std::size_t index = 0;
+                 index < function.type_parameters.size(); ++index) {
+                if (index > 0) {
+                    header += ", ";
+                }
+                header += function.type_parameters[index].name;
+            }
+            header += ">";
+        }
+        header += "(";
 
         for (std::size_t index = 0; index < function.parameters.size(); ++index) {
             if (index > 0) {
