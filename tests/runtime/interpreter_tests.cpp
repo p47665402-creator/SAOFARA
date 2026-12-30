@@ -100,6 +100,41 @@ void expect_runtime_error(
     }
 }
 
+void test_interpreter_reuse() {
+    auto compilation = test_support::compile_source(R"(
+let mut counter: i32 = 0;
+fn main() -> i32 {
+    counter = counter + 1;
+    return counter;
+}
+)", "interpreter-reuse.sao");
+
+    if (compilation.has_errors() || !compilation.program) {
+        print_diagnostics(compilation);
+        fail("Expected reusable interpreter program to compile");
+    }
+
+    saofara::runtime::Interpreter interpreter(
+        *compilation.program,
+        "interpreter-reuse.sao"
+    );
+
+    const auto first = interpreter.run();
+    const auto second = interpreter.run();
+
+    if (!first.ok || !second.ok) {
+        fail("Repeated interpreter runs should both succeed");
+    }
+
+    if (first.exit_code != 1 || second.exit_code != 1) {
+        fail(
+            "Repeated interpreter runs must reset globals; expected 1 and 1, got " +
+            std::to_string(first.exit_code) + " and " +
+            std::to_string(second.exit_code)
+        );
+    }
+}
+
 void test_arithmetic() {
     expect_exit(
         "fn main() -> i32 { return 1 + 2 * 3; }",
@@ -920,6 +955,7 @@ fn main() -> i32 {
 } // namespace
 
 int main() {
+    test_interpreter_reuse();
     test_arithmetic();
     test_contextual_literals();
     test_floating_point();
