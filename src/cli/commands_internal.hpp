@@ -13,6 +13,8 @@
 namespace saofara::cli::detail {
 
 void print_usage(std::ostream& output);
+bool read_file(const std::string& path, std::string& contents);
+saofara::protocol::Analysis compile_source(std::string source, const std::string& path);
 [[nodiscard]] bool llvm_backend_available() noexcept;
 [[nodiscard]] bool is_machine_diagnostics(const Options& options);
 void emit_json_value(const saofara::protocol::json::Value& value, bool pretty);
