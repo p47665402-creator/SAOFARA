@@ -45,19 +45,6 @@ Interpreter::Interpreter(const ast::Program& program, std::string source_name)
     }
 }
 
-Interpreter::Interpreter(
-    const ast::Program& program,
-    std::string source_name,
-    IoHost& io_host
-)
-    : program_(program),
-      source_name_(std::move(source_name)),
-      io_host_(&io_host) {
-    for (const auto& function : program_.functions) {
-        functions_.emplace(function.name, &function);
-    }
-}
-
 Interpreter::Result Interpreter::run() {
     steps_ = 0;
     call_depth_ = 0;
