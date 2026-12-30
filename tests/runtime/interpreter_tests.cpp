@@ -141,7 +141,8 @@ let mut counter: i32 = 0;
 fn main() -> i32 {
     counter = counter + 1;
     if counter == 1 {
-        return 1 / 0;
+        let zero: i32 = 0;
+        return 1 / zero;
     }
     return counter;
 }
