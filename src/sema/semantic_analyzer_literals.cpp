@@ -2,9 +2,9 @@
 
 #include "saofara/support/string_literal.hpp"
 
-#include <charconv>
 #include <cmath>
-#include <system_error>
+#include <locale>
+#include <sstream>
 #include <variant>
 
 namespace saofara::sema {
@@ -56,11 +56,11 @@ ast::Type SemanticAnalyzer::check_float_literal(
     }
 
     double value = 0.0;
-    const char* begin = literal.lexeme.data();
-    const char* end = literal.lexeme.data() + literal.lexeme.size();
-    const auto parsed = std::from_chars(begin, end, value);
+    std::istringstream input(literal.lexeme);
+    input.imbue(std::locale::classic());
+    input >> std::noskipws >> value;
 
-    if (parsed.ec != std::errc{} || parsed.ptr != end) {
+    if (input.fail() || input.peek() != std::char_traits<char>::eof()) {
         error(
             diagnostics::type_codes::literal_out_of_range,
             diagnostics::Phase::TypeChecking,
