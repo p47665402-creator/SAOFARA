@@ -1,5 +1,6 @@
 #include "saofara/runtime/io_host.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
@@ -133,6 +134,28 @@ void test_write_all() {
     failed.write_error_ = true;
     require(write_all(failed, IoStream::Stderr, "x").status == IoStatus::Error,
         "write errors propagate");
+
+    class PartialThenFailHost final : public IoHost {
+    public:
+        IoReadResult read_line(std::size_t) override { return {}; }
+        IoWriteResult write(IoStream, std::string_view bytes) override {
+            if (calls_++ == 0) {
+                const std::size_t count = std::min<std::size_t>(2, bytes.size());
+                output_.append(bytes.data(), count);
+                return {IoStatus::Success, count, {}};
+            }
+            return {IoStatus::Error, 0, "injected failure after partial write"};
+        }
+        std::string output_;
+    private:
+        std::size_t calls_ = 0;
+    } partial_failure;
+    const auto partial_result = write_all(
+        partial_failure, IoStream::Stdout, "abcd");
+    require(partial_result.status == IoStatus::Error &&
+            partial_result.bytes_written == 2 &&
+            partial_failure.output_ == "ab",
+        "write_all reports the committed prefix when a later write fails");
 }
 
 void test_utf8() {
@@ -198,6 +221,16 @@ void test_stdio_adapter() {
         "stdio stderr write succeeds");
     require(output.str() == "out" && error.str() == "err",
         "stdio streams remain separate");
+
+    std::istringstream failed_output_input;
+    std::ostringstream failed_output;
+    std::ostringstream failed_error;
+    failed_output.setstate(std::ios::badbit);
+    StdioIoHost failing_output(
+        failed_output_input, failed_output, failed_error);
+    const auto failed_write = failing_output.write(IoStream::Stdout, "x");
+    require(failed_write.status == IoStatus::Error,
+        "stdio adapter reports an already-failed output stream");
 }
 }
 
