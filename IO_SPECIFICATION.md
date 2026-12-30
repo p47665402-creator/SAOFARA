@@ -165,12 +165,11 @@ effect of standard stream operations.
 ## 9. Implementation status and completion gates
 
 Status: the internal C++ host interface (`IoHost`), process-backed adapter
-(`StdioIoHost`) and bounded write helper exist on the M17.1 branch. The current
-tests exercise these adapters directly. The injected `Interpreter` dependency
-is not yet consumed by evaluation, and interpreter-reuse tests with independent
-hosts are not yet present. Therefore interpreter-level I/O integration is
-incomplete. No source-level I/O function, native I/O ABI or standard-library
-I/O module is claimed implemented.
+(`StdioIoHost`), bounded write helper and deterministic adapter tests exist on
+the M17.1 work branch. The interpreter is not yet wired to this host, and
+interpreter-reuse tests with independent hosts are not yet present. The native
+ABI adapter is also not implemented. Therefore M17.1 remains incomplete. No
+source-level I/O function or standard-library I/O module is claimed implemented.
 
 M17.1 implementation is complete only when:
 
