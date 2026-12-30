@@ -40,6 +40,13 @@ int main() {
 
     expect(!Value::make_reference(nullptr, false).has_valid_payload(),
            "null reference must be rejected");
+
+    auto cyclic_target = std::make_shared<Value>();
+    *cyclic_target = Value::make_reference(cyclic_target, false);
+    const Value cyclic_result = saofara::runtime::dereference(*cyclic_target);
+    expect(cyclic_result.kind == Value::Kind::Reference,
+           "cyclic reference chains must terminate without fabricating a value");
+    cyclic_target->reference.reset();
     expect(Value::make_reference(std::make_shared<Value>(Value::unit()), false)
                .has_valid_payload(),
            "non-null reference payload");
