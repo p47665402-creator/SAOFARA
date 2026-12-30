@@ -71,8 +71,9 @@ fn pair<A, B>(first: A, second: B) -> A {
             "identity type parameter name mismatch.");
     require(identity.parameters[0].type.kind ==
                 saofara::types::TypeKind::Struct &&
-            identity.parameters[0].type.struct_name == "T",
-            "identity parameter type must retain its generic type name.");
+            identity.parameters[0].type.struct_name == "T" &&
+            identity.parameters[0].type.is_type_parameter,
+            "identity parameter type must be marked as a generic type parameter.");
 
     const FunctionDecl& pair = parsed->functions[1];
     require(pair.type_parameters.size() == 2,
@@ -80,6 +81,9 @@ fn pair<A, B>(first: A, second: B) -> A {
     require(pair.type_parameters[0].name == "A" &&
             pair.type_parameters[1].name == "B",
             "Generic type parameter order must be preserved.");
+    require(pair.parameters[0].type.is_type_parameter &&
+            pair.parameters[1].type.is_type_parameter,
+            "Each generic parameter type must retain its distinct marker.");
 
     const std::string printed = saofara::ast::dump_program(*parsed);
     require(printed.find("fn identity<T>(") != std::string::npos,
