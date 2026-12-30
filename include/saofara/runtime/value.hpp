@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -178,7 +179,16 @@ struct Value {
 };
 
 [[nodiscard]] inline Value dereference(Value value) {
+    // References are shared-owned and may be assembled into cycles by runtime
+    // clients. Detect a repeated target and leave the cyclic reference intact;
+    // downstream type checks then reject the invalid value instead of hanging.
+    std::unordered_set<const Value*> visited;
+
     while (value.kind == Value::Kind::Reference && value.reference) {
+        if (!visited.insert(value.reference.get()).second) {
+            return value;
+        }
+
         value = *value.reference;
     }
 
