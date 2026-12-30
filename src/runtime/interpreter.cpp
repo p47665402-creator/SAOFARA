@@ -15,6 +15,26 @@ namespace {
 constexpr std::uint64_t max_steps = 10'000'000;
 constexpr std::size_t max_call_depth = 512;
 
+template <typename Cleanup>
+class ScopeExit {
+public:
+    explicit ScopeExit(Cleanup cleanup)
+        : cleanup_(std::move(cleanup)) {}
+
+    ScopeExit(const ScopeExit&) = delete;
+    ScopeExit& operator=(const ScopeExit&) = delete;
+
+    ~ScopeExit() noexcept {
+        cleanup_();
+    }
+
+private:
+    Cleanup cleanup_;
+};
+
+template <typename Cleanup>
+ScopeExit(Cleanup) -> ScopeExit<Cleanup>;
+
 } // namespace
 
 Interpreter::Interpreter(const ast::Program& program, std::string source_name)
@@ -26,6 +46,19 @@ Interpreter::Interpreter(const ast::Program& program, std::string source_name)
 }
 
 Interpreter::Result Interpreter::run() {
+    steps_ = 0;
+    call_depth_ = 0;
+    scopes_.clear();
+    globals_.clear();
+    global_index_.clear();
+
+    const ScopeExit run_state([this] {
+        scopes_.clear();
+        globals_.clear();
+        global_index_.clear();
+        call_depth_ = 0;
+    });
+
     try {
         prepare_globals();
         initialize_globals();
@@ -132,12 +165,14 @@ void Interpreter::execute_block(
         push_scope();
     }
 
+    const ScopeExit block_scope([this, create_scope] {
+        if (create_scope) {
+            pop_scope();
+        }
+    });
+
     for (const auto& statement : block.statements) {
         execute_statement(*statement);
-    }
-
-    if (create_scope) {
-        pop_scope();
     }
 }
 
@@ -475,12 +510,13 @@ Value Interpreter::eval(ast::Expr& expression) {
         for (const auto& arm : match->arms) {
             if (!arm.pattern || !arm.body) continue;
             push_scope();
-            if (matches(matches, *arm.pattern, scrutinee)) {
-                Value result = eval(*arm.body);
+            const ScopeExit arm_scope([this] {
                 pop_scope();
-                return result;
+            });
+
+            if (matches(matches, *arm.pattern, scrutinee)) {
+                return eval(*arm.body);
             }
-            pop_scope();
         }
         fail(diagnostics::runtime_codes::internal_error,
              "exhaustive match had no matching arm", expression.span,
@@ -1052,6 +1088,10 @@ Value Interpreter::call_function(
 
     ++call_depth_;
     const std::size_t base_scope = scopes_.size();
+    const ScopeExit call_frame([this, base_scope] {
+        scopes_.resize(base_scope);
+        --call_depth_;
+    });
     push_scope();
 
     for (std::size_t index = 0; index < function.parameters.size(); ++index) {
@@ -1135,9 +1175,6 @@ Value Interpreter::call_function(
             }
         }
     }
-
-    scopes_.resize(base_scope);
-    --call_depth_;
 
     return result;
 }
