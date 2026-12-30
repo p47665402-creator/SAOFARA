@@ -135,6 +135,42 @@ fn main() -> i32 {
     }
 }
 
+void test_interpreter_reuse_after_failure() {
+    auto compilation = test_support::compile_source(R"(
+let mut counter: i32 = 0;
+fn main() -> i32 {
+    counter = counter + 1;
+    if counter == 1 {
+        return 1 / 0;
+    }
+    return counter;
+}
+)", "interpreter-reuse-after-failure.sao");
+
+    if (compilation.has_errors() || !compilation.program) {
+        print_diagnostics(compilation);
+        fail("Expected runtime-failure reuse program to compile");
+    }
+
+    saofara::runtime::Interpreter interpreter(
+        *compilation.program,
+        "interpreter-reuse-after-failure.sao"
+    );
+
+    const auto first = interpreter.run();
+    const auto second = interpreter.run();
+
+    if (first.ok || second.ok) {
+        fail("Both repeated runs must preserve the deterministic runtime trap");
+    }
+
+    if (first.diagnostics.size() != 1 || second.diagnostics.size() != 1 ||
+        first.diagnostics.front().code != "SAO-NUM-003" ||
+        second.diagnostics.front().code != "SAO-NUM-003") {
+        fail("A failed run must leave the interpreter reusable without stale state");
+    }
+}
+
 void test_arithmetic() {
     expect_exit(
         "fn main() -> i32 { return 1 + 2 * 3; }",
