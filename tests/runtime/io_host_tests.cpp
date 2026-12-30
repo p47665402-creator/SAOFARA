@@ -152,6 +152,33 @@ void test_stdio_adapter() {
     StdioIoHost bounded(oversized_input, oversized_output, oversized_error);
     require(bounded.read_line(4).status == IoStatus::Error,
         "stdio adapter enforces the input line limit");
+
+    std::istringstream exact_crlf_input("1234\\r\\n");
+    std::ostringstream exact_crlf_output;
+    std::ostringstream exact_crlf_error;
+    StdioIoHost exact_crlf(exact_crlf_input, exact_crlf_output, exact_crlf_error);
+    const auto exact_crlf_line = exact_crlf.read_line(4);
+    require(exact_crlf_line.status == IoStatus::Success &&
+            exact_crlf_line.line == "1234",
+        "CRLF terminator does not consume the payload byte limit");
+
+    std::istringstream zero_limit_input("\\r\\n");
+    std::ostringstream zero_limit_output;
+    std::ostringstream zero_limit_error;
+    StdioIoHost zero_limit(zero_limit_input, zero_limit_output, zero_limit_error);
+    const auto zero_limit_line = zero_limit.read_line(0);
+    require(zero_limit_line.status == IoStatus::Success &&
+            zero_limit_line.line.empty(),
+        "empty CRLF line is valid with a zero-byte payload limit");
+
+    std::istringstream zero_limit_data("x\\n");
+    std::ostringstream zero_limit_data_output;
+    std::ostringstream zero_limit_data_error;
+    StdioIoHost zero_limit_bounded(
+        zero_limit_data, zero_limit_data_output, zero_limit_data_error);
+    require(zero_limit_bounded.read_line(0).status == IoStatus::Error,
+        "non-empty line is rejected with a zero-byte payload limit");
+
     require(write_all(host, IoStream::Stdout, "out").status == IoStatus::Success,
         "stdio stdout write succeeds");
     require(write_all(host, IoStream::Stderr, "err").status == IoStatus::Success,
