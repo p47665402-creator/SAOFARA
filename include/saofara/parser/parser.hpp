@@ -125,6 +125,7 @@ private:
     std::size_t current_ = 0;
     std::size_t ast_nodes_ = 0;
     std::size_t parse_depth_ = 0;
+    std::vector<std::string> active_type_parameters_;
 
     std::vector<diagnostics::Diagnostic> diagnostics_;
 };
