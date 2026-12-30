@@ -1,5 +1,6 @@
 #include "saofara/types/numeric.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -372,6 +373,93 @@ void test_checked_integer_conversions() {
             "integer payload signedness must match its source type");
 }
 
+void test_integer_conversion_matrix() {
+    using saofara::types::ConversionError;
+
+    constexpr std::array<TypeKind, 8> integer_types{
+        TypeKind::I8, TypeKind::I16, TypeKind::I32, TypeKind::I64,
+        TypeKind::U8, TypeKind::U16, TypeKind::U32, TypeKind::U64
+    };
+
+    for (const TypeKind source : integer_types) {
+        const auto bounds = saofara::types::integer_bounds(source);
+        std::array<IntegerValue, 5> samples{};
+
+        if (saofara::types::is_signed_integer(source)) {
+            samples = {
+                signed_value(bounds.min_signed),
+                signed_value(-1),
+                signed_value(0),
+                signed_value(1),
+                signed_value(bounds.max_signed)
+            };
+        } else {
+            samples = {
+                unsigned_value(0),
+                unsigned_value(1),
+                unsigned_value(bounds.max_unsigned / 2),
+                unsigned_value(bounds.max_unsigned - 1),
+                unsigned_value(bounds.max_unsigned)
+            };
+        }
+
+        for (const TypeKind target : integer_types) {
+            for (const IntegerValue sample : samples) {
+                const auto converted =
+                    saofara::types::checked_convert_integer(
+                        source, target, sample
+                    );
+                const bool fits = saofara::types::integer_fits(
+                    target, sample
+                );
+
+                if (!fits) {
+                    require(!converted.ok,
+                            "out-of-range conversion must fail");
+                    const bool negative =
+                        !sample.is_unsigned && sample.signed_value < 0;
+                    const auto target_bounds =
+                        saofara::types::integer_bounds(target);
+                    const auto expected_error =
+                        negative &&
+                                (saofara::types::is_unsigned_integer(target) ||
+                                 (target_bounds.is_signed &&
+                                  sample.signed_value <
+                                      target_bounds.min_signed))
+                            ? ConversionError::Underflow
+                            : ConversionError::Overflow;
+                    require(converted.error == expected_error,
+                            "out-of-range conversion must classify overflow "
+                            "or underflow correctly");
+                    continue;
+                }
+
+                require(converted.ok,
+                        "representable integer conversion must succeed");
+                if (saofara::types::is_signed_integer(target)) {
+                    std::int64_t expected = 0;
+                    require(saofara::types::as_signed(sample, expected),
+                            "representable source must convert to signed");
+                    require(!converted.value.is_unsigned &&
+                                converted.value.signed_value == expected &&
+                                converted.value.unsigned_value == 0,
+                            "signed targets must receive normalized signed "
+                            "payloads");
+                } else {
+                    std::uint64_t expected = 0;
+                    require(saofara::types::as_unsigned(sample, expected),
+                            "representable source must convert to unsigned");
+                    require(converted.value.is_unsigned &&
+                                converted.value.unsigned_value == expected &&
+                                converted.value.signed_value == 0,
+                            "unsigned targets must receive normalized "
+                            "unsigned payloads");
+                }
+            }
+        }
+    }
+}
+
 void test_conversions() {
     constexpr std::int64_t maximum =
         std::numeric_limits<std::int64_t>::max();
@@ -430,6 +518,7 @@ int main() {
     test_division_and_remainder_edges();
     test_conversions();
     test_checked_integer_conversions();
+    test_integer_conversion_matrix();
 
     std::cout << "[PASS] numeric tests\n";
     return EXIT_SUCCESS;
