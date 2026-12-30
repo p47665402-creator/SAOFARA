@@ -48,15 +48,16 @@ The 0.1.1 release implements the 0.1.0 language front end and a reference runtim
 - versioned machine-readable compiler protocol with JSON/JSONL diagnostics,
   program inspection, structured SAO-IR export and a JSONL request transport.
 
-The enum and pattern-matching implementation is in progress: declarations,
-construction, semantic validation and reference-interpreter execution are
-implemented; SAO-IR supports enum metadata, construction, checked tag/payload
-operations and top-level `match` lowering. Recursive nested-pattern lowering,
-production runtime integration and LLVM/native enum execution remain. Explicit
-lifetime annotations are intentionally not part of the lexical borrowing model.
-Allocation, drop, modules, standard library, package manager and source
-formatting are also not implemented yet. See [`ROADMAP.md`](ROADMAP.md) for the
-milestone plan,
+Enum declarations, variant construction and exhaustive pattern
+matching are implemented across semantic analysis, the reference interpreter,
+SAO-IR validation/lowering/optimization, protocol export and the LLVM/native
+backend. Differential tests cover nested patterns and enum variants. Aggregate
+ownership remains limited to copyable values; move-only aggregate payloads,
+recursive owning enum layouts, allocation and destructor/drop behavior remain
+future work. Explicit lifetime annotations are intentionally not part of the
+lexical borrowing model. Allocation, drop, modules, standard library, package
+manager and source formatting are also not implemented yet. See
+[`ROADMAP.md`](ROADMAP.md) for the milestone plan,
 [`NATIVE_BACKEND_SPECIFICATION.md`](NATIVE_BACKEND_SPECIFICATION.md) for the
 backend contract and
 [`VERIFICATION_SPECIFICATION.md`](VERIFICATION_SPECIFICATION.md) for contracts

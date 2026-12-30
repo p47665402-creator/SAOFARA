@@ -675,3 +675,77 @@ Until their milestones are reached:
 - binary IR serialization before a dedicated IR serialization specification;
 - cross-platform native support before M15;
 - formal proof certificates and solver integration before M14.
+
+## 11. Functional Language Completion — M17
+
+M17 is the integration workstream for making SAOFARA practical as a general
+purpose language. It does not replace M1–M16: it sequences the missing user-
+facing capabilities and requires end-to-end parity across semantic analysis,
+the reference interpreter, SAO-IR, validation, optimization and LLVM/native
+execution wherever a backend supports the feature.
+
+### M17.1. Runtime I/O boundary and standard streams
+
+Status: design contract added in `IO_SPECIFICATION.md`; source-level I/O is not
+implemented. The first implementation slice is the host-independent runtime
+I/O boundary, deterministic interpreter injection and native ABI adapter.
+
+Exit criteria:
+
+- stdout, stderr and stdin are represented by an explicit runtime host
+  interface rather than direct process-global stream access in expression
+  evaluation;
+- reads distinguish data, end-of-file and operational failure;
+- writes report partial writes and operational failure without silently
+  dropping bytes;
+- interpreter tests use an in-memory host and never depend on terminal input;
+- native execution uses a versioned adapter with documented sandbox behavior;
+- UTF-8 and byte-count semantics are explicit;
+- no source-level API is advertised until error values and ownership rules
+  permit it to report failures safely.
+
+### M17.2. Minimal source-level I/O and core library
+
+- define stable `io` module APIs after M8 module identity and M9 error values;
+- provide standard input/output/error, line reading and formatting;
+- provide deterministic conversion and formatting for primitive values;
+- keep host capabilities explicit and test-injectable;
+- add examples that read input, calculate and print results.
+
+### M17.3. Error values and propagation
+
+- implement `Option<T>` and `Result<T, E>` only after generic type support is
+  available and validated;
+- define propagation and recovery semantics in the AST, type checker, SAO-IR,
+  interpreter and native backend;
+- distinguish recoverable errors from traps and panics.
+
+### M17.4. Complete control flow
+
+- add `for`, `break` and `continue` with ownership-state merging and CFG
+  validation;
+- require interpreter/IR/LLVM differential coverage.
+
+### M17.5. Mutable and dynamic collections
+
+- define allocation, ownership, capacity, mutation and iterator invalidation;
+- add safe indexed mutation and dynamic collections;
+- test bounds, allocation failure and aliasing.
+
+### M17.6. Strings and UTF-8
+
+- define byte, Unicode scalar and grapheme operations separately;
+- add concatenation, slicing, searching, replacement and formatting;
+- validate malformed UTF-8 and boundary behavior.
+
+### M17.7. End-to-end conformance
+
+- maintain one conformance corpus across front end, interpreter, SAO-IR,
+  optimizer and LLVM/native execution;
+- test all supported hosts and explicitly label untested targets;
+- reconcile README, AGENTS.md, grammar, specifications and capabilities output.
+
+M17 is complete only when the language can build and run non-trivial interactive
+programs with safe errors, standard collections and strings, and the supported
+backends agree on observable behavior. A phase may be split into smaller PRs,
+but it is not complete merely because a design document or draft PR exists.
