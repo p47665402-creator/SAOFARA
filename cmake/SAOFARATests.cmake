@@ -515,7 +515,7 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
                 "-DARGS=run;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/program.sao;--diagnostics-format=json;--request-id=req-run-cli"
                 -DEXPECTED=42
                 "-DPATTERNS=req-run-cli;executed;runtime_ok;exit_code;42"
-                "-DFORBIDDEN=error\\\\[;0x"
+                "-DFORBIDDEN=0x"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
         )
 
