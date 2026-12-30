@@ -3,7 +3,7 @@
 Document: Runtime I/O Boundary Specification  
 Language: SAOFARA  
 Version: 0.1.1  
-Status: Design contract for M17.1; implementation pending
+Status: Internal host adapter implemented; interpreter integration and public I/O pending
 
 ## 1. Purpose and scope
 
@@ -164,14 +164,20 @@ effect of standard stream operations.
 
 ## 9. Implementation status and completion gates
 
-Status: design contract only. No source-level I/O function, stream host
-interface, native I/O ABI or standard-library I/O module is claimed implemented.
+Status: the internal C++ host interface (`IoHost`), process-backed adapter
+(`StdioIoHost`) and bounded write helper exist on the M17.1 branch. The current
+tests exercise these adapters directly. The injected `Interpreter` dependency
+is not yet consumed by evaluation, and interpreter-reuse tests with independent
+hosts are not yet present. Therefore interpreter-level I/O integration is
+incomplete. No source-level I/O function, native I/O ABI or standard-library
+I/O module is claimed implemented.
 
 M17.1 implementation is complete only when:
 
-1. the host interface and process-backed CLI adapter exist;
-2. the interpreter accepts an injected host;
-3. deterministic tests cover all cases in Section 5;
+1. the host interface and process-backed adapter exist;
+2. the interpreter consumes the injected host through runtime operations;
+3. deterministic tests cover adapter semantics and interpreter reuse with
+   independent host instances;
 4. native output/input behavior is defined and tested before being advertised;
 5. diagnostics and sandbox policy are documented;
 6. all affected CTest, `-Werror`, ASan/UBSan and native backend jobs pass;
