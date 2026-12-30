@@ -133,8 +133,8 @@ build/saofara --run-native --native-sandbox=required FILE
 - Enum declarations are `enum Name { Variant, Variant(Type, ...) }`. Variants
   are constructed as `Name::Variant(...)`; `match` supports variant patterns,
   nested subpatterns, bindings and `_`. The checker rejects invalid payloads,
-  non-exhaustive matches and unreachable arms. This subset currently runs only
-  in the reference interpreter; do not claim SAO-IR or native support.
+  non-exhaustive matches and unreachable arms. Enum construction and matching
+  are supported by the reference interpreter, SAO-IR and LLVM/native backend.
 - Struct declarations are `struct Name { field: Type, ... }` with at least one
   unique field. Struct types are nominal. Literals are
   `Name { field: value, ... }`; fields are read as `value.field`. Every field
