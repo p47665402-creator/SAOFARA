@@ -141,6 +141,12 @@ inline constexpr std::string_view invalid_pattern = "SAO-TYPE-014";
 
 } // namespace type_codes
 
+namespace generic_codes {
+
+inline constexpr std::string_view duplicate_type_parameter = "SAO-GEN-001";
+
+} // namespace generic_codes
+
 namespace numeric_codes {
 
 inline constexpr std::string_view overflow = "SAO-NUM-001";
