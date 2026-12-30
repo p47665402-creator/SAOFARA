@@ -42,14 +42,12 @@ variables, parameters and returns with zero-based field/index access and
 nesting; components are copyable non-reference values or nested aggregates in
 version 0.1.0. Enum declarations, variant construction, typed payload checking,
 `match` exhaustiveness/reachability checks and nested pattern execution are
-implemented in the M6 feature branch for the reference interpreter. SAO-IR enum metadata and validated `enum.construct` lowering are now present on
-`feat/m6-ir-lowering`; `enum.tag` and checked `enum.payload` are validated,
-printed and exported, with runtime tag mismatch specified to trap. The test IR evaluator executes enum construction and checked extraction; the
-the production compiler IR evaluator/runtime integration and LLVM/native support
-remain incomplete. Initial `match` CFG lowering supports top-level enum variant
-selection, binding/wildcard payload patterns, catch-all arms and `phi` result
-merges; recursive nested-pattern lowering remains incomplete. Protocol
-export includes enum declarations, payload signatures and extraction instructions.
+implemented across semantic analysis and the reference interpreter. SAO-IR
+supports enum metadata, construction, tag/payload operations and recursive
+pattern lowering; the validator, optimizer, protocol exporter, IR evaluator and
+LLVM/native backend preserve the same semantics. Differential tests cover
+nested patterns and enum variants. Move-only aggregate payloads, recursive
+owning enum layouts, allocation and drop behavior remain deferred to M10.
 Borrows are checked with lexical lifetimes: moving or assigning a borrowed owner
 is rejected, conflicting borrows are rejected, references cannot escape through
 returns or globals, and reference bindings cannot be reassigned. Writes through
