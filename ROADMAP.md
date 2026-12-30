@@ -80,7 +80,7 @@ match its observable behavior.
 | Area | Available now | Still missing | Target |
 | --- | --- | --- | --- |
 | Memory safety | move-only `str`, `&str`, `&mut str`, lexical lifetimes | explicit lifetimes, allocation, drop, unsafe blocks, raw pointers | M4, M10 |
-| Data types | primitives, tuples, arrays, structs, enum declarations, enum construction, checked `match` in the reference interpreter | SAO-IR and LLVM enum/match execution, function types | M6 |
+| Data types | primitives, tuples, arrays, structs, enum declarations, enum construction and exhaustive `match` across interpreter, SAO-IR and LLVM/native | function types, move-only aggregate payloads and struct field assignment | M6, M7, M10 |
 | Abstraction | functions, contracts, deterministic local type inference, numeric `as` in AST/interpreter | checked numeric conversions in SAO-IR and LLVM, generics, traits, function values, compile-time evaluation | M7 |
 | Program structure | single translation unit | modules, imports, visibility, modular compilation, module cache | M8 |
 | Errors and effects | traps, contracts | error values, propagation, recovery, panic policy, effects, async | M9 |
@@ -630,21 +630,15 @@ the same vocabulary: implemented, partial, planned or decision required.
 
 Ordered by dependency and risk:
 
-1. Complete M6 step 3 across every IR consumer: add typed construction/tag/
-   payload instructions in `ir.hpp`; lower variants and `match` CFGs in
-   `lowerer.cpp`; validate instructions in `validator.cpp`; preserve them in
-   `optimizer.cpp`; export them in `protocol/export.cpp`; and extend
-   `tests/ir/ir_eval.hpp` plus `tests/fuzz/ir_fuzz_support.hpp`. Enum-definition
-   metadata, payload validation, textual declarations, protocol export and
-focused metadata/inspection tests are now present.
-2. Complete M6 step 4: add LLVM enum type definitions and lowering in
-   `llvm_emitter.cpp`, then add native/interpreter differential tests in
-   `tests/backend/llvm_backend_tests.cpp`.
-3. Add golden SAO-IR fixtures for aggregate and enum constructs, including
-   dominance and phi edge cases.
-4. Add property-based tests for the type checker and ownership state merging.
-5. Establish the 1.0 conformance corpus structure and define standard-library
-   interfaces only after M6-M10 ownership and allocation rules are settled.
+1. Add golden SAO-IR fixtures for aggregate and enum constructs, including
+   dominance and phi edge cases; keep optimized and unoptimized IR behavior
+   checked against the reference interpreter.
+2. Add property-based tests for the type checker and ownership state merging.
+3. Complete the M17.1 interpreter integration of the already merged `IoHost`
+   boundary, including independent injected hosts and interpreter reuse tests.
+4. Define and test the versioned native I/O ABI before exposing native I/O.
+5. Establish the 1.0 conformance corpus structure and define public standard-
+   library interfaces only after M8-M10 module, error and ownership rules settle.
 
 ## 9. Definition Of Done
 
@@ -687,10 +681,10 @@ execution wherever a backend supports the feature.
 ### M17.1. Runtime I/O boundary and standard streams
 
 Status: partial. The internal `IoHost` contract, `StdioIoHost` adapter,
-bounded write helper and deterministic adapter tests are implemented on the
-M17.1 work branch. Interpreter integration, independent-host interpreter tests
-and the versioned native ABI adapter remain unimplemented. No source-level I/O
-API is advertised.
+bounded write helper and deterministic adapter tests are merged into `main`
+(PR #74). The interpreter is not yet wired to the host; independent-host
+interpreter tests and the versioned native ABI adapter remain unimplemented.
+No source-level I/O API is advertised.
 
 Exit criteria:
 
