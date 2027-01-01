@@ -1,11 +1,12 @@
 {
   "agent_id": "02",
-  "status": "blocked",
+  "status": "ready_for_review",
   "branch": "agent/02-data-engineering",
   "dependencies": [
-    "01"
+    "01",
+    "10"
   ],
   "blockers": [
-    "No database/ORM layer exists; awaiting Agent 01 mapping to compiler data contracts"
+    "Awaiting completion of Agent 10 CI and Agent 01 acceptance"
   ]
 }
