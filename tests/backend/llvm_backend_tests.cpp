@@ -1095,6 +1095,45 @@ fn main() -> i32 {
     return 0;
 }
 )", "native checked float narrowing");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let positive_infinity: f64 = 1.0 / zero;
+    if convert(positive_infinity) > 0.0 { return 0; }
+    return 1;
+}
+)", "native f64 to f32 preserves positive infinity");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let negative_infinity: f64 = 0.0 - (1.0 / zero);
+    if convert(negative_infinity) < 0.0 { return 0; }
+    return 1;
+}
+)", "native f64 to f32 preserves negative infinity");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let not_a_number: f64 = zero / zero;
+    let result: f32 = convert(not_a_number);
+    if result != result { return 0; }
+    return 1;
+}
+)", "native f64 to f32 preserves NaN");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let value: f64 = 1.0e308;
+    return convert(value) as i32;
+}
+)", "native finite f64 to f32 overflow traps");
 }
 
 void test_llvm_rejects_invalid_ir() {
