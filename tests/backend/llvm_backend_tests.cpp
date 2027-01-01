@@ -1029,6 +1029,61 @@ fn main() -> i32 {
     std::filesystem::remove(marker, ignored);
 }
 
+void test_native_numeric_casts() {
+    require_native_matches_interpreter(R"(
+fn widen(value: i8) -> i32 { return value as i32; }
+fn main() -> i32 { return widen(42); }
+)", "native signed integer widening");
+
+    require_native_matches_interpreter(R"(
+fn narrow(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return narrow(42) as i32; }
+)", "native checked integer narrowing");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: i32) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(7) as i32; }
+)", "native signed to unsigned conversion");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: i64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let value: f32 = convert(16777217);
+    if value == 16777216.0 { return 13; }
+    return 0;
+}
+)", "native integer to floating conversion");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(-3.9); }
+)", "native floating to integer truncation");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(-0.5) as i32; }
+)", "native negative float to unsigned trap");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(128) as i32; }
+)", "native checked integer overflow");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(2147483648.0); }
+)", "native checked float-to-integer overflow");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let result: f32 = convert(1.5);
+    if result == 1.5 { return 17; }
+    return 0;
+}
+)", "native checked float narrowing");
+}
+
 void test_llvm_rejects_invalid_ir() {
     saofara::ir::Module module = lower_valid(R"(
 fn main() -> i32 {
@@ -1083,6 +1138,7 @@ int main() {
     test_native_memory_limit();
     test_native_rejects_invalid_timeout();
     test_native_output_path_with_special_characters();
+    test_native_numeric_casts();
     test_llvm_rejects_invalid_ir();
 
     std::cout << "[PASS] LLVM backend tests\n";
