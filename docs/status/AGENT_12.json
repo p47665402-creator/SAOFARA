@@ -1,0 +1,22 @@
+{
+  "agent_id": "12",
+  "role": "Technical writing and release management",
+  "status": "blocked_pending_CONTRACT_FROZEN",
+  "branch": "agent/12-phase1-plan",
+  "base": "develop",
+  "dependencies": [
+    "01",
+    "02",
+    "03",
+    "04",
+    "05",
+    "06",
+    "07",
+    "08",
+    "09",
+    "10",
+    "11"
+  ],
+  "ownership": "docs/** release notes, CHANGELOG and versioning proposal; spec changes require Agent 01 approval",
+  "implementation_authorized": false
+}
