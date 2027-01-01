@@ -1049,6 +1049,9 @@ private:
         switch (instruction.kind) {
             case InstructionKind::Constant:
                 return;
+            case InstructionKind::NumericCast:
+                fail("checked numeric cast lowering is not implemented");
+                return;
             case InstructionKind::Tuple: {
                 if (instruction.operands.empty() ||
                     instruction.type.kind != TypeKind::Tuple ||
