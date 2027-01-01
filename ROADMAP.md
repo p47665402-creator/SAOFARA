@@ -290,8 +290,6 @@ Scope:
 - dynamic dispatch design if required by the standard library;
 - function types and callable values;
 - checked numeric conversions end-to-end through SAO-IR and native lowering;
-- generic functions, generic types, traits and trait bounds;
-- function types and callable values;
 - compile-time constant evaluation for types and constants;
 - IR representation for generic instantiations and trait dispatch;
 - diagnostics for inference ambiguity, bound failures and conversion errors.
