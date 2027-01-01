@@ -661,9 +661,22 @@ private:
             const long double truncated = std::trunc(
                 static_cast<long double>(source->second.floating)
             );
-            const auto bounds = saofara::types::integer_bounds(target_kind);
+            int width = 0;
+            switch (target_kind) {
+                case TypeKind::I8:
+                case TypeKind::U8: width = 8; break;
+                case TypeKind::I16:
+                case TypeKind::U16: width = 16; break;
+                case TypeKind::I32:
+                case TypeKind::U32: width = 32; break;
+                case TypeKind::I64:
+                case TypeKind::U64: width = 64; break;
+                default:
+                    fail("numeric cast has an invalid integer target");
+                    return std::nullopt;
+            }
             const long double limit = std::ldexp(
-                1.0L, signed_target ? bounds.width - 1 : bounds.width
+                1.0L, signed_target ? width - 1 : width
             );
             if (signed_target) {
                 if (truncated < -limit || truncated >= limit) {
