@@ -1,0 +1,19 @@
+{
+  "agent_id": "08",
+  "role": "QA automation and test engineering",
+  "status": "blocked_pending_CONTRACT_FROZEN",
+  "branch": "agent/08-phase1-plan",
+  "base": "develop",
+  "dependencies": [
+    "01",
+    "02",
+    "03",
+    "04",
+    "05",
+    "06",
+    "07",
+    "10"
+  ],
+  "ownership": "tests/** except fuzz ownership delegated to Agent 09; test harness docs",
+  "implementation_authorized": false
+}
