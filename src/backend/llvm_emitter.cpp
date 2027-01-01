@@ -1072,6 +1072,11 @@ private:
         const std::string ok_label = "cast.ok." + suffix;
         const std::string fail_label = "cast.fail." + suffix;
 
+        if (source == target) {
+            operands_[instruction.result] = src;
+            return;
+        }
+
         auto guard = [&](const std::string& valid, const std::string& trap) {
             out_ << "  br i1 " << valid << ", label %" << ok_label
                  << ", label %" << fail_label << '\n';
