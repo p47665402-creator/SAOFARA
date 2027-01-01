@@ -1,6 +1,6 @@
 # Agent 02 — Data & Compiler Model Engineer
 
-Status: blocked_pending_architecture_review
+Status: review_complete_pending_ci
 Base: develop
 Branch: agent/02-data-engineering
 
@@ -13,8 +13,11 @@ The repository is a C++20 compiler. No relational database, ORM, SQL migrations 
 - Identify missing/ambiguous data contracts and compatibility risks.
 - Recommend changes only within approved compiler-model ownership boundaries.
 
-## Blocker
-Await Agent 01's explicit mapping of this role to compiler data contracts. Do not create database artifacts or modify files outside the approved perimeter.
+## Review result
+The role is mapped to protocol, AST/type, memory/ownership and SAO-IR contracts. Detailed findings: `docs/architecture/agent-02-contract-review.md`.
+
+## Remaining gate
+Await Agent 10 CI completion and Agent 01 acceptance before CONTRACT_FROZEN. Do not create database artifacts.
 
 ## Acceptance
 A concise contract review with evidence from existing schemas/specifications, no speculative models, and compatibility tests identified.
