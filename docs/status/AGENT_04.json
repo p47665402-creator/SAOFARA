@@ -1,0 +1,14 @@
+{
+  "agent_id": "04",
+  "role": "Semantic analysis and type system",
+  "status": "blocked_pending_CONTRACT_FROZEN",
+  "branch": "agent/04-phase1-plan",
+  "base": "develop",
+  "dependencies": [
+    "01",
+    "02",
+    "03"
+  ],
+  "ownership": "src/semantic/**, type-checking interfaces and focused semantic tests only",
+  "implementation_authorized": false
+}
