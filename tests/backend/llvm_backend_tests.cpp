@@ -1139,7 +1139,6 @@ fn main() -> i32 {
     return convert(value) as i32;
 }
 )", "native finite f64 to f32 overflow traps");
-}
 
     require_native_matches_interpreter(R"(
 fn convert(value: u8) -> u32 { return value as u32; }
@@ -1205,6 +1204,7 @@ fn main() -> i32 {
 )
 ", "native infinity to integer traps");
 
+}
 void test_llvm_rejects_invalid_ir() {
     saofara::ir::Module module = lower_valid(R"(
 fn main() -> i32 {
