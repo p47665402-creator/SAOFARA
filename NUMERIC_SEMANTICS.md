@@ -212,7 +212,7 @@ let result: f64 = a + b;
 
 Operands must have compatible numeric types.
 
-Explicit numeric conversion syntax is not defined in version 0.1.0.
+Explicit numeric casts use the checked rules in `NUMERIC_CAST_SPECIFICATION.md`; they do not permit implicit conversions or mixed-type arithmetic.
 
 11. Numeric Literal Rules
 
@@ -319,7 +319,6 @@ The following features are outside the scope of version 0.1.0:
 - Arbitrary-precision integers.
 - Decimal floating-point types.
 - Vectorized numerical operations.
-- Explicit numeric conversions.
 - Configurable floating-point rounding modes.
 
 Each feature requires a dedicated specification before implementation.
