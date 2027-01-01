@@ -1199,16 +1199,14 @@ private:
                 ? -std::ldexp(1.0, static_cast<int>(width - 1)) : 0.0;
             const double upper = std::ldexp(1.0, static_cast<int>(
                 signed_target ? width - 1 : width));
-            const std::string wide = "%cast.wide." + suffix;
+            const std::string wide = source == TypeKind::F32
+                ? "%cast.wide." + suffix : src;
             const std::string lower_ok = "%cast.lower." + suffix;
             const std::string upper_ok = "%cast.upper." + suffix;
             const std::string valid = "%cast.valid." + suffix;
             if (source == TypeKind::F32) {
                 out_ << "  " << wide << " = fpext float " << src
                      << " to double\n";
-            } else {
-                out_ << "  " << wide << " = fadd double " << src
-                     << ", 0.0\n";
             }
             out_ << "  " << lower_ok << " = fcmp oge double " << wide << ", "
                  << std::setprecision(17) << lower << '\n';
