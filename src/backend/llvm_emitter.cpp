@@ -1094,55 +1094,63 @@ private:
                 return;
             }
 
-            std::vector<std::string> invalid;
-            std::string trap = "sao_trap_overflow";
             const bool ss = types::is_signed_integer(source);
             const bool ts = types::is_signed_integer(target);
+            auto range_guard = [&](const std::string& invalid,
+                                   const std::string& trap,
+                                   const std::string& phase) {
+                const std::string valid = "%cast.valid." + suffix + "." + phase;
+                const std::string ok = "cast.ok." + suffix + "." + phase;
+                const std::string bad = "cast.fail." + suffix + "." + phase;
+                out_ << "  " << valid << " = xor i1 " << invalid << ", true\n";
+                out_ << "  br i1 " << valid << ", label %" << ok
+                     << ", label %" << bad << '\n';
+                out_ << bad << ":\n  call void @" << trap
+                     << "()\n  unreachable\n";
+                out_ << ok << ":\n";
+            };
 
             if (ss && !ts) {
-                invalid.push_back("icmp slt " + src_ty + " " + src + ", 0");
-                trap = "sao_trap_underflow";
+                const std::string negative = "%cast.negative." + suffix;
+                out_ << "  " << negative << " = icmp slt " << src_ty << " "
+                     << src << ", 0\n";
+                range_guard(negative, "sao_trap_underflow", "negative");
                 if (tw < 64) {
                     const std::uint64_t max = (std::uint64_t{1} << tw) - 1;
-                    invalid.push_back("icmp sgt " + src_ty + " " + src + ", " +
-                                      std::to_string(max));
-                    trap = "sao_trap_overflow";
+                    const std::string too_large = "%cast.large." + suffix;
+                    out_ << "  " << too_large << " = icmp sgt " << src_ty
+                         << " " << src << ", " << max << '\n';
+                    range_guard(too_large, "sao_trap_overflow", "large");
                 }
             } else if (!ss && ts) {
                 if (tw <= sw) {
                     const std::uint64_t max = tw == 64
                         ? static_cast<std::uint64_t>(INT64_MAX)
                         : (std::uint64_t{1} << (tw - 1)) - 1;
-                    invalid.push_back("icmp ugt " + src_ty + " " + src + ", " +
-                                      std::to_string(max));
+                    const std::string too_large = "%cast.large." + suffix;
+                    out_ << "  " << too_large << " = icmp ugt " << src_ty
+                         << " " << src << ", " << max << '\n';
+                    range_guard(too_large, "sao_trap_overflow", "large");
                 }
             } else if (sw > tw) {
                 if (ss) {
                     const std::int64_t min = -(std::int64_t{1} << (tw - 1));
                     const std::int64_t max = (std::int64_t{1} << (tw - 1)) - 1;
-                    invalid.push_back("icmp slt " + src_ty + " " + src + ", " +
-                                      std::to_string(min));
-                    invalid.push_back("icmp sgt " + src_ty + " " + src + ", " +
-                                      std::to_string(max));
+                    const std::string below = "%cast.below." + suffix;
+                    const std::string above = "%cast.above." + suffix;
+                    out_ << "  " << below << " = icmp slt " << src_ty << " "
+                         << src << ", " << min << '\n';
+                    range_guard(below, "sao_trap_underflow", "below");
+                    out_ << "  " << above << " = icmp sgt " << src_ty << " "
+                         << src << ", " << max << '\n';
+                    range_guard(above, "sao_trap_overflow", "above");
                 } else {
                     const std::uint64_t max = (std::uint64_t{1} << tw) - 1;
-                    invalid.push_back("icmp ugt " + src_ty + " " + src + ", " +
-                                      std::to_string(max));
+                    const std::string too_large = "%cast.large." + suffix;
+                    out_ << "  " << too_large << " = icmp ugt " << src_ty
+                         << " " << src << ", " << max << '\n';
+                    range_guard(too_large, "sao_trap_overflow", "large");
                 }
-            }
-
-            if (!invalid.empty()) {
-                std::string condition = invalid.front();
-                for (std::size_t index = 1; index < invalid.size(); ++index) {
-                    const std::string temp = "%cast.invalid." + suffix + "." +
-                                             std::to_string(index);
-                    out_ << "  " << temp << " = or i1 " << condition << ", "
-                         << invalid[index] << '\n';
-                    condition = temp;
-                }
-                const std::string valid = "%cast.valid." + suffix;
-                out_ << "  " << valid << " = xor i1 " << condition << ", true\n";
-                guard(valid, trap);
             }
 
             if (sw == tw) {
@@ -1195,9 +1203,13 @@ private:
             const std::string lower_ok = "%cast.lower." + suffix;
             const std::string upper_ok = "%cast.upper." + suffix;
             const std::string valid = "%cast.valid." + suffix;
-            out_ << "  " << wide << " = "
-                 << (source == TypeKind::F32 ? "fpext float " : "fpext double ")
-                 << src << " to double\n";
+            if (source == TypeKind::F32) {
+                out_ << "  " << wide << " = fpext float " << src
+                     << " to double\n";
+            } else {
+                out_ << "  " << wide << " = fadd double " << src
+                     << ", 0.0\n";
+            }
             out_ << "  " << lower_ok << " = fcmp oge double " << wide << ", "
                  << std::setprecision(17) << lower << '\n';
             out_ << "  " << upper_ok << " = fcmp olt double " << wide << ", "
