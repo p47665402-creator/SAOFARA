@@ -2000,6 +2000,14 @@ fn main() -> i32 { return convert(-128.9) as i32; }
 )", "dynamic signed float conversion at lower boundary");
 
     require_optimizer_preserves(R"(
+fn convert(value: f64) -> i64 { return value as i64; }
+fn main() -> i32 {
+    if convert(-9223372036854775808.0) < 0 { return 19; }
+    return 0;
+}
+)", "dynamic signed 64-bit float conversion at exact lower boundary");
+
+    require_optimizer_preserves(R"(
 fn convert(value: f64) -> f32 { return value as f32; }
 fn main() -> i32 {
     let result: f32 = convert(1.5);
