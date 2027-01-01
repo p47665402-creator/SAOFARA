@@ -1130,7 +1130,12 @@ fn main() -> i32 {
     require_native_matches_interpreter(R"(
 fn convert(value: f64) -> f32 { return value as f32; }
 fn main() -> i32 {
-    let value: f64 = 1.0e308;
+    let mut value: f64 = 1.0;
+    let mut index: i32 = 0;
+    while index < 128 {
+        value = value * 2.0;
+        index = index + 1;
+    }
     return convert(value) as i32;
 }
 )", "native finite f64 to f32 overflow traps");
