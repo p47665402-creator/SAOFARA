@@ -1212,9 +1212,28 @@ private:
                  << std::setprecision(17) << lower << '\n';
             out_ << "  " << upper_ok << " = fcmp olt double " << wide << ", "
                  << std::setprecision(17) << upper << '\n';
-            out_ << "  " << valid << " = and i1 " << lower_ok << ", "
-                 << upper_ok << '\n';
-            guard(valid, signed_target ? "sao_trap_overflow" : "sao_trap_underflow");
+            const std::string lower_invalid = "%cast.lower.invalid." + suffix;
+            const std::string upper_invalid = "%cast.upper.invalid." + suffix;
+            out_ << "  " << lower_invalid << " = xor i1 " << lower_ok << ", true\n";
+            out_ << "  " << upper_invalid << " = xor i1 " << upper_ok << ", true\n";
+            auto float_guard = [&](const std::string& invalid,
+                                   const std::string& trap,
+                                   const std::string& phase) {
+                const std::string valid_condition =
+                    "%cast.valid." + suffix + "." + phase;
+                const std::string ok = "cast.ok." + suffix + "." + phase;
+                const std::string bad = "cast.fail." + suffix + "." + phase;
+                out_ << "  " << valid_condition << " = xor i1 " << invalid
+                     << ", true\n";
+                out_ << "  br i1 " << valid_condition << ", label %" << ok
+                     << ", label %" << bad << '\n';
+                out_ << bad << ":\n  call void @" << trap
+                     << "()\n  unreachable\n";
+                out_ << ok << ":\n";
+            };
+            float_guard(lower_invalid, "sao_trap_underflow", "float.lower");
+            float_guard(upper_invalid, "sao_trap_overflow", "float.upper");
+            (void)valid;
             out_ << "  " << dst << " = "
                  << (signed_target ? "fptosi " : "fptoui ")
                  << src_ty << " " << src << " to " << dst_ty << '\n';
