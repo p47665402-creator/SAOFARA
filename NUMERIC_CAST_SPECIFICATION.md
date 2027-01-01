@@ -46,7 +46,7 @@ The value is truncated toward zero before the range check. The truncated mathema
 Examples:
 - `3.9 as i32` produces `3`.
 - `-3.9 as i32` produces `-3`.
-- `-0.9 as u32` produces `0` because truncation toward zero occurs before the unsigned range check.
+- `-0.9 as u32` fails because negative source values are not representable by an unsigned target.
 - A negative value whose truncated result is negative fails for an unsigned target.
 - A value whose truncated result is outside the target range fails.
 
