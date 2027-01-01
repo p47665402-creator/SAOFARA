@@ -394,6 +394,9 @@ private:
                 return evaluate_enum_tag(instruction, values);
             case saofara::ir::InstructionKind::EnumPayload:
                 return evaluate_enum_payload(instruction, values);
+            case saofara::ir::InstructionKind::NumericCast:
+                fail("numeric cast evaluation is not implemented");
+                return std::nullopt;
             case saofara::ir::InstructionKind::Tuple:
             case saofara::ir::InstructionKind::Extract:
             case saofara::ir::InstructionKind::Array:
