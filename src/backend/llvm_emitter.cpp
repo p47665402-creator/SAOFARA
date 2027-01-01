@@ -1181,6 +1181,7 @@ private:
                 const std::string positive_inf = "%cast.positive.inf." + suffix;
                 const std::string negative_inf = "%cast.negative.inf." + suffix;
                 const std::string is_inf = "%cast.is.inf." + suffix;
+                const std::string is_finite = "%cast.is.finite." + suffix;
                 const std::string finite_overflow = "%cast.finite.overflow." + suffix;
                 constexpr double max = 3.40282346638528859812e+38;
                 out_ << "  " << high << " = fcmp ogt double " << src << ", "
@@ -1196,8 +1197,9 @@ private:
                 out_ << "  " << is_inf << " = or i1 " << positive_inf
                      << ", " << negative_inf << '\n';
                 out_ << "  " << invalid << " = or i1 " << high << ", " << low << '\n';
+                out_ << "  " << is_finite << " = xor i1 " << is_inf << ", true\n";
                 out_ << "  " << finite_overflow << " = and i1 " << invalid
-                     << ", xor (i1 " << is_inf << ", true)\n";
+                     << ", " << is_finite << '\n';
                 const std::string valid = "%cast.valid." + suffix;
                 out_ << "  " << valid << " = xor i1 " << finite_overflow << ", true\n";
                 guard(valid, "sao_trap_overflow");
