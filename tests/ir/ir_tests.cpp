@@ -2017,6 +2017,39 @@ fn main() -> i32 {
 )", "dynamic checked floating conversion");
 
     require_optimizer_preserves(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let positive_infinity: f64 = 1.0 / zero;
+    if convert(positive_infinity) > 0.0 { return 0; }
+    return 1;
+}
+)", "dynamic f64 to f32 preserves positive infinity");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let not_a_number: f64 = zero / zero;
+    if convert(not_a_number) != convert(not_a_number) { return 0; }
+    return 1;
+}
+)", "dynamic f64 to f32 preserves NaN");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let mut value: f64 = 1.0;
+    let mut index: i32 = 0;
+    while index < 128 {
+        value = value * 2.0;
+        index = index + 1;
+    }
+    return convert(value) as i32;
+}
+)", "dynamic finite f64 to f32 overflow trap");
+
+    require_optimizer_preserves(R"(
 fn convert(value: i32) -> i8 { return value as i8; }
 fn main() -> i32 { return convert(128) as i32; }
 )", "dynamic integer conversion overflow trap");
