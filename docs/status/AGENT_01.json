@@ -1,12 +1,13 @@
 {
   "agent_id": "01",
-  "status": "ready_for_review",
-  "branch": "agent/01-architecture",
+  "status": "architecture_approved_pending_agent_02_ci",
+  "branch": "agent/01-architecture-phase1",
+  "merged_pr": 86,
   "dependencies": [
     "02",
     "10"
   ],
   "blockers": [
-    "Awaiting Agent 10 CI completion before CONTRACT_FROZEN"
+    "Awaiting Agent 02 contract review PR #97 and its full CI validation before CONTRACT_FROZEN"
   ]
 }
