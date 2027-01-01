@@ -1218,6 +1218,7 @@ private:
             const bool signed_target = types::is_signed_integer(target);
             const double lower = signed_target
                 ? -std::ldexp(1.0, static_cast<int>(width - 1)) : 0.0;
+            const double lower_exclusive = signed_target ? lower - 1.0 : lower;
             const double upper = std::ldexp(1.0, static_cast<int>(
                 signed_target ? width - 1 : width));
             const std::string wide = source == TypeKind::F32
@@ -1229,8 +1230,9 @@ private:
                 out_ << "  " << wide << " = fpext float " << src
                      << " to double\n";
             }
-            out_ << "  " << lower_ok << " = fcmp oge double " << wide << ", "
-                 << std::setprecision(17) << lower << '\n';
+            out_ << "  " << lower_ok << " = fcmp "
+                 << (signed_target ? "ogt " : "oge ") << "double " << wide
+                 << ", " << std::setprecision(17) << lower_exclusive << '\n';
             out_ << "  " << upper_ok << " = fcmp olt double " << wide << ", "
                  << std::setprecision(17) << upper << '\n';
             const std::string lower_invalid = "%cast.lower.invalid." + suffix;
