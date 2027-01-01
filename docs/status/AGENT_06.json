@@ -1,0 +1,14 @@
+{
+  "agent_id": "06",
+  "role": "SAO-IR core and validation",
+  "status": "blocked_pending_CONTRACT_FROZEN",
+  "branch": "agent/06-phase1-plan",
+  "base": "develop",
+  "dependencies": [
+    "01",
+    "02",
+    "04"
+  ],
+  "ownership": "src/ir/**, IR verifier and IR tests only",
+  "implementation_authorized": false
+}
