@@ -1030,6 +1030,21 @@ fn main() -> i32 {
 }
 
 void test_native_numeric_casts() {
+    const saofara::backend::EmitResult cast_ir =
+        saofara::backend::emit_llvm(lower_valid(R"(
+fn convert(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(42) as i32; }
+)", "numeric conversion trap diagnostic emission"));
+    require(cast_ir.ok, "Numeric conversion LLVM emission must succeed.");
+    require(
+        cast_ir.text.find("sao_trap_numeric_conversion") != std::string::npos,
+        "Numeric casts must use their dedicated runtime trap."
+    );
+    require(
+        cast_ir.text.find("SAO-NUM-008: checked numeric conversion failed") !=
+            std::string::npos,
+        "Native numeric cast traps must expose SAO-NUM-008."
+    );
     require_native_matches_interpreter(R"(
 fn widen(value: i8) -> i32 { return value as i32; }
 fn main() -> i32 { return widen(42); }
