@@ -1141,6 +1141,70 @@ fn main() -> i32 {
 )", "native finite f64 to f32 overflow traps");
 }
 
+    require_native_matches_interpreter(R"(
+fn convert(value: u8) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(200) as i32; }
+)
+", "native unsigned integer widening");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: u32) -> u8 { return value as u8; }
+fn main() -> i32 { return convert(255) as i32; }
+)
+", "native unsigned integer narrowing at maximum");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: u32) -> u8 { return value as u8; }
+fn main() -> i32 { return convert(256) as i32; }
+)
+", "native unsigned integer narrowing overflow");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: i64) -> u64 { return value as u64; }
+fn main() -> i32 { return convert(-1) as i32; }
+)
+", "native negative signed-to-unsigned 64-bit conversion traps");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: u32) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(123); }
+)
+", "native unsigned-to-signed conversion");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f32) -> f64 { return value as f64; }
+fn main() -> i32 {
+    let result: f64 = convert(1.25);
+    if result == 1.25 { return 0; }
+    return 1;
+}
+)
+", "native f32 to f64 exact widening");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f32) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(-3.75); }
+)
+", "native f32 to integer truncation");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    return convert(zero / zero);
+}
+)
+", "native NaN to integer traps");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    return convert(1.0 / zero);
+}
+)
+", "native infinity to integer traps");
+
 void test_llvm_rejects_invalid_ir() {
     saofara::ir::Module module = lower_valid(R"(
 fn main() -> i32 {
