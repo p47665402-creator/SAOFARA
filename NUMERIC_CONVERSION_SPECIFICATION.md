@@ -3,7 +3,7 @@ SAOFARA
 Numeric Conversion Specification
 
 Version: 0.4.0-draft
-Status: Partially implemented; SAO-IR and native lowering pending
+Status: Contract defined; SAO-IR and LLVM implementation submitted for CI validation
 Milestone: M7
 Related specifications: NUMERIC_SEMANTICS.md, TYPE_SYSTEM.md
 
@@ -160,12 +160,15 @@ of a binary numeric operation must still have the same resolved numeric type.
 
 ## 8. Intermediate representation and backends
 
-The compiler IR must represent checked conversion as an explicit operation
-with source type, target type, result type and failure edge or equivalent
-trap semantics.
+The compiler IR represents checked conversion as an explicit `numeric_cast`
+operation. Its single operand's value-table type is the source type, and the
+instruction result type is the target type. The instruction has equivalent
+checked trap semantics; it does not duplicate the source type in a separate
+field.
 
-The interpreter and LLVM backend must implement the same rules. In
-particular:
+The AST interpreter remains the semantic oracle. The LLVM backend
+implementation is present in the M7 work-in-progress branch and must pass the
+full CI/conformance matrix before it is considered supported. In particular:
 
 - integer range checks must use the mathematical source value;
 - float-to-integer conversion must check finiteness and range before
@@ -229,5 +232,8 @@ This proposal does not define:
 7. Update the language grammar, type system, numeric semantics, diagnostics,
    roadmap and user-facing feature status.
 
-The feature is available in the front end and AST interpreter, but is not yet
-available end-to-end through SAO-IR and native compilation.
+The front end and AST interpreter implement this contract. The explicit
+SAO-IR operation, IR evaluator, protocol export and LLVM lowering have been
+implemented in PR #102. That PR remains a draft while CI is pending; end-to-end
+support is not declared complete until the exact head SHA passes all required
+build, test, warnings-as-errors and sanitizer jobs.
