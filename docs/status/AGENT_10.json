@@ -1,11 +1,9 @@
 {
   "agent_id": "10",
-  "status": "in_progress",
+  "status": "complete",
   "branch": "agent/10-devops",
-  "dependencies": [
-    "01"
-  ],
-  "blockers": [
-    "CI workflow change requires GitHub Actions validation"
-  ]
+  "merged_pr": 85,
+  "ci_run": 53211714385,
+  "ci_result": "success",
+  "jobs": 8
 }
