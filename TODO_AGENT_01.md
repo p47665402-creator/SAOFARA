@@ -1,6 +1,6 @@
 # Agent 01 — Architecture & Orchestration
 
-Status: in_progress
+Status: ready_for_review_pending_ci
 Base: develop
 Branch: agent/01-architecture
 
@@ -12,10 +12,10 @@ SAOFARA is a C++20 compiler/runtime, not a web application. Preserve the existin
 - Treat `schema/saofara-protocol-1.0.schema.json` and `docs/agent/protocol.md` as the existing machine-protocol contract.
 - Define the compatibility rules for compiler front end, semantic model, SAO-IR, interpreter and LLVM backend.
 - Coordinate Agent 02's data-contract review and Agent 10's CI integration.
-- Emit CONTRACT_FROZEN only after all required contracts are reviewed and CI gates are agreed.
+- Emit CONTRACT_FROZEN after the Agent 10 full CI run succeeds and Agent 02 findings are accepted.
 
 ## Dependencies
-- Agent 02: inspect existing AST/type/IR/protocol schemas; do not create a fictitious relational database.
+- Agent 02: completed contract review in `docs/architecture/agent-02-contract-review.md`; no database layer is applicable.
 - Agent 10: make CI validate pull requests targeting develop and agent branches.
 - Existing contract baseline: protocol 1.0 schema + protocol reference + SAO-IR specifications.
 
