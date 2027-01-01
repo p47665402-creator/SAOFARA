@@ -1120,7 +1120,7 @@ private:
                 out_ << "  " << negative << " = icmp slt " << src_ty << " "
                      << src << ", 0\n";
                 range_guard(negative, "sao_trap_underflow", "negative");
-                if (tw < 64) {
+                if (sw > tw) {
                     const std::uint64_t max = (std::uint64_t{1} << tw) - 1;
                     const std::string too_large = "%cast.large." + suffix;
                     out_ << "  " << too_large << " = icmp sgt " << src_ty
