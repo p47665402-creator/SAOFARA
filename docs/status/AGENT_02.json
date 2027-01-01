@@ -1,0 +1,11 @@
+{
+  "agent_id": "02",
+  "status": "blocked",
+  "branch": "agent/02-data-engineering",
+  "dependencies": [
+    "01"
+  ],
+  "blockers": [
+    "No database/ORM layer exists; awaiting Agent 01 mapping to compiler data contracts"
+  ]
+}
