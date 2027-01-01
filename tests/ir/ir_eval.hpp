@@ -3,6 +3,7 @@
 
 #include "saofara/ir/ir.hpp"
 #include "saofara/types/numeric.hpp"
+#include "saofara/types/float_conversion.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -632,16 +633,14 @@ private:
                 fail("numeric cast floating source representation is invalid");
                 return std::nullopt;
             }
-            double converted = source->second.floating;
-            if (target_kind == TypeKind::F32) {
-                const float narrowed = static_cast<float>(converted);
-                if (std::isfinite(converted) && !std::isfinite(narrowed)) {
-                    fail("numeric conversion failed: f32 overflow");
-                    return std::nullopt;
-                }
-                converted = static_cast<double>(narrowed);
+            const auto converted = saofara::types::checked_convert_float(
+                source_kind, target_kind, source->second.floating
+            );
+            if (!converted.ok) {
+                fail("numeric conversion failed: floating-point value is not representable");
+                return std::nullopt;
             }
-            return Value::make_float(converted);
+            return Value::make_float(converted.value);
         }
 
         if (saofara::types::is_float(source_kind) &&
