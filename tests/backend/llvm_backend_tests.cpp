@@ -1060,6 +1060,11 @@ fn main() -> i32 { return convert(-3.9); }
 )", "native floating to integer truncation");
 
     require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(-128.9) as i32; }
+)", "native signed float cast truncates before lower-bound check");
+
+    require_native_matches_interpreter(R"(
 fn convert(value: f64) -> u32 { return value as u32; }
 fn main() -> i32 { return convert(-0.5) as i32; }
 )", "native negative float to unsigned trap");
