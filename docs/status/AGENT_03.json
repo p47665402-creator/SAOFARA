@@ -1,0 +1,13 @@
+{
+  "agent_id": "03",
+  "role": "Frontend language — lexer, parser and AST",
+  "status": "blocked_pending_CONTRACT_FROZEN",
+  "branch": "agent/03-phase1-plan",
+  "base": "develop",
+  "dependencies": [
+    "01",
+    "02"
+  ],
+  "ownership": "src/lexer/**, src/parser/**, src/ast/** and their focused tests only",
+  "implementation_authorized": false
+}
