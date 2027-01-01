@@ -1,0 +1,14 @@
+{
+  "agent_id": "05",
+  "role": "Runtime and interpreter",
+  "status": "blocked_pending_CONTRACT_FROZEN",
+  "branch": "agent/05-phase1-plan",
+  "base": "develop",
+  "dependencies": [
+    "01",
+    "02",
+    "04"
+  ],
+  "ownership": "src/runtime/**, interpreter implementation and runtime tests only",
+  "implementation_authorized": false
+}
