@@ -2,9 +2,9 @@ name: SAOFARA CI
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, develop, "feat/**", "agent/**"]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 permissions:
   contents: read
