@@ -1017,6 +1017,37 @@ ValueId Lowerer::lower_match(
 }
 
 ValueId Lowerer::lower_expression(const ast::Expr& expression, Env& env) {
+    if (const auto* cast = std::get_if<ast::CastExpr>(&expression.node)) {
+        if (!cast->operand) {
+            error(
+                diagnostics::ir_codes::lowering_failure,
+                "numeric cast has no operand",
+                expression.span,
+                "Semantic analysis must provide a valid numeric cast operand."
+            );
+            return invalid_value;
+        }
+
+        if (expression.constant.has_value()) {
+            return emit_constant(expression, expression.constant);
+        }
+
+        const ValueId operand = lower_expression(*cast->operand, env);
+        if (operand == invalid_value) {
+            return invalid_value;
+        }
+
+        const ValueId value = create_value(expression.type);
+        Instruction instruction;
+        instruction.kind = InstructionKind::NumericCast;
+        instruction.type = expression.type;
+        instruction.result = value;
+        instruction.operands.push_back(operand);
+        instruction.span = expression.span;
+        emit(std::move(instruction));
+        return value;
+    }
+
     if (const auto* unary = std::get_if<ast::UnaryExpr>(&expression.node)) {
         if (unary->operand && is_literal_expression(*unary->operand) &&
             expression.constant.has_value()) {
