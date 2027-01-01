@@ -1995,6 +1995,11 @@ fn main() -> i32 { return convert(-3.9); }
 )", "dynamic float-to-integer truncation");
 
     require_optimizer_preserves(R"(
+fn convert(value: f64) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(-128.9) as i32; }
+)", "dynamic signed float conversion at lower boundary");
+
+    require_optimizer_preserves(R"(
 fn convert(value: f64) -> f32 { return value as f32; }
 fn main() -> i32 {
     let result: f32 = convert(1.5);
