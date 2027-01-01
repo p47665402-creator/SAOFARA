@@ -1230,9 +1230,12 @@ private:
                 out_ << "  " << wide << " = fpext float " << src
                      << " to double\n";
             }
+            const bool fractional_lower_boundary = signed_target && width < 64;
             out_ << "  " << lower_ok << " = fcmp "
-                 << (signed_target ? "ogt " : "oge ") << "double " << wide
-                 << ", " << std::setprecision(17) << lower_exclusive << '\n';
+                 << (fractional_lower_boundary ? "ogt " : "oge ")
+                 << "double " << wide << ", "
+                 << std::setprecision(17)
+                 << (fractional_lower_boundary ? lower_exclusive : lower) << '\n';
             out_ << "  " << upper_ok << " = fcmp olt double " << wide << ", "
                  << std::setprecision(17) << upper << '\n';
             const std::string lower_invalid = "%cast.lower.invalid." + suffix;
