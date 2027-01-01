@@ -40,3 +40,24 @@ CONTRACT_FROZEN requires:
 3. Agent 10 CI checks PRs to develop and all agent branches.
 4. Existing tests/fixtures are identified as compatibility gates.
 5. No agent begins implementation outside phase-1 scope before this gate.
+
+## Agent 02 contract review
+
+Review artifact: [agent-02-contract-review.md](agent-02-contract-review.md).
+
+The existing contracts to freeze as the baseline are:
+- Protocol 1.0 JSON schema, protocol reference and JSONL request/response fixtures.
+- Grammar, type-system, memory/ownership and SAO-IR specifications.
+- Interpreter/native differential behavior, with the interpreter as semantic oracle.
+
+Explicit non-goals for the current repository: SQL/ORM/database migrations, REST/GraphQL endpoints and OpenAPI. The current format operation remains reserved and returns SAO-AGENT-005. M7 numeric conversions remain incomplete in SAO-IR/LLVM. Version-label and enum-documentation discrepancies are tracked as documentation follow-ups, not silently redefined here.
+
+## Phase 1 gate status
+
+- [x] Agent 01 architecture boundaries documented.
+- [x] Agent 02 compiler data-contract review published.
+- [x] Existing compatibility fixtures identified.
+- [ ] Agent 10 full CI run completed successfully.
+- [ ] Agent 01 accepts Agent 02 findings and emits CONTRACT_FROZEN.
+
+Do not create implementation branches for Agents 03–09 and 11–12 until the remaining gates pass.
