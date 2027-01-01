@@ -1,0 +1,12 @@
+{
+  "agent_id": "01",
+  "status": "in_progress",
+  "branch": "agent/01-architecture",
+  "dependencies": [
+    "02",
+    "10"
+  ],
+  "blockers": [
+    "CONTRACT_FROZEN not emitted; review pending"
+  ]
+}
