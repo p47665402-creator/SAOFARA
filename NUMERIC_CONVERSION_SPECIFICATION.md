@@ -228,9 +228,12 @@ The implementation sequence has been carried out on PR #102:
    could otherwise produce invalid or poison results.
 5. IR evaluator and interpreter/native differential tests cover the conversion
    categories and selected signed, unsigned and IEEE-754 boundaries.
-6. Optimizer preservation tests are included; sanitizer and fuzzing jobs are
+6. Native LLVM conversion guards use a dedicated runtime trap that reports
+   `SAO-NUM-008`, matching the checked-conversion diagnostic identifier used
+   by the interpreter.
+7. Optimizer preservation tests are included; sanitizer and fuzzing jobs are
    part of the required CI matrix.
-7. The roadmap and related numeric/IR specifications have been updated.
+8. The roadmap and related numeric/IR specifications have been updated.
 
 Remaining gate: PR #102 is still a draft. End-to-end support is not declared
 complete until all required build, test, warnings-as-errors, sanitizer and
