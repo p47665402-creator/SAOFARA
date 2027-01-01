@@ -1,0 +1,15 @@
+{
+  "agent_id": "07",
+  "role": "Native and LLVM backend",
+  "status": "blocked_pending_CONTRACT_FROZEN",
+  "branch": "agent/07-phase1-plan",
+  "base": "develop",
+  "dependencies": [
+    "01",
+    "02",
+    "05",
+    "06"
+  ],
+  "ownership": "src/backend/**, LLVM lowering and backend-specific tests only",
+  "implementation_authorized": false
+}
