@@ -1978,6 +1978,42 @@ fn main() -> i32 {
     );
 }
 
+void test_numeric_cast_lowering_and_evaluation() {
+    require_optimizer_preserves(R"(
+fn widen(value: i8) -> i32 { return value as i32; }
+fn main() -> i32 { return widen(42); }
+)", "dynamic signed integer cast");
+
+    require_optimizer_preserves(R"(
+fn narrow(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return narrow(42) as i32; }
+)", "dynamic checked integer narrowing");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(-3.9); }
+)", "dynamic float-to-integer truncation");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let result: f32 = convert(1.5);
+    if result == 1.5 { return 11; }
+    return 0;
+}
+)", "dynamic checked floating conversion");
+
+    require_optimizer_preserves(R"(
+fn convert(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(128) as i32; }
+)", "dynamic integer conversion overflow trap");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(-0.5) as i32; }
+)", "dynamic negative float to unsigned trap");
+}
+
 void test_enum_match_lowering() {
     require_optimizer_preserves(R"(
 enum Shape {
@@ -2076,6 +2112,7 @@ int main() {
     test_struct_lowering();
     test_enum_metadata_lowering();
     test_enum_construction_lowering();
+    test_numeric_cast_lowering_and_evaluation();
     test_enum_match_lowering();
     test_nested_enum_pattern_lowering();
     test_deterministic_dump();
