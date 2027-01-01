@@ -1065,6 +1065,14 @@ fn main() -> i32 { return convert(-128.9) as i32; }
 )", "native signed float cast truncates before lower-bound check");
 
     require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i64 { return value as i64; }
+fn main() -> i32 {
+    if convert(-9223372036854775808.0) < 0 { return 19; }
+    return 0;
+}
+)", "native exact signed 64-bit float lower boundary");
+
+    require_native_matches_interpreter(R"(
 fn convert(value: f64) -> u32 { return value as u32; }
 fn main() -> i32 { return convert(-0.5) as i32; }
 )", "native negative float to unsigned trap");
