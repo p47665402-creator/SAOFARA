@@ -1,0 +1,12 @@
+{
+  "agent_id": "01",
+  "status": "ready_for_review",
+  "branch": "agent/01-architecture",
+  "dependencies": [
+    "02",
+    "10"
+  ],
+  "blockers": [
+    "Awaiting Agent 10 CI completion before CONTRACT_FROZEN"
+  ]
+}
