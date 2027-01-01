@@ -1178,14 +1178,28 @@ private:
                 const std::string high = "%cast.high." + suffix;
                 const std::string low = "%cast.low." + suffix;
                 const std::string invalid = "%cast.invalid." + suffix;
+                const std::string positive_inf = "%cast.positive.inf." + suffix;
+                const std::string negative_inf = "%cast.negative.inf." + suffix;
+                const std::string is_inf = "%cast.is.inf." + suffix;
+                const std::string finite_overflow = "%cast.finite.overflow." + suffix;
                 constexpr double max = 3.40282346638528859812e+38;
                 out_ << "  " << high << " = fcmp ogt double " << src << ", "
                      << std::setprecision(17) << max << '\n';
                 out_ << "  " << low << " = fcmp olt double " << src << ", -"
                      << std::setprecision(17) << max << '\n';
+                out_ << "  " << positive_inf
+                     << " = fcmp oeq double " << src
+                     << ", 0x7FF0000000000000\n";
+                out_ << "  " << negative_inf
+                     << " = fcmp oeq double " << src
+                     << ", 0xFFF0000000000000\n";
+                out_ << "  " << is_inf << " = or i1 " << positive_inf
+                     << ", " << negative_inf << '\n';
                 out_ << "  " << invalid << " = or i1 " << high << ", " << low << '\n';
+                out_ << "  " << finite_overflow << " = and i1 " << invalid
+                     << ", xor (i1 " << is_inf << ", true)\n";
                 const std::string valid = "%cast.valid." + suffix;
-                out_ << "  " << valid << " = xor i1 " << invalid << ", true\n";
+                out_ << "  " << valid << " = xor i1 " << finite_overflow << ", true\n";
                 guard(valid, "sao_trap_overflow");
                 (void)wide;
             }
