@@ -523,7 +523,8 @@ private:
             {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"},
             {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"},
             {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"},
-            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"}
+            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"},
+            {"sao_msg_numeric_conversion", "SAO-NUM-008: checked numeric conversion failed\n"}
         };
 
         for (const auto& [symbol, message] : traps) {
@@ -575,6 +576,11 @@ private:
             "sao_trap_enum_payload",
             "sao_msg_enum_payload",
             traps[8].second
+        );
+        emit_trap_definition(
+            "sao_trap_numeric_conversion",
+            "sao_msg_numeric_conversion",
+            traps[9].second
         );
     }
 
@@ -1119,13 +1125,13 @@ private:
                 const std::string negative = "%cast.negative." + suffix;
                 out_ << "  " << negative << " = icmp slt " << src_ty << " "
                      << src << ", 0\n";
-                range_guard(negative, "sao_trap_underflow", "negative");
+                range_guard(negative, "sao_trap_numeric_conversion", "negative");
                 if (sw > tw) {
                     const std::uint64_t max = (std::uint64_t{1} << tw) - 1;
                     const std::string too_large = "%cast.large." + suffix;
                     out_ << "  " << too_large << " = icmp sgt " << src_ty
                          << " " << src << ", " << max << '\n';
-                    range_guard(too_large, "sao_trap_overflow", "large");
+                    range_guard(too_large, "sao_trap_numeric_conversion", "large");
                 }
             } else if (!ss && ts) {
                 if (tw <= sw) {
@@ -1135,7 +1141,7 @@ private:
                     const std::string too_large = "%cast.large." + suffix;
                     out_ << "  " << too_large << " = icmp ugt " << src_ty
                          << " " << src << ", " << max << '\n';
-                    range_guard(too_large, "sao_trap_overflow", "large");
+                    range_guard(too_large, "sao_trap_numeric_conversion", "large");
                 }
             } else if (sw > tw) {
                 if (ss) {
@@ -1145,16 +1151,16 @@ private:
                     const std::string above = "%cast.above." + suffix;
                     out_ << "  " << below << " = icmp slt " << src_ty << " "
                          << src << ", " << min << '\n';
-                    range_guard(below, "sao_trap_underflow", "below");
+                    range_guard(below, "sao_trap_numeric_conversion", "below");
                     out_ << "  " << above << " = icmp sgt " << src_ty << " "
                          << src << ", " << max << '\n';
-                    range_guard(above, "sao_trap_overflow", "above");
+                    range_guard(above, "sao_trap_numeric_conversion", "above");
                 } else {
                     const std::uint64_t max = (std::uint64_t{1} << tw) - 1;
                     const std::string too_large = "%cast.large." + suffix;
                     out_ << "  " << too_large << " = icmp ugt " << src_ty
                          << " " << src << ", " << max << '\n';
-                    range_guard(too_large, "sao_trap_overflow", "large");
+                    range_guard(too_large, "sao_trap_numeric_conversion", "large");
                 }
             }
 
@@ -1202,7 +1208,7 @@ private:
                      << ", " << is_finite << '\n';
                 const std::string valid = "%cast.valid." + suffix;
                 out_ << "  " << valid << " = xor i1 " << finite_overflow << ", true\n";
-                guard(valid, "sao_trap_overflow");
+                guard(valid, "sao_trap_numeric_conversion");
                 (void)wide;
             }
             out_ << "  " << dst << " = "
@@ -1257,8 +1263,8 @@ private:
                      << "()\n  unreachable\n";
                 out_ << ok << ":\n";
             };
-            float_guard(lower_invalid, "sao_trap_underflow", "float.lower");
-            float_guard(upper_invalid, "sao_trap_overflow", "float.upper");
+            float_guard(lower_invalid, "sao_trap_numeric_conversion", "float.lower");
+            float_guard(upper_invalid, "sao_trap_numeric_conversion", "float.upper");
             (void)valid;
             out_ << "  " << dst << " = "
                  << (signed_target ? "fptosi " : "fptoui ")
