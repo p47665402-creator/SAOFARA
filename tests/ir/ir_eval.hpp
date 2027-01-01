@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <map>
 #include <limits>
 #include <optional>
@@ -395,8 +396,7 @@ private:
             case saofara::ir::InstructionKind::EnumPayload:
                 return evaluate_enum_payload(instruction, values);
             case saofara::ir::InstructionKind::NumericCast:
-                fail("numeric cast evaluation is not implemented");
-                return std::nullopt;
+                return evaluate_numeric_cast(instruction, function, values);
             case saofara::ir::InstructionKind::Tuple:
             case saofara::ir::InstructionKind::Extract:
             case saofara::ir::InstructionKind::Array:
@@ -568,6 +568,118 @@ private:
         }
 
         fail("constant type does not match its literal");
+        return std::nullopt;
+    }
+
+    [[nodiscard]] std::optional<Value> evaluate_numeric_cast(
+        const saofara::ir::Instruction& instruction,
+        const saofara::ir::Function& function,
+        const std::map<saofara::ir::ValueId, Value>& values
+    ) {
+        using saofara::types::TypeKind;
+        if (!instruction.has_result() || instruction.operands.size() != 1 ||
+            !saofara::types::is_numeric(instruction.type.kind)) {
+            fail("numeric cast has an invalid instruction shape");
+            return std::nullopt;
+        }
+
+        const TypeKind source_kind =
+            function.value_type(instruction.operands[0]).kind;
+        const TypeKind target_kind = instruction.type.kind;
+        const auto source = values.find(instruction.operands[0]);
+        if (source == values.end() ||
+            !saofara::types::is_numeric(source_kind)) {
+            fail("numeric cast source is missing or non-numeric");
+            return std::nullopt;
+        }
+
+        if (saofara::types::is_integer(source_kind) &&
+            saofara::types::is_integer(target_kind)) {
+            const auto integer = to_integer(source_kind, source->second);
+            if (!integer.has_value()) {
+                fail("numeric cast integer source representation is invalid");
+                return std::nullopt;
+            }
+            const auto converted = saofara::types::checked_convert_integer(
+                source_kind, target_kind, *integer
+            );
+            if (!converted.ok) {
+                fail("numeric conversion failed: value is outside target range");
+                return std::nullopt;
+            }
+            return from_integer(target_kind, converted.value);
+        }
+
+        if (saofara::types::is_integer(source_kind) &&
+            saofara::types::is_float(target_kind)) {
+            const auto integer = to_integer(source_kind, source->second);
+            if (!integer.has_value()) {
+                fail("numeric cast integer source representation is invalid");
+                return std::nullopt;
+            }
+            double converted = integer->is_unsigned
+                ? static_cast<double>(integer->unsigned_value)
+                : static_cast<double>(integer->signed_value);
+            if (target_kind == TypeKind::F32) {
+                converted = static_cast<double>(static_cast<float>(converted));
+            }
+            return Value::make_float(converted);
+        }
+
+        if (saofara::types::is_float(source_kind) &&
+            saofara::types::is_float(target_kind)) {
+            if (source->second.kind != Value::Kind::Float) {
+                fail("numeric cast floating source representation is invalid");
+                return std::nullopt;
+            }
+            double converted = source->second.floating;
+            if (target_kind == TypeKind::F32) {
+                const float narrowed = static_cast<float>(converted);
+                if (std::isfinite(converted) && !std::isfinite(narrowed)) {
+                    fail("numeric conversion failed: f32 overflow");
+                    return std::nullopt;
+                }
+                converted = static_cast<double>(narrowed);
+            }
+            return Value::make_float(converted);
+        }
+
+        if (saofara::types::is_float(source_kind) &&
+            saofara::types::is_integer(target_kind)) {
+            if (source->second.kind != Value::Kind::Float ||
+                !std::isfinite(source->second.floating)) {
+                fail("numeric conversion failed: non-finite float");
+                return std::nullopt;
+            }
+            const bool signed_target =
+                saofara::types::is_signed_integer(target_kind);
+            if (!signed_target && source->second.floating < 0.0) {
+                fail("numeric conversion failed: negative value for unsigned target");
+                return std::nullopt;
+            }
+
+            const long double truncated = std::trunc(
+                static_cast<long double>(source->second.floating)
+            );
+            const auto bounds = saofara::types::integer_bounds(target_kind);
+            const long double limit = std::ldexp(
+                1.0L, signed_target ? bounds.width - 1 : bounds.width
+            );
+            if (signed_target) {
+                if (truncated < -limit || truncated >= limit) {
+                    fail("numeric conversion failed: value is outside target range");
+                    return std::nullopt;
+                }
+                return Value::make_signed(static_cast<std::int64_t>(truncated));
+            }
+            if (truncated < 0.0L || truncated >= limit) {
+                fail("numeric conversion failed: value is outside target range");
+                return std::nullopt;
+            }
+            return Value::make_unsigned(static_cast<std::uint64_t>(truncated));
+        }
+
+        fail("unsupported numeric conversion");
         return std::nullopt;
     }
 
