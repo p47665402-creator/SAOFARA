@@ -1,0 +1,18 @@
+{
+  "agent_id": "11",
+  "role": "Performance and observability",
+  "status": "blocked_pending_CONTRACT_FROZEN",
+  "branch": "agent/11-phase1-plan",
+  "base": "develop",
+  "dependencies": [
+    "01",
+    "02",
+    "05",
+    "06",
+    "07",
+    "08",
+    "10"
+  ],
+  "ownership": "benchmarks/**, docs/performance/** and profiling harness only",
+  "implementation_authorized": false
+}
