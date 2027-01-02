@@ -529,7 +529,7 @@ private:
             {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"},
             {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"},
             {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"},
-            {"sao_msg_numeric_conversion", "SAO-NUM-008: checked numeric conversion failed\n"}
+            {"sao_msg_numeric_conversion", "SAO-NUM-008: checked numeric conversion failed\n"},
             {"sao_msg_io", "SAOFARA runtime error: stdout write failed (SAO-IO-001)\n"}
         };
 
@@ -581,7 +581,7 @@ private:
         emit_trap_definition(
             "sao_trap_io",
             "sao_msg_io",
-            traps[9].second
+            traps[10].second
         );
         emit_trap_definition(
             "sao_trap_enum_payload",
