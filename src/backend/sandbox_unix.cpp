@@ -983,6 +983,30 @@ SandboxResult run_sandboxed_posix(
         return result;
     }
 
+    int output_pipe[2] = {-1, -1};
+    if (pipe(output_pipe) != 0) {
+        const int pipe_error = errno;
+        (void)close(error_pipe[0]);
+        (void)close(error_pipe[1]);
+        result.error = "cannot create process stdout pipe: " +
+                       std::string(std::strerror(pipe_error));
+        return result;
+    }
+
+    close_error = set_close_on_exec(output_pipe[0]);
+    if (close_error == 0) {
+        close_error = set_close_on_exec(output_pipe[1]);
+    }
+    if (close_error != 0) {
+        (void)close(error_pipe[0]);
+        (void)close(error_pipe[1]);
+        (void)close(output_pipe[0]);
+        (void)close(output_pipe[1]);
+        result.error = "cannot configure process stdout pipe: " +
+                       std::string(std::strerror(close_error));
+        return result;
+    }
+
     const pid_t process = fork();
 
     if (process < 0) {
@@ -990,11 +1014,20 @@ SandboxResult run_sandboxed_posix(
                        std::string(std::strerror(errno));
         (void)close(error_pipe[0]);
         (void)close(error_pipe[1]);
+        (void)close(output_pipe[0]);
+        (void)close(output_pipe[1]);
         return result;
     }
 
     if (process == 0) {
         (void)close(error_pipe[0]);
+        (void)close(output_pipe[0]);
+        if (dup2(output_pipe[1], STDOUT_FILENO) < 0) {
+            const SetupFailure failure{SetupStage::Exec, errno};
+            (void)write(error_pipe[1], &failure, sizeof(failure));
+            _exit(127);
+        }
+        (void)close(output_pipe[1]);
 
 #if defined(__linux__)
         child_setup(arguments, effective_policy, error_pipe[1]);
@@ -1004,7 +1037,26 @@ SandboxResult run_sandboxed_posix(
     }
 
     (void)close(error_pipe[1]);
+    (void)close(output_pipe[1]);
     (void)setpgid(process, process);
+
+    std::thread output_reader([fd = output_pipe[0], &result]() {
+        char buffer[4096];
+        while (true) {
+            const ssize_t count = read(fd, buffer, sizeof(buffer));
+            if (count > 0) {
+                result.stdout_text.append(
+                    buffer, static_cast<std::size_t>(count)
+                );
+                continue;
+            }
+            if (count < 0 && errno == EINTR) {
+                continue;
+            }
+            break;
+        }
+        (void)close(fd);
+    });
 
     SetupFailure child_failure{};
     std::size_t received = 0;
@@ -1042,6 +1094,7 @@ SandboxResult run_sandboxed_posix(
         (void)reap_process(process, ignored_status);
         result.error = "cannot read process startup status: " +
                        std::string(std::strerror(read_error));
+        output_reader.join();
         return result;
     }
 
@@ -1049,6 +1102,7 @@ SandboxResult run_sandboxed_posix(
         int ignored_status = 0;
         (void)reap_process(process, ignored_status);
         result.error = setup_failure_message(child_failure);
+        output_reader.join();
         return result;
     }
 
@@ -1060,9 +1114,11 @@ SandboxResult run_sandboxed_posix(
         const pid_t waited = waitpid(process, &status, WNOHANG);
 
         if (waited == process) {
+            output_reader.join();
             SandboxResult child = status_result(status);
             child.backend = result.backend;
             child.isolation_degraded = result.isolation_degraded;
+            child.stdout_text = std::move(result.stdout_text);
             return child;
         }
 
@@ -1077,6 +1133,7 @@ SandboxResult run_sandboxed_posix(
             (void)reap_process(process, ignored_status);
             result.error = "cannot wait for process: " +
                            std::string(std::strerror(wait_error));
+            output_reader.join();
             return result;
         }
 
@@ -1122,6 +1179,8 @@ SandboxResult run_sandboxed_posix(
             timed_out_result.error =
                 "process timed out after " +
                 std::to_string(effective_policy.timeout.count()) + " ms";
+            output_reader.join();
+            timed_out_result.stdout_text = std::move(result.stdout_text);
             return timed_out_result;
         }
 
