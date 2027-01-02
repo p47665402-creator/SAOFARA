@@ -549,12 +549,12 @@ if(SAOFARA_BUILD_TESTS AND BUILD_TESTING)
 
         add_test(
             NAME saofara_cli_run_json_stdout
-            COMMAND \${CMAKE_COMMAND}
+            COMMAND ${CMAKE_COMMAND}
                 -DSAOFARA=$<TARGET_FILE:saofara>
-                "-DARGS=run;\${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/output_builtins.sao;--diagnostics-format=json;--request-id=req-output"
+                "-DARGS=run;${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/output_builtins.sao;--diagnostics-format=json;--request-id=req-output"
                 -DEXPECTED=0
                 "-DPATTERNS=req-output;stdout;Hello;SAOFARA;-2048;runtime_ok;true"
-                -P \${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli/machine_command.cmake
         )
 
         add_test(
