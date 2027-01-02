@@ -268,6 +268,36 @@ void test_borrow_operator() {
     expect_token(tokens, 3, TokenType::EndOfFile, "");
 }
 
+void test_nul_string_literals_are_rejected() {
+    Lexer escaped("\\\"A\\\\0B\\\"", "escaped-nul.sao");
+    const auto escaped_tokens = escaped.tokenize();
+    require(
+        escaped_tokens.size() == 2 &&
+            escaped_tokens.front().type == TokenType::Invalid,
+        "An escaped NUL must invalidate a string literal."
+    );
+    require(
+        escaped.diagnostics().size() == 1 &&
+            std::string_view(escaped.diagnostics().front().code) ==
+                saofara::diagnostics::lex_codes::nul_in_string,
+        "An escaped NUL must use SAO-LEX-006."
+    );
+
+    std::string raw_source = "\\\"A";
+    raw_source.push_back('\\0');
+    raw_source += "B\\\"";
+    Lexer raw(std::move(raw_source), "raw-nul.sao");
+    const auto raw_tokens = raw.tokenize();
+    require(
+        raw_tokens.size() == 2 &&
+            raw_tokens.front().type == TokenType::Invalid &&
+            raw.diagnostics().size() == 1 &&
+            std::string_view(raw.diagnostics().front().code) ==
+                saofara::diagnostics::lex_codes::nul_in_string,
+        "A raw NUL byte must invalidate a string literal with SAO-LEX-006."
+    );
+}
+
 void test_unterminated_string() {
     Lexer lexer("\"unfinished");
     const auto tokens = lexer.tokenize();
@@ -634,6 +664,7 @@ int main() {
     test_invalid_characters();
     test_borrow_operator();
     test_unterminated_string();
+    test_nul_string_literals_are_rejected();
     test_token_spans_end_exclusive();
     test_crlf_positions();
     test_tab_position();
