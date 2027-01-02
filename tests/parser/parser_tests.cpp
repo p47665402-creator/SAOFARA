@@ -212,6 +212,32 @@ fn main() -> i32 {
             "Nested block expected in then branch.");
 }
 
+void test_else_if_syntax() {
+    auto compilation = test_support::compile_source(R"(
+fn main() -> i32 {
+    if false {
+        return 1;
+    } else if false {
+        return 2;
+    } else if true {
+        return 3;
+    } else {
+        return 4;
+    }
+}
+)");
+    require(!compilation.has_errors(), "Else-if chain must parse and type-check.");
+    const auto& first = std::get<IfStmt>(statement(*compilation.program, 0, 0).node);
+    require(first.else_block != nullptr, "Else-if must create an else block.");
+    require(first.else_block->statements.size() == 1,
+            "Else-if must be represented by one nested statement.");
+    const auto* second = std::get_if<IfStmt>(&first.else_block->statements[0]->node);
+    require(second != nullptr, "Else-if must be represented as nested IfStmt.");
+    require(second->else_block != nullptr, "Second else-if must retain its else branch.");
+    const auto* third = std::get_if<IfStmt>(&second->else_block->statements[0]->node);
+    require(third != nullptr, "Chained else-if must remain nested.");
+}
+
 void test_tuple_syntax() {
     auto compilation = test_support::compile_source(R"(
 fn split(pair: (i32, i32)) -> (i32, i32) {
@@ -815,6 +841,7 @@ int main() {
     test_globals_and_calls();
     test_expression_precedence();
     test_control_flow_ast();
+    test_else_if_syntax();
     test_tuple_syntax();
     test_tuple_syntax_errors();
     test_array_syntax();

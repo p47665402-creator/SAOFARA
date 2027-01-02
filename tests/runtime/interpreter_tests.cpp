@@ -870,6 +870,38 @@ fn main() -> i32 { return down(2000); }
     );
 }
 
+void test_else_if_runtime() {
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut selected: i32 = 0;
+    if false {
+        selected = 1;
+    } else if false {
+        selected = 2;
+    } else if true {
+        selected = 40 + 2;
+    } else {
+        selected = 99;
+    }
+    return selected;
+}
+)", 42, "else-if selects the first true branch");
+
+    expect_exit(R"(
+fn main() -> i32 {
+    let mut selected: i32 = 0;
+    if true {
+        selected = 42;
+    } else if true {
+        selected = 99;
+    } else {
+        selected = 100;
+    }
+    return selected;
+}
+)", 42, "else-if does not execute later branches after a match");
+}
+
 void test_tuples() {
     expect_exit(R"(
 fn swap(pair: (i32, i32)) -> (i32, i32) {
@@ -1136,6 +1168,7 @@ int main() {
     test_runtime_numeric_conversions();
     test_functions_and_recursion();
     test_control_flow_and_scopes();
+    test_else_if_runtime();
     test_globals_and_strings();
     test_short_circuit();
     test_runtime_traps();
