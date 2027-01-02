@@ -161,6 +161,49 @@ bool compile_ir(
         return false;
     }
 
+    const std::filesystem::path adapter =
+        cleanup.path() / "native_io_adapter.c";
+    if (!object_only) {
+        const std::string adapter_source = R"SAO(#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <limits.h>
+
+int32_t sao_io_write_v1(const void *data, uint64_t length) {
+    if (data == NULL && length != 0) {
+        return 1;
+    }
+    if (length > (uint64_t)SIZE_MAX) {
+        return 1;
+    }
+
+    const unsigned char *bytes = (const unsigned char *)data;
+    size_t offset = 0;
+    const size_t total = (size_t)length;
+    while (offset < total) {
+        const size_t written = fwrite(bytes + offset, 1, total - offset, stdout);
+        if (written == 0) {
+            return 1;
+        }
+        offset += written;
+    }
+    return fflush(stdout) == 0 ? 0 : 1;
+}
+
+int32_t sao_io_print_i32_v1(int32_t value) {
+    char buffer[16];
+    const int length = snprintf(buffer, sizeof(buffer), "%d", (int)value);
+    if (length < 0 || (size_t)length >= sizeof(buffer)) {
+        return 1;
+    }
+    return sao_io_write_v1(buffer, (uint64_t)length);
+}
+)SAO";
+        if (!write_text_file(adapter, adapter_source, error)) {
+            return false;
+        }
+    }
+
     const std::string clang = clang_executable();
     std::vector<std::string> arguments{
         clang,
@@ -174,6 +217,11 @@ bool compile_ir(
     }
 
     arguments.push_back(source.string());
+    if (!object_only) {
+        arguments.emplace_back("-x");
+        arguments.emplace_back("c");
+        arguments.push_back(adapter.string());
+    }
     arguments.push_back("-o");
     arguments.push_back(output_path);
 
