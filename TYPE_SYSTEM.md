@@ -167,8 +167,9 @@ array indices inside fields use the normal array rules.
 Struct fields must be copyable non-reference primitive values or nested
 structs, tuples and arrays. "str", "&str" and "&mut str" fields are rejected
 until aggregate ownership is specified. Struct values cannot be declared at
-global scope, and field assignment is not implemented yet; a whole local struct
-may be reassigned. Structs can be parameters, return values and elements of
+global scope. Direct assignment to one field of a mutable local struct is
+specified above; implementation remains pending. A whole local struct may
+also be reassigned. Structs can be parameters, return values and elements of
 tuples and arrays.
 
 3.9 Enumerations
