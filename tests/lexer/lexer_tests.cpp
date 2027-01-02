@@ -269,7 +269,7 @@ void test_borrow_operator() {
 }
 
 void test_nul_string_literals_are_rejected() {
-    Lexer escaped("\\\"A\\\\0B\\\"", "escaped-nul.sao");
+    Lexer escaped("\"A\\0B\"", "escaped-nul.sao");
     const auto escaped_tokens = escaped.tokenize();
     require(
         escaped_tokens.size() == 2 &&
@@ -283,9 +283,9 @@ void test_nul_string_literals_are_rejected() {
         "An escaped NUL must use SAO-LEX-006."
     );
 
-    std::string raw_source = "\\\"A";
-    raw_source.push_back('\\0');
-    raw_source += "B\\\"";
+    std::string raw_source = "\"A";
+    raw_source.push_back('\0');
+    raw_source += "B\"";
     Lexer raw(std::move(raw_source), "raw-nul.sao");
     const auto raw_tokens = raw.tokenize();
     require(
