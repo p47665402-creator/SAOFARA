@@ -161,6 +161,73 @@ bool compile_ir(
         return false;
     }
 
+    const std::filesystem::path adapter =
+        cleanup.path() / "native_io_adapter.c";
+    if (!object_only) {
+        const std::string adapter_source = R"SAO(#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <limits.h>
+
+int32_t sao_io_write_v1(
+    const void *data,
+    uint64_t length,
+    uint64_t *bytes_written
+) {
+    if (bytes_written == NULL) {
+        return 1;
+    }
+    *bytes_written = 0;
+    if (data == NULL && length != 0) {
+        return 1;
+    }
+    if (length > (uint64_t)SIZE_MAX) {
+        return 1;
+    }
+
+    const unsigned char *bytes = (const unsigned char *)data;
+    size_t offset = 0;
+    const size_t total = (size_t)length;
+    while (offset < total) {
+        const size_t written = fwrite(bytes + offset, 1, total - offset, stdout);
+        if (written == 0) {
+            *bytes_written = (uint64_t)offset;
+            return 1;
+        }
+        offset += written;
+    }
+    *bytes_written = (uint64_t)offset;
+    return fflush(stdout) == 0 ? 0 : 1;
+}
+
+int32_t sao_io_write_cstr_v1(const char *data) {
+    if (data == NULL) {
+        return 1;
+    }
+    const uint64_t length = (uint64_t)strlen(data);
+    uint64_t bytes_written = 0;
+    const int32_t status = sao_io_write_v1(data, length, &bytes_written);
+    return status == 0 && bytes_written == length ? 0 : 1;
+}
+
+int32_t sao_io_print_i32_v1(int32_t value) {
+    char buffer[16];
+    const int length = snprintf(buffer, sizeof(buffer), "%d", (int)value);
+    if (length < 0 || (size_t)length >= sizeof(buffer)) {
+        return 1;
+    }
+    uint64_t bytes_written = 0;
+    const int32_t status =
+        sao_io_write_v1(buffer, (uint64_t)length, &bytes_written);
+    return status == 0 && bytes_written == (uint64_t)length ? 0 : 1;
+}
+)SAO";
+        if (!write_text_file(adapter, adapter_source, error)) {
+            return false;
+        }
+    }
+
     const std::string clang = clang_executable();
     std::vector<std::string> arguments{
         clang,
@@ -174,6 +241,11 @@ bool compile_ir(
     }
 
     arguments.push_back(source.string());
+    if (!object_only) {
+        arguments.emplace_back("-x");
+        arguments.emplace_back("c");
+        arguments.push_back(adapter.string());
+    }
     arguments.push_back("-o");
     arguments.push_back(output_path);
 
@@ -306,6 +378,7 @@ NativeResult run_native(
     result.timed_out = process.timed_out;
     result.sandbox_backend = process.backend;
     result.sandbox_degraded = process.isolation_degraded;
+    result.stdout_text = process.stdout_text;
 
     if (!process.launched) {
         result.error = process.error.empty()

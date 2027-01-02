@@ -100,6 +100,100 @@ void expect_runtime_error(
     }
 }
 
+class CaptureIoHost final : public saofara::runtime::IoHost {
+public:
+    saofara::runtime::IoReadResult read_line(std::size_t) override {
+        return {saofara::runtime::IoStatus::EndOfFile, {}, {}};
+    }
+
+    saofara::runtime::IoWriteResult write(
+        saofara::runtime::IoStream stream,
+        std::string_view bytes
+    ) override {
+        if (fail_writes) {
+            return {saofara::runtime::IoStatus::Error, 0, "test write failure"};
+        }
+        if (stream != saofara::runtime::IoStream::Stdout) {
+            return {saofara::runtime::IoStatus::Error, 0, "unexpected stream"};
+        }
+        output.append(bytes.data(), bytes.size());
+        return {saofara::runtime::IoStatus::Success, bytes.size(), {}};
+    }
+
+    std::string output;
+    bool fail_writes = false;
+};
+
+void test_output_builtins() {
+    auto compilation = test_support::compile_source(R"(
+fn main() -> i32 {
+    let message: str = "SAOFARA";
+    print("Hello ");
+    print(&message);
+    println("!");
+    print_i32(-2048);
+    return 0;
+}
+)", "output-builtins.sao");
+
+    if (compilation.has_errors() || !compilation.program) {
+        print_diagnostics(compilation);
+        fail("Output builtins must pass semantic analysis");
+    }
+
+    CaptureIoHost host;
+    const auto result = test_support::run(
+        *compilation.program, "output-builtins.sao", &host
+    );
+    if (!result.ok || result.exit_code != 0) {
+        fail("Output builtins must execute successfully with an injected host");
+    }
+    if (host.output != "Hello SAOFARA!\n-2048") {
+        fail("Output builtins must preserve text, newline and signed decimal formatting");
+    }
+
+    CaptureIoHost failing_host;
+    failing_host.fail_writes = true;
+    const auto failed = test_support::run(
+        *compilation.program, "output-builtins.sao", &failing_host
+    );
+    if (failed.ok || failed.diagnostics.size() != 1 ||
+        failed.diagnostics.front().code != "SAO-IO-001") {
+        fail("Output host failures must report SAO-IO-001");
+    }
+
+    const auto missing_host = test_support::run(
+        *compilation.program, "output-builtins-no-host.sao"
+    );
+    if (missing_host.ok || missing_host.diagnostics.size() != 1 ||
+        missing_host.diagnostics.front().code != "SAO-IO-001") {
+        fail("Output builtins without a host must fail with SAO-IO-001");
+    }
+}
+
+void test_output_builtin_signatures() {
+    auto wrong_string = test_support::compile_source(
+        "fn main() { print(42); }", "bad-print.sao"
+    );
+    if (!wrong_string.has_errors()) {
+        fail("print must reject non-string arguments");
+    }
+
+    auto wrong_integer = test_support::compile_source(
+        "fn main() { print_i32(42u32); }", "bad-print-i32.sao"
+    );
+    if (!wrong_integer.has_errors()) {
+        fail("print_i32 must require exactly i32");
+    }
+
+    auto wrong_arity = test_support::compile_source(
+        "fn main() { println(); }", "bad-println-arity.sao"
+    );
+    if (!wrong_arity.has_errors()) {
+        fail("println must reject an invalid argument count");
+    }
+}
+
 void test_interpreter_reuse() {
     auto compilation = test_support::compile_source(R"(
 let mut counter: i32 = 0;
@@ -1031,6 +1125,8 @@ fn main() -> i32 {
 } // namespace
 
 int main() {
+    test_output_builtins();
+    test_output_builtin_signatures();
     test_interpreter_reuse();
     test_interpreter_reuse_after_failure();
     test_reference_write_guards();

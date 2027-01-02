@@ -43,6 +43,7 @@ struct SandboxResult {
     int exit_code = 0;
     int signal = 0;
     std::string backend;
+    std::string stdout_text;
     std::string error;
 };
 

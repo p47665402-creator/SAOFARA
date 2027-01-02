@@ -540,6 +540,52 @@ ast::Type SemanticAnalyzer::check_call(
 ) {
     const auto iterator = functions_.find(call.callee);
 
+    if (iterator == functions_.end() &&
+        (call.callee == "print" || call.callee == "println" ||
+         call.callee == "print_i32")) {
+        const bool integer_builtin = call.callee == "print_i32";
+        const std::size_t expected_count = 1;
+        const ast::Type expected_type = types::make_type(
+            integer_builtin ? TypeKind::I32 : TypeKind::StrRef
+        );
+
+        if (call.arguments.size() != expected_count) {
+            error(
+                diagnostics::type_codes::invalid_call,
+                diagnostics::Phase::TypeChecking,
+                "builtin '" + call.callee + "' expects one argument, found " +
+                    std::to_string(call.arguments.size()),
+                expression.span,
+                integer_builtin
+                    ? "Use print_i32(value: i32)."
+                    : "Use print(value: &str) or println(value: &str)."
+            );
+            for (auto& argument : call.arguments) {
+                if (argument) (void)check_expr(*argument);
+            }
+            expression.type = types::make_type(TypeKind::Invalid);
+            return expression.type;
+        }
+
+        if (!call.arguments.front()) {
+            expression.type = types::make_type(TypeKind::Invalid);
+            return expression.type;
+        }
+
+        (void)check_expr(
+            *call.arguments.front(),
+            &expected_type,
+            diagnostics::type_codes::invalid_argument
+        );
+        require_transfer(*call.arguments.front(), "argument");
+        return finish_expr(
+            expression,
+            types::make_type(TypeKind::Unit),
+            expected,
+            mismatch_code
+        );
+    }
+
     if (iterator == functions_.end()) {
         error(
             diagnostics::semantic_codes::undeclared_identifier,

@@ -84,9 +84,10 @@ inline Compilation compile_source(
 
 inline saofara::runtime::Interpreter::Result run(
     saofara::ast::Program& program,
-    const std::string& name = "test.sao"
+    const std::string& name = "test.sao",
+    saofara::runtime::IoHost* io_host = nullptr
 ) {
-    saofara::runtime::Interpreter interpreter(program, name);
+    saofara::runtime::Interpreter interpreter(program, name, io_host);
     return interpreter.run();
 }
 

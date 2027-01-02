@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <vector>
 
 #ifndef NOMINMAX
@@ -242,10 +243,39 @@ SandboxResult run_sandboxed_windows(
         }
     }
 
+    HANDLE stdout_read = nullptr;
+    HANDLE stdout_write = nullptr;
+    SECURITY_ATTRIBUTES pipe_security{};
+    pipe_security.nLength = sizeof(pipe_security);
+    pipe_security.bInheritHandle = TRUE;
+    if (!CreatePipe(&stdout_read, &stdout_write, &pipe_security, 0)) {
+        const DWORD code = GetLastError();
+        if (job != nullptr) {
+            (void)CloseHandle(job);
+        }
+        result.error = "cannot create process stdout pipe: " +
+                       windows_error_message(code);
+        return result;
+    }
+    if (!SetHandleInformation(stdout_read, HANDLE_FLAG_INHERIT, 0)) {
+        const DWORD code = GetLastError();
+        (void)CloseHandle(stdout_read);
+        (void)CloseHandle(stdout_write);
+        if (job != nullptr) {
+            (void)CloseHandle(job);
+        }
+        result.error = "cannot configure process stdout pipe: " +
+                       windows_error_message(code);
+        return result;
+    }
+
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESHOWWINDOW;
+    startup.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
     startup.wShowWindow = SW_HIDE;
+    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    startup.hStdOutput = stdout_write;
+    startup.hStdError = GetStdHandle(STD_ERROR_HANDLE);
 
     PROCESS_INFORMATION process{};
 
@@ -270,6 +300,8 @@ SandboxResult run_sandboxed_windows(
         )) {
         const DWORD code = GetLastError();
 
+        (void)CloseHandle(stdout_read);
+        (void)CloseHandle(stdout_write);
         if (job != nullptr) {
             (void)CloseHandle(job);
         }
@@ -278,6 +310,23 @@ SandboxResult run_sandboxed_windows(
                        windows_error_message(code);
         return result;
     }
+
+    (void)CloseHandle(stdout_write);
+    stdout_write = nullptr;
+    std::thread output_reader([stdout_read, &result]() {
+        char buffer[4096];
+        DWORD count = 0;
+        while (ReadFile(
+                   stdout_read,
+                   buffer,
+                   static_cast<DWORD>(sizeof(buffer)),
+                   &count,
+                   nullptr
+               ) && count > 0) {
+            result.stdout_text.append(buffer, static_cast<std::size_t>(count));
+        }
+        (void)CloseHandle(stdout_read);
+    });
 
     if (job != nullptr && !AssignProcessToJobObject(job, process.hProcess)) {
         const DWORD code = GetLastError();
@@ -288,6 +337,7 @@ SandboxResult run_sandboxed_windows(
             (void)CloseHandle(process.hThread);
             (void)CloseHandle(process.hProcess);
             (void)CloseHandle(job);
+            output_reader.join();
             result.error = "cannot assign the process to its job object: " +
                            windows_error_message(code);
             return result;
@@ -314,6 +364,7 @@ SandboxResult run_sandboxed_windows(
         if (job != nullptr) {
             (void)CloseHandle(job);
         }
+        output_reader.join();
 
         result.error = "cannot resume process: " +
                        windows_error_message(code);
@@ -352,6 +403,7 @@ SandboxResult run_sandboxed_windows(
         if (job != nullptr) {
             (void)CloseHandle(job);
         }
+        output_reader.join();
 
         result.error = "cannot wait for process: " +
                        windows_error_message(code);
@@ -371,6 +423,7 @@ SandboxResult run_sandboxed_windows(
     if (job != nullptr) {
         (void)CloseHandle(job);
     }
+    output_reader.join();
 
     if (!has_exit_code) {
         result.error = "cannot read process exit status: " +
