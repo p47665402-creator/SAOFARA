@@ -5,6 +5,8 @@
 #include "saofara/protocol/export.hpp"
 #include "saofara/protocol/json.hpp"
 #include "saofara/runtime/interpreter.hpp"
+#include "saofara/runtime/io_host.hpp"
+
 #include "saofara/verify/verifier.hpp"
 
 #include <cstdint>
@@ -14,6 +16,40 @@
 #include <vector>
 
 namespace saofara::cli::detail {
+
+class MachineIoHost final : public saofara::runtime::IoHost {
+public:
+    [[nodiscard]] saofara::runtime::IoReadResult read_line(
+        std::size_t
+    ) override {
+        return {saofara::runtime::IoStatus::EndOfFile, {}, {}};
+    }
+
+    [[nodiscard]] saofara::runtime::IoWriteResult write(
+        saofara::runtime::IoStream stream,
+        std::string_view bytes
+    ) override {
+        if (stream == saofara::runtime::IoStream::Stdout) {
+            stdout_.append(bytes.data(), bytes.size());
+        } else {
+            stderr_.append(bytes.data(), bytes.size());
+        }
+        return {
+            saofara::runtime::IoStatus::Success,
+            bytes.size(),
+            {}
+        };
+    }
+
+    [[nodiscard]] const std::string& stdout_text() const noexcept {
+        return stdout_;
+    }
+
+private:
+    std::string stdout_;
+    std::string stderr_;
+};
+
 
 int check_file_machine(const std::string& path, const saofara::cli::Options& options) {
     std::string source;
@@ -183,7 +219,12 @@ int run_file_machine(const std::string& path, const saofara::cli::Options& optio
         return 1;
     }
 
-    saofara::runtime::Interpreter interpreter(*compilation.program, path);
+    MachineIoHost io_host;
+    saofara::runtime::Interpreter interpreter(
+        *compilation.program,
+        path,
+        &io_host
+    );
     saofara::runtime::Interpreter::Result result = interpreter.run();
 
     std::vector<saofara::diagnostics::Diagnostic> diagnostics =
@@ -207,6 +248,10 @@ int run_file_machine(const std::string& path, const saofara::cli::Options& optio
     json_result.set(
         "runtime_ok",
         saofara::protocol::json::Value::boolean(result.ok)
+    );
+    json_result.set(
+        "stdout",
+        saofara::protocol::json::Value::string(io_host.stdout_text())
     );
     json_result.set(
         "exit_code",
