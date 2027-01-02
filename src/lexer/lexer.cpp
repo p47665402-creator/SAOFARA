@@ -255,6 +255,11 @@ Token Lexer::scan_string() {
     const std::size_t start_offset = current_;
     const SourcePosition start_position = position_;
 
+    // SAOFARA text strings are UTF-8 and exclude U+0000. The native
+    // stdout adapter may use C-string helpers only because this invariant is
+    // enforced by the lexer for both escaped and raw NUL bytes.
+    bool contains_nul = false;
+
     // Consume the opening quotation mark.
     advance();
 
@@ -285,9 +290,11 @@ Token Lexer::scan_string() {
             // Escapes may quote characters, but they cannot continue a string
             // literal onto another source line.
             if (!is_at_end() && peek() != '\n') {
+                contains_nul = contains_nul || peek() == '0';
                 advance();
             }
         } else {
+            contains_nul = contains_nul || peek() == '\0';
             advance();
         }
     }
@@ -311,6 +318,21 @@ Token Lexer::scan_string() {
 
     // Consume the closing quotation mark.
     advance();
+
+    if (contains_nul) {
+        Token token = make_token(
+            TokenType::Invalid,
+            start_offset,
+            start_position
+        );
+        report(
+            diagnostics::lex_codes::nul_in_string,
+            "String literal contains U+0000",
+            token.span,
+            "SAOFARA text strings must be valid UTF-8 without the NUL code point."
+        );
+        return token;
+    }
 
     return make_token(
         TokenType::StringLiteral,
