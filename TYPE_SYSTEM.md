@@ -143,6 +143,23 @@ Fields are read with dot notation and can be nested:
 let x: i32 = segment.start.x;
 let weight: i32 = segment.weights[1];
 
+A direct field assignment is permitted only when the base is a mutable local
+struct binding:
+
+```sao
+let mut point: Point = Point { x: 1, y: 2 };
+point.x = 7;
+```
+
+The selected field must exist and the assigned expression must have exactly
+the declared field type. No implicit numeric conversion is performed. The
+base place and right-hand expression are evaluated exactly once. Only one
+direct named field selector is assignable in this extension; nested paths
+such as `segment.start.x = 7`, global structs, tuple/array elements and
+writes through references are rejected. A field cannot be written while the
+struct is immutably borrowed; exclusive access must be established by the
+existing borrow checker.
+
 Unknown field names, missing initializers, duplicate initializers and field
 value type mismatches are rejected during type checking. Constant out-of-bounds
 array indices inside fields use the normal array rules.
