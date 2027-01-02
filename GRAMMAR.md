@@ -235,7 +235,7 @@ Conditions must evaluate to "bool".
 7. Loops
 
 The grammar supports `while` and a C-style `for` loop. The `for` initializer
-may declare a local, the condition may be omitted (then it is always true),
+may declare a mutable local, the condition may be omitted (then it is always true),
 and the update may be omitted. The initializer binding is scoped to the loop.
 `break` and `continue` are not part of this extension.
 
@@ -375,9 +375,7 @@ while_stmt     = "while", expression, block ;
 for_stmt       = "for", "(", [ for_initializer ], ";",
                  [ expression ], ";", [ for_update ], ")", block ;
 
-for_initializer = variable_decl_no_semicolon
-                | for_assignment
-                | expression ;
+for_initializer = variable_decl_no_semicolon ;
 
 variable_decl_no_semicolon = "let", "mut", identifier, ":", type,
                               "=", expression ;
