@@ -224,8 +224,8 @@ fn main() -> i32 {
         second.exit_code != 0) {
         fail("Independent interpreter instances must both run successfully");
     }
-    if (first_host.output != "independent host\\n" ||
-        second_host.output != "independent host\\n") {
+    if (first_host.output != "independent host\n" ||
+        second_host.output != "independent host\n") {
         fail("Each interpreter must write only to its own injected host");
     }
 }
