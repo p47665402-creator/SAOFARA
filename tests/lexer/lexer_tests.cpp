@@ -298,6 +298,38 @@ void test_nul_string_literals_are_rejected() {
     );
 }
 
+void test_invalid_utf8_string_literals_are_rejected() {
+    const std::vector<std::string> invalid_values = {
+        std::string("\\xC0\\xAF", 2),
+        std::string("\\xE2\\x82", 2),
+        std::string("\\xED\\xA0\\x80", 3),
+        std::string("\\xF4\\x90\\x80\\x80", 4),
+        std::string("\\x80", 1)
+    };
+    for (const auto& value : invalid_values) {
+        std::string source = "\\\"";
+        source += value;
+        source += "\\\"";
+        Lexer lexer(std::move(source), "invalid-utf8.sao");
+        const auto tokens = lexer.tokenize();
+        require(tokens.size() == 2 && tokens.front().type == TokenType::Invalid,
+            "Malformed UTF-8 in a string literal must be rejected.");
+        require(lexer.diagnostics().size() == 1 &&
+                std::string_view(lexer.diagnostics().front().code) ==
+                    saofara::diagnostics::lex_codes::invalid_utf8_string,
+            "Malformed UTF-8 must use SAO-LEX-007.");
+    }
+
+    const std::string valid = std::string("\\xC3\\xA9", 2) +
+                              std::string("\\xF0\\x9F\\x8C\\x8D", 4);
+    Lexer valid_lexer(std::string("\\\"") + valid + "\\\"");
+    const auto valid_tokens = valid_lexer.tokenize();
+    require(valid_tokens.size() == 2 &&
+            valid_tokens.front().type == TokenType::StringLiteral &&
+            valid_lexer.diagnostics().empty(),
+        "Well-formed multibyte UTF-8 string literals must remain accepted.");
+}
+
 void test_unterminated_string() {
     Lexer lexer("\"unfinished");
     const auto tokens = lexer.tokenize();
@@ -665,6 +697,7 @@ int main() {
     test_borrow_operator();
     test_unterminated_string();
     test_nul_string_literals_are_rejected();
+    test_invalid_utf8_string_literals_are_rejected();
     test_token_spans_end_exclusive();
     test_crlf_positions();
     test_tab_position();
