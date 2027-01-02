@@ -10,6 +10,9 @@
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
+#include <random>
+#include <system_error>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -604,6 +607,151 @@ fn main() -> i32 {
         "Native stdout must match interpreter stdout; native='" +
             native.stdout_text + "', interpreter='" + interpreter_host.output + "'"
     );
+}
+
+void test_native_io_adapter_failures_trap() {
+    std::filesystem::path directory;
+    std::error_code filesystem_error;
+    std::random_device random;
+
+    for (int attempt = 0; attempt < 32; ++attempt) {
+        directory = std::filesystem::temp_directory_path() /
+            ("saofara-io-failure-test-" + std::to_string(random()));
+        if (std::filesystem::create_directory(directory, filesystem_error)) {
+            break;
+        }
+        if (filesystem_error &&
+            filesystem_error != std::errc::file_exists) {
+            fail("Cannot create native I/O failure test directory: " +
+                 filesystem_error.message());
+        }
+        filesystem_error.clear();
+        directory.clear();
+    }
+    require(!directory.empty() && std::filesystem::exists(directory),
+            "Native I/O failure test must create an isolated temporary directory");
+
+    struct DirectoryCleanup {
+        std::filesystem::path path;
+        ~DirectoryCleanup() {
+            std::error_code ignored;
+            std::filesystem::remove_all(path, ignored);
+        }
+    } cleanup{directory};
+
+    const std::filesystem::path adapter = directory / "failing_adapter.c";
+    {
+        std::ofstream output(adapter, std::ios::binary);
+        require(static_cast<bool>(output),
+                "Cannot create failing native I/O adapter source");
+        output << R"SAO(#include <stdint.h>
+int32_t sao_io_write_v1(const void *data, uint64_t length,
+                        uint64_t *bytes_written) {
+    (void)data;
+    (void)length;
+    if (bytes_written != 0) *bytes_written = 0;
+    return 1;
+}
+int32_t sao_io_write_cstr_v1(const char *data) {
+    (void)data;
+    return 1;
+}
+int32_t sao_io_print_i32_v1(int32_t value) {
+    (void)value;
+    return 1;
+}
+)SAO";
+        require(static_cast<bool>(output),
+                "Cannot write failing native I/O adapter source");
+    }
+
+    saofara::backend::SandboxPolicy compile_policy;
+    compile_policy.mode = saofara::backend::SandboxMode::Disabled;
+    compile_policy.timeout = std::chrono::seconds(30);
+    compile_policy.restrict_filesystem = false;
+    compile_policy.filter_syscalls = false;
+
+    saofara::backend::SandboxPolicy execute_policy;
+    execute_policy.mode = saofara::backend::SandboxMode::Disabled;
+    execute_policy.timeout = std::chrono::seconds(5);
+    execute_policy.working_directory = directory;
+    execute_policy.restrict_filesystem = false;
+    execute_policy.filter_syscalls = false;
+
+    const auto expect_failure_trap = [&](std::string_view source,
+                                         const std::string& label) {
+        const saofara::ir::Module module = lower_valid(source, label);
+        const saofara::backend::EmitResult emitted =
+            saofara::backend::emit_llvm(module);
+        require(emitted.ok, "LLVM emission failed for " + label + ": " +
+                            emitted.error);
+
+        const std::filesystem::path ir_file = directory / (label + ".ll");
+        const std::filesystem::path executable =
+#if defined(_WIN32)
+            directory / (label + ".exe");
+#else
+            directory / label;
+#endif
+        {
+            std::ofstream output(ir_file, std::ios::binary);
+            require(static_cast<bool>(output),
+                    "Cannot create LLVM input for " + label);
+            output << emitted.text;
+            require(static_cast<bool>(output),
+                    "Cannot write LLVM input for " + label);
+        }
+
+        const std::vector<std::string> compile_arguments{
+            saofara::backend::clang_executable(),
+            "-Wno-override-module",
+            "-x", "ir", ir_file.string(),
+            "-x", "c", adapter.string(),
+            "-o", executable.string()
+        };
+        const saofara::backend::SandboxResult compiled =
+            saofara::backend::run_sandboxed(
+                compile_arguments, compile_policy
+            );
+        require(compiled.launched && !compiled.timed_out &&
+                    !compiled.signaled && compiled.exit_code == 0,
+                "Cannot link failing I/O adapter for " + label + ": " +
+                    compiled.error);
+
+        const saofara::backend::SandboxResult executed =
+            saofara::backend::run_sandboxed(
+                {executable.string()}, execute_policy
+            );
+        require(executed.launched && !executed.timed_out &&
+                    !executed.signaled,
+                "Failing I/O adapter did not execute normally for " + label +
+                    ": " + executed.error);
+        require(executed.exit_code == 1,
+                "Native " + label +
+                    " must trap with exit status 1 when its adapter fails; got " +
+                    std::to_string(executed.exit_code));
+    };
+
+    expect_failure_trap(R"(
+fn main() -> i32 {
+    print("failure");
+    return 0;
+}
+)", "print_failure");
+
+    expect_failure_trap(R"(
+fn main() -> i32 {
+    println("failure");
+    return 0;
+}
+)", "println_failure");
+
+    expect_failure_trap(R"(
+fn main() -> i32 {
+    print_i32(42);
+    return 0;
+}
+)", "print_i32_failure");
 }
 
 void test_native_overflow_trap() {
