@@ -995,12 +995,49 @@ private:
                         const auto callee = functions_.find(instruction.symbol);
 
                         if (callee == functions_.end()) {
-                            error(
-                                "call refers to unknown function '" +
-                                    instruction.symbol + "'",
-                                instruction.span,
-                                "Every call target must exist in the module."
+                            const bool string_output =
+                                instruction.symbol == "print" ||
+                                instruction.symbol == "println";
+                            const bool integer_output =
+                                instruction.symbol == "print_i32";
+                            if (!string_output && !integer_output) {
+                                error(
+                                    "call refers to unknown function '" +
+                                        instruction.symbol + "'",
+                                    instruction.span,
+                                    "Every call target must exist in the module."
+                                );
+                                break;
+                            }
+
+                            const TypeKind expected_argument = string_output
+                                ? TypeKind::StrRef : TypeKind::I32;
+                            if (instruction.operands.size() != 1) {
+                                error(
+                                    "output builtin requires exactly one argument",
+                                    instruction.span,
+                                    "print/println accept &str; print_i32 accepts i32."
+                                );
+                                break;
+                            }
+                            const Type actual = function.value_type(
+                                instruction.operands.front()
                             );
+                            if (actual.kind != expected_argument) {
+                                error(
+                                    "output builtin argument has an invalid type",
+                                    instruction.span,
+                                    "The output builtin signature must match its declared type."
+                                );
+                            }
+                            if (instruction.has_result() ||
+                                instruction.type.kind != TypeKind::Unit) {
+                                error(
+                                    "output builtin must return unit",
+                                    instruction.span,
+                                    "Output builtins are side-effecting unit calls."
+                                );
+                            }
                             break;
                         }
 
