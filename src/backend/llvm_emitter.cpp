@@ -1240,10 +1240,10 @@ private:
             out_ << "  " << lower_ok << " = fcmp "
                  << (fractional_lower_boundary ? "ogt " : "oge ")
                  << "double " << wide << ", "
-                 << std::setprecision(17)
+                 << std::showpoint << std::setprecision(17)
                  << (fractional_lower_boundary ? lower_exclusive : lower) << '\n';
             out_ << "  " << upper_ok << " = fcmp olt double " << wide << ", "
-                 << std::setprecision(17) << upper << '\n';
+                 << std::showpoint << std::setprecision(17) << upper << '\n';
             const std::string lower_invalid = "%cast.lower.invalid." + suffix;
             const std::string upper_invalid = "%cast.upper.invalid." + suffix;
             out_ << "  " << lower_invalid << " = xor i1 " << lower_ok << ", true\n";
