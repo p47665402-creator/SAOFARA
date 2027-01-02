@@ -25,8 +25,8 @@ The initial source API consists of three compiler-known builtins:
 ```sao
 fn main() -> i32 {
     let message: str = "Hello";
-    print(message);
-    println(message);
+    print(&message);
+    println(&message);
     print_i32(42);
     return 0;
 }
