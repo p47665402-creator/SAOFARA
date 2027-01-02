@@ -194,6 +194,42 @@ void test_output_builtin_signatures() {
     }
 }
 
+
+void test_independent_io_hosts_for_same_program() {
+    auto compilation = test_support::compile_source(R"(
+fn main() -> i32 {
+    println("independent host");
+    return 0;
+}
+)", "independent-io-hosts.sao");
+
+    if (compilation.has_errors() || !compilation.program) {
+        print_diagnostics(compilation);
+        fail("Expected independent-host program to compile");
+    }
+
+    CaptureIoHost first_host;
+    CaptureIoHost second_host;
+    saofara::runtime::Interpreter first_interpreter(
+        *compilation.program, "independent-io-hosts.sao", &first_host
+    );
+    saofara::runtime::Interpreter second_interpreter(
+        *compilation.program, "independent-io-hosts.sao", &second_host
+    );
+
+    const auto first = first_interpreter.run();
+    const auto second = second_interpreter.run();
+
+    if (!first.ok || !second.ok || first.exit_code != 0 ||
+        second.exit_code != 0) {
+        fail("Independent interpreter instances must both run successfully");
+    }
+    if (first_host.output != "independent host\n" ||
+        second_host.output != "independent host\n") {
+        fail("Each interpreter must write only to its own injected host");
+    }
+}
+
 void test_interpreter_reuse() {
     auto compilation = test_support::compile_source(R"(
 let mut counter: i32 = 0;
@@ -1159,6 +1195,7 @@ fn main() -> i32 {
 int main() {
     test_output_builtins();
     test_output_builtin_signatures();
+    test_independent_io_hosts_for_same_program();
     test_interpreter_reuse();
     test_interpreter_reuse_after_failure();
     test_reference_write_guards();
