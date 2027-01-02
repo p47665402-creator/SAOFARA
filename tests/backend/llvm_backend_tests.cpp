@@ -556,6 +556,11 @@ fn main() -> i32 {
         native.exit_code == 0,
         "Native output builtin program must return zero"
     );
+    require(
+        native.stdout_text == "Hello SAOFARA!\\n-2048",
+        "Native stdout must exactly match the specified output; got: " +
+            native.stdout_text
+    );
 }
 
 void test_native_overflow_trap() {
