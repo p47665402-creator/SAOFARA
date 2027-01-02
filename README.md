@@ -150,12 +150,13 @@ The implementation reference is
 is [`schema/saofara-protocol-1.0.schema.json`](schema/saofara-protocol-1.0.schema.json).
 Protocol error codes are `SAO-AGENT-001..008`.
 
-The M17.1 infrastructure merged in PR #74 includes an internal C++ standard-
-stream host boundary and a process-backed adapter. This is infrastructure only:
-the reference
-interpreter does not yet route source-program operations through the host, and
-SAOFARA source programs do not yet have `print`, `println` or `read_line`.
-Native-backend I/O is not implemented.
+The source-level write builtins `print(&str)`, `println(&str)` and
+`print_i32(i32)` are implemented for interpreter and native execution
+(PR #106). Native stdout capture and JSONL output accumulation are bounded
+(PR #110), and malformed UTF-8 text is rejected at the lexer/runtime boundary
+(PR #111). M17.1 remains incomplete: independent-host interpreter reuse and
+the remaining I/O conformance gates must pass before the I/O milestone is
+declared complete. Source-level input and `read_line` are not implemented.
 
 ## Language core (0.1.0)
 

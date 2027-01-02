@@ -680,11 +680,14 @@ execution wherever a backend supports the feature.
 
 ### M17.1. Runtime I/O boundary and standard streams
 
-Status: partial. The internal `IoHost` contract, `StdioIoHost` adapter,
-bounded write helper and deterministic adapter tests are merged into `main`
-(PR #74). The interpreter is not yet wired to the host; independent-host
-interpreter tests and the versioned native ABI adapter remain unimplemented.
-No source-level I/O API is advertised.
+Status: partial. The internal `IoHost` boundary and process-backed adapter
+(PR #74), source-level stdout builtins `print(&str)`, `println(&str)` and
+`print_i32(i32)` for interpreter/native execution (PR #106), bounded stdout
+capture (PR #110), and UTF-8 validation at source/runtime text boundaries
+(PR #111) are merged. Remaining gates: independent-host interpreter reuse
+tests, complete conformance coverage for partial/failed writes, and a review
+of the versioned native ABI and platform sandbox behavior. Source-level input
+and stderr APIs are not implemented.
 
 Exit criteria:
 
@@ -701,6 +704,11 @@ Exit criteria:
   permit it to report failures safely.
 
 ### M17.2. Minimal source-level I/O and core library
+
+Status: partial. The write-only builtins `print(&str)`, `println(&str)` and
+`print_i32(i32)` are implemented for interpreter and native execution (PR
+#106). Input, `read_line`, stderr, formatting APIs and the stable `io`
+module remain pending M8 module identity and M9 error values.
 
 - define stable `io` module APIs after M8 module identity and M9 error values;
 - provide standard input/output/error, line reading and formatting;
@@ -729,6 +737,11 @@ Exit criteria:
 - test bounds, allocation failure and aliasing.
 
 ### M17.6. Strings and UTF-8
+
+Status: partial. Source string literals reject malformed UTF-8 with
+`SAO-LEX-007`, and runtime stdout validates text before host writes (PR
+#111). UTF-8 validation for future input paths and all serialization boundaries
+must be verified as those APIs are implemented.
 
 - define byte, Unicode scalar and grapheme operations separately;
 - add concatenation, slicing, searching, replacement and formatting;

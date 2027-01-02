@@ -3,7 +3,7 @@
 Document: Runtime I/O Boundary Specification  
 Language: SAOFARA  
 Version: 0.1.1  
-Status: stdout builtins and native adapter implemented on PR #106; full conformance validation pending
+Status: stdout builtins implemented (PR #106), captured output bounded (PR #110), malformed UTF-8 rejected at source/runtime text boundaries (PR #111); full host-reuse and I/O conformance validation pending
 
 ## 1. Purpose and scope
 
