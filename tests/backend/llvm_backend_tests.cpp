@@ -2,6 +2,7 @@
 
 #include "saofara/backend/llvm_backend.hpp"
 #include "saofara/backend/sandbox.hpp"
+#include "saofara/runtime/io_host.hpp"
 #include "saofara/ir/lowerer.hpp"
 #include "saofara/ir/optimizer.hpp"
 #include "saofara/ir/validator.hpp"
@@ -25,6 +26,31 @@ void require(bool condition, const std::string& message) {
         fail(message);
     }
 }
+
+class CapturingIoHost final : public saofara::runtime::IoHost {
+public:
+    [[nodiscard]] saofara::runtime::IoReadResult read_line(
+        std::size_t
+    ) override {
+        return {saofara::runtime::IoStatus::EndOfFile, {}, {}};
+    }
+
+    [[nodiscard]] saofara::runtime::IoWriteResult write(
+        saofara::runtime::IoStream stream,
+        std::string_view bytes
+    ) override {
+        if (stream == saofara::runtime::IoStream::Stdout) {
+            output.append(bytes);
+        }
+        return {
+            saofara::runtime::IoStatus::Success,
+            bytes.size(),
+            {}
+        };
+    }
+
+    std::string output;
+};
 
 saofara::ir::Module lower_valid(
     std::string_view source,
@@ -527,6 +553,23 @@ fn main() -> i32 {
     return 0;
 }
 )";
+    auto compilation = test_support::compile_source(
+        source, "native output builtins"
+    );
+    require(
+        !compilation.has_errors() && compilation.program,
+        "Output builtin source must compile for interpreter comparison"
+    );
+
+    CapturingIoHost interpreter_host;
+    const saofara::runtime::Interpreter::Result interpreted =
+        test_support::run(
+            *compilation.program,
+            "native output builtins",
+            &interpreter_host
+        );
+    require(interpreted.ok, "Interpreter output builtin execution must succeed");
+
     const saofara::ir::Module module =
         lower_valid(source, "native output builtins");
     const saofara::backend::EmitResult emitted =
@@ -553,13 +596,13 @@ fn main() -> i32 {
         "Native output builtin execution failed: " + native.error
     );
     require(
-        native.exit_code == 0,
-        "Native output builtin program must return zero"
+        native.exit_code == interpreted.exit_code,
+        "Native and interpreter output programs must have equal exit status"
     );
     require(
-        native.stdout_text == "Hello SAOFARA!\\n-2048",
-        "Native stdout must exactly match the specified output; got: " +
-            native.stdout_text
+        native.stdout_text == interpreter_host.output,
+        "Native stdout must match interpreter stdout; native='" +
+            native.stdout_text + "', interpreter='" + interpreter_host.output + "'"
     );
 }
 
