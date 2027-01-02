@@ -316,9 +316,22 @@ void test_ir_export() {
     const std::string text =
         saofara::protocol::ir_module_value(*lowering.module).dump();
     const auto ir = parse_json(text, "IR export");
+    const auto& functions = required_member(
+        ir,
+        "functions",
+        "IR export"
+    ).as_array();
     require(
-        required_member(ir, "functions", "IR export").as_array().size() == 1,
-        "IR export must list functions"
+        functions.size() == 2,
+        "IR export must list both declared functions"
+    );
+    require(
+        required_string(functions[0], "name", "IR export") == "widen",
+        "IR export must preserve the first function name"
+    );
+    require(
+        required_string(functions[1], "name", "IR export") == "main",
+        "IR export must preserve the second function name"
     );
     require(
         required_member(ir, "globals", "IR export").as_array().empty(),
