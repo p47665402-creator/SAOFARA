@@ -846,6 +846,35 @@ private:
                         }
                         break;
                     }
+                    case InstructionKind::NumericCast: {
+                        if (!instruction.has_result()) {
+                            error(
+                                "numeric cast instruction has no result",
+                                instruction.span,
+                                "Numeric cast instructions must define a value."
+                            );
+                            break;
+                        }
+                        if (instruction.operands.size() != 1) {
+                            error(
+                                "numeric cast instruction has the wrong operand count",
+                                instruction.span,
+                                "Numeric cast instructions consume exactly one operand."
+                            );
+                            break;
+                        }
+                        const Type source =
+                            function.value_type(instruction.operands[0]);
+                        if (!types::is_numeric(source.kind) ||
+                            !types::is_numeric(instruction.type.kind)) {
+                            error(
+                                "numeric cast requires numeric source and result types",
+                                instruction.span,
+                                "Only integer and floating-point types may participate in an explicit numeric cast."
+                            );
+                        }
+                        break;
+                    }
                     case InstructionKind::Binary: {
                         if (!instruction.has_result()) {
                             error(
