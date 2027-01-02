@@ -177,6 +177,23 @@ void test_normal_exit_and_timeout() {
     require(sleeper.timed_out, "sleeping child must be terminated by timeout");
 }
 
+void test_stdout_limit() {
+    TemporaryDirectory directory;
+    auto policy = default_policy(directory.path());
+    const auto capabilities = saofara::backend::probe_sandbox();
+    if (!capabilities.mandatory_satisfied) {
+        policy.mode = saofara::backend::SandboxMode::BestEffort;
+    }
+    policy.max_output_bytes = 8192;
+    const auto result = run_child(policy, {"flood"});
+    require(result.launched, "stdout flood child did not start: " + result.error);
+    require(!result.timed_out, "stdout flood must not be reported as timeout");
+    require(result.stdout_text.size() == policy.max_output_bytes,
+            "stdout capture must stop exactly at configured limit");
+    require(result.error.find("stdout exceeded") != std::string::npos,
+            "stdout overflow must produce a deterministic error");
+}
+
 void test_memory_limit() {
 #if defined(__APPLE__)
     // macOS has no enforceable RLIMIT_AS equivalent.
@@ -250,6 +267,7 @@ void test_linux_isolation() {
 int main() {
     test_capabilities();
     test_normal_exit_and_timeout();
+    test_stdout_limit();
     test_memory_limit();
     test_linux_isolation();
     std::cout << "sandbox tests passed\n";
