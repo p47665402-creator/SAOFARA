@@ -146,7 +146,7 @@ The body MAY branch back to the condition block.
 
 The compiler MUST preserve the source-level loop condition and execution semantics.
 
-A C-style `for` loop has the form `for (initializer; condition; update) { body }`. The initializer may be omitted, declare a mutable local, or be an assignment/expression statement. The condition may be omitted (equivalent to `true`). The update may be omitted. Execution order is initializer once, then condition, body, update, and repeat. The initializer binding is scoped to the loop. A `for` loop lowers to explicit CFG blocks and SSA phi nodes as required. Ownership state at the back-edge MUST be checked conservatively using the same invariants as `while` loops.
+A C-style `for` loop has the form `for (initializer; condition; update) { body }`. The initializer may be omitted or declare a mutable local. The condition may be omitted (equivalent to `true`). The update may be omitted. Execution order is initializer once, then condition, body, update, and repeat. The initializer binding is scoped to the loop. A `for` loop lowers to explicit CFG blocks and SSA phi nodes as required. Ownership state at the back-edge MUST be checked conservatively using the same invariants as `while` loops.
 
 10. Loop Control Restrictions
 
