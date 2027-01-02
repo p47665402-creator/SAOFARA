@@ -490,6 +490,24 @@ fn main() -> i32 {
 )", 17, "native control flow");
 }
 
+void test_native_else_if() {
+    require_native_exit(R"(
+fn main() -> i32 {
+    let mut selected: i32 = 0;
+    if false {
+        selected = 1;
+    } else if false {
+        selected = 2;
+    } else if true {
+        selected = 40 + 2;
+    } else {
+        selected = 99;
+    }
+    return selected;
+}
+)", 42, "native else-if chain");
+}
+
 void test_native_globals() {
     require_native_exit(R"(
 let mut counter: i32 = 40;
@@ -1301,6 +1319,7 @@ int main() {
     test_native_nested_enum_patterns();
     test_native_arithmetic_and_calls();
     test_native_control_flow();
+    test_native_else_if();
     test_native_globals();
     test_native_short_circuit();
     test_native_floats();
