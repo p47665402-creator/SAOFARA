@@ -30,6 +30,7 @@ struct NativeResult {
     bool sandbox_degraded = false;
     int exit_code = 0;
     std::string sandbox_backend;
+    std::string stdout_text;
     std::string error;
 };
 
