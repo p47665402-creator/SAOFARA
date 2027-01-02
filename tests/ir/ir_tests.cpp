@@ -1978,6 +1978,88 @@ fn main() -> i32 {
     );
 }
 
+void test_numeric_cast_lowering_and_evaluation() {
+    require_optimizer_preserves(R"(
+fn widen(value: i8) -> i32 { return value as i32; }
+fn main() -> i32 { return widen(42); }
+)", "dynamic signed integer cast");
+
+    require_optimizer_preserves(R"(
+fn narrow(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return narrow(42) as i32; }
+)", "dynamic checked integer narrowing");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(-3.9); }
+)", "dynamic float-to-integer truncation");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(-128.9) as i32; }
+)", "dynamic signed float conversion at lower boundary");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> i64 { return value as i64; }
+fn main() -> i32 {
+    if convert(-9223372036854775808.0) < 0 { return 19; }
+    return 0;
+}
+)", "dynamic signed 64-bit float conversion at exact lower boundary");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let result: f32 = convert(1.5);
+    if result == 1.5 { return 11; }
+    return 0;
+}
+)", "dynamic checked floating conversion");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let positive_infinity: f64 = 1.0 / zero;
+    if convert(positive_infinity) > 0.0 { return 0; }
+    return 1;
+}
+)", "dynamic f64 to f32 preserves positive infinity");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let not_a_number: f64 = zero / zero;
+    if convert(not_a_number) != convert(not_a_number) { return 0; }
+    return 1;
+}
+)", "dynamic f64 to f32 preserves NaN");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let mut value: f64 = 1.0;
+    let mut index: i32 = 0;
+    while index < 128 {
+        value = value * 2.0;
+        index = index + 1;
+    }
+    return convert(value) as i32;
+}
+)", "dynamic finite f64 to f32 overflow trap");
+
+    require_optimizer_preserves(R"(
+fn convert(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(128) as i32; }
+)", "dynamic integer conversion overflow trap");
+
+    require_optimizer_preserves(R"(
+fn convert(value: f64) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(-0.5) as i32; }
+)", "dynamic negative float to unsigned trap");
+}
+
 void test_enum_match_lowering() {
     require_optimizer_preserves(R"(
 enum Shape {
@@ -2076,6 +2158,7 @@ int main() {
     test_struct_lowering();
     test_enum_metadata_lowering();
     test_enum_construction_lowering();
+    test_numeric_cast_lowering_and_evaluation();
     test_enum_match_lowering();
     test_nested_enum_pattern_lowering();
     test_deterministic_dump();

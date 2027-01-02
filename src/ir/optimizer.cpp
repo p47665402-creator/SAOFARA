@@ -48,6 +48,7 @@ namespace {
         case InstructionKind::Field:
         case InstructionKind::EnumConstruct:
         case InstructionKind::EnumPayload:
+        case InstructionKind::NumericCast:
             return false;
         case InstructionKind::EnumTag:
             return true;

@@ -3,7 +3,7 @@ SAOFARA
 Numeric Conversion Specification
 
 Version: 0.4.0-draft
-Status: Partially implemented; SAO-IR and native lowering pending
+Status: Contract defined; SAO-IR and LLVM implementation submitted for CI validation
 Milestone: M7
 Related specifications: NUMERIC_SEMANTICS.md, TYPE_SYSTEM.md
 
@@ -19,12 +19,12 @@ The proposal covers the existing integer types `i8`, `i16`, `i32`,
 `i64`, `u8`, `u16`, `u32`, `u64`, and floating-point types `f32`
 and `f64`.
 
-Implementation status: the `as` syntax, AST representation, semantic type
-checks, constant-conversion diagnostics, and AST interpreter conversions are
-implemented and covered by tests. Runtime numeric conversions are not yet
-lowered into SAO-IR, so native execution of non-constant conversions is not
-complete. The requirements below define the conformance target for the full
-pipeline.
+Implementation status: the `as` syntax, AST representation, semantic
+checks, constant-conversion diagnostics and AST interpreter conversions are
+implemented. PR #102 adds the checked `NumericCast` SAO-IR instruction, IR
+evaluation, JSON protocol export and LLVM lowering, together with differential
+tests. The implementation remains under CI validation; native support is not
+considered complete until all required checks pass on the exact PR head.
 
 ## 2. Design requirements
 
@@ -160,12 +160,15 @@ of a binary numeric operation must still have the same resolved numeric type.
 
 ## 8. Intermediate representation and backends
 
-The compiler IR must represent checked conversion as an explicit operation
-with source type, target type, result type and failure edge or equivalent
-trap semantics.
+The compiler IR represents checked conversion as an explicit `numeric_cast`
+operation. Its single operand's value-table type is the source type, and the
+instruction result type is the target type. The instruction has equivalent
+checked trap semantics; it does not duplicate the source type in a separate
+field.
 
-The interpreter and LLVM backend must implement the same rules. In
-particular:
+The AST interpreter remains the semantic oracle. The LLVM backend
+implementation is present in the M7 work-in-progress branch and must pass the
+full CI/conformance matrix before it is considered supported. In particular:
 
 - integer range checks must use the mathematical source value;
 - float-to-integer conversion must check finiteness and range before
@@ -213,21 +216,26 @@ This proposal does not define:
 - pointer, reference, enum or aggregate conversions;
 - configurable rounding modes.
 
-## 11. Implementation sequence
+## 11. Implementation status and remaining validation
 
-1. Stabilize this specification against the implemented semantic and runtime
-   behavior.
-2. Add a checked conversion instruction to SAO-IR, including source/target
-   type invariants and explicit failure semantics.
-3. Implement IR validation and textual IR serialization for conversions.
-4. Implement LLVM lowering with precondition checks that avoid undefined or
-   poison-producing conversions.
-5. Add interpreter/native differential tests for every conversion category,
-   including boundary failures and IEEE-754 edge cases.
-6. Verify optimizer preservation of conversion checks and add sanitizer/fuzz
-   regression coverage.
-7. Update the language grammar, type system, numeric semantics, diagnostics,
-   roadmap and user-facing feature status.
+The implementation sequence has been carried out on PR #102:
 
-The feature is available in the front end and AST interpreter, but is not yet
-available end-to-end through SAO-IR and native compilation.
+1. The checked conversion contract is specified above.
+2. The `NumericCast` SAO-IR instruction records its source type through its
+   operand value and its target type through the instruction result.
+3. IR validation, textual printing and JSON protocol export are implemented.
+4. LLVM lowering includes range and finiteness guards before conversions that
+   could otherwise produce invalid or poison results.
+5. IR evaluator and interpreter/native differential tests cover the conversion
+   categories and selected signed, unsigned and IEEE-754 boundaries.
+6. Native LLVM conversion guards use a dedicated runtime trap that reports
+   `SAO-NUM-008`, matching the checked-conversion diagnostic identifier used
+   by the interpreter.
+7. Optimizer preservation tests are included; sanitizer and fuzzing jobs are
+   part of the required CI matrix.
+8. The roadmap and related numeric/IR specifications have been updated.
+
+Remaining gate: PR #102 is still a draft. End-to-end support is not declared
+complete until all required build, test, warnings-as-errors, sanitizer and
+platform jobs pass on the exact latest head SHA. Any uncovered boundary or
+platform-specific discrepancy found by CI must be fixed before merge.

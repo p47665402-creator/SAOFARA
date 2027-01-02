@@ -523,7 +523,8 @@ private:
             {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"},
             {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"},
             {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"},
-            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"}
+            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"},
+            {"sao_msg_numeric_conversion", "SAO-NUM-008: checked numeric conversion failed\n"}
         };
 
         for (const auto& [symbol, message] : traps) {
@@ -575,6 +576,11 @@ private:
             "sao_trap_enum_payload",
             "sao_msg_enum_payload",
             traps[8].second
+        );
+        emit_trap_definition(
+            "sao_trap_numeric_conversion",
+            "sao_msg_numeric_conversion",
+            traps[9].second
         );
     }
 
@@ -1042,12 +1048,244 @@ private:
         return "sao_" + suffix + "_" + operation;
     }
 
+    [[nodiscard]] static unsigned integer_width(TypeKind kind) {
+        switch (kind) {
+            case TypeKind::I8:
+            case TypeKind::U8: return 8;
+            case TypeKind::I16:
+            case TypeKind::U16: return 16;
+            case TypeKind::I32:
+            case TypeKind::U32: return 32;
+            case TypeKind::I64:
+            case TypeKind::U64: return 64;
+            default: return 0;
+        }
+    }
+
+    void emit_numeric_cast(const Function& function, const Instruction& instruction) {
+        if (!instruction.has_result() || instruction.operands.size() != 1) {
+            fail("invalid numeric cast instruction");
+            return;
+        }
+
+        const TypeKind source = function.value_type(instruction.operands[0]).kind;
+        const TypeKind target = instruction.type.kind;
+        const std::string src = operand(instruction.operands[0]);
+        const std::string dst = reg(instruction.result);
+        const std::string src_ty = llvm_type(source);
+        const std::string dst_ty = llvm_type(target);
+        const std::string suffix = std::to_string(instruction.result);
+        const std::string ok_label = "cast.ok." + suffix;
+        const std::string fail_label = "cast.fail." + suffix;
+
+        if (source == target) {
+            operands_[instruction.result] = src;
+            return;
+        }
+
+        auto guard = [&](const std::string& valid, const std::string& trap) {
+            out_ << "  br i1 " << valid << ", label %" << ok_label
+                 << ", label %" << fail_label << '\n';
+            out_ << fail_label << ":\n";
+            out_ << "  call void @" << trap << "()\n";
+            out_ << "  unreachable\n";
+            out_ << ok_label << ":\n";
+        };
+
+        const bool source_integer = types::is_integer(source);
+        const bool target_integer = types::is_integer(target);
+        const bool source_float = types::is_float(source);
+        const bool target_float = types::is_float(target);
+
+        if (source_integer && target_integer) {
+            const unsigned sw = integer_width(source);
+            const unsigned tw = integer_width(target);
+            if (sw == 0 || tw == 0) {
+                fail("numeric cast has unsupported integer width");
+                return;
+            }
+
+            const bool ss = types::is_signed_integer(source);
+            const bool ts = types::is_signed_integer(target);
+            auto range_guard = [&](const std::string& invalid,
+                                   const std::string& trap,
+                                   const std::string& phase) {
+                const std::string valid = "%cast.valid." + suffix + "." + phase;
+                const std::string ok = "cast.ok." + suffix + "." + phase;
+                const std::string bad = "cast.fail." + suffix + "." + phase;
+                out_ << "  " << valid << " = xor i1 " << invalid << ", true\n";
+                out_ << "  br i1 " << valid << ", label %" << ok
+                     << ", label %" << bad << '\n';
+                out_ << bad << ":\n  call void @" << trap
+                     << "()\n  unreachable\n";
+                out_ << ok << ":\n";
+            };
+
+            if (ss && !ts) {
+                const std::string negative = "%cast.negative." + suffix;
+                out_ << "  " << negative << " = icmp slt " << src_ty << " "
+                     << src << ", 0\n";
+                range_guard(negative, "sao_trap_numeric_conversion", "negative");
+                if (sw > tw) {
+                    const std::uint64_t max = (std::uint64_t{1} << tw) - 1;
+                    const std::string too_large = "%cast.large." + suffix;
+                    out_ << "  " << too_large << " = icmp sgt " << src_ty
+                         << " " << src << ", " << max << '\n';
+                    range_guard(too_large, "sao_trap_numeric_conversion", "large");
+                }
+            } else if (!ss && ts) {
+                if (tw <= sw) {
+                    const std::uint64_t max = tw == 64
+                        ? static_cast<std::uint64_t>(INT64_MAX)
+                        : (std::uint64_t{1} << (tw - 1)) - 1;
+                    const std::string too_large = "%cast.large." + suffix;
+                    out_ << "  " << too_large << " = icmp ugt " << src_ty
+                         << " " << src << ", " << max << '\n';
+                    range_guard(too_large, "sao_trap_numeric_conversion", "large");
+                }
+            } else if (sw > tw) {
+                if (ss) {
+                    const std::int64_t min = -(std::int64_t{1} << (tw - 1));
+                    const std::int64_t max = (std::int64_t{1} << (tw - 1)) - 1;
+                    const std::string below = "%cast.below." + suffix;
+                    const std::string above = "%cast.above." + suffix;
+                    out_ << "  " << below << " = icmp slt " << src_ty << " "
+                         << src << ", " << min << '\n';
+                    range_guard(below, "sao_trap_numeric_conversion", "below");
+                    out_ << "  " << above << " = icmp sgt " << src_ty << " "
+                         << src << ", " << max << '\n';
+                    range_guard(above, "sao_trap_numeric_conversion", "above");
+                } else {
+                    const std::uint64_t max = (std::uint64_t{1} << tw) - 1;
+                    const std::string too_large = "%cast.large." + suffix;
+                    out_ << "  " << too_large << " = icmp ugt " << src_ty
+                         << " " << src << ", " << max << '\n';
+                    range_guard(too_large, "sao_trap_numeric_conversion", "large");
+                }
+            }
+
+            if (sw == tw) {
+                out_ << "  " << dst << " = add " << dst_ty << " " << src << ", 0\n";
+            } else if (sw > tw) {
+                out_ << "  " << dst << " = trunc " << src_ty << " " << src
+                     << " to " << dst_ty << '\n';
+            } else {
+                out_ << "  " << dst << " = "
+                     << (ss ? "sext " : "zext ") << src_ty << " " << src
+                     << " to " << dst_ty << '\n';
+            }
+        } else if (source_integer && target_float) {
+            out_ << "  " << dst << " = "
+                 << (types::is_signed_integer(source) ? "sitofp " : "uitofp ")
+                 << src_ty << " " << src << " to " << dst_ty << '\n';
+        } else if (source_float && target_float) {
+            if (source == TypeKind::F64 && target == TypeKind::F32) {
+                const std::string wide = "%cast.wide." + suffix;
+                const std::string high = "%cast.high." + suffix;
+                const std::string low = "%cast.low." + suffix;
+                const std::string invalid = "%cast.invalid." + suffix;
+                const std::string positive_inf = "%cast.positive.inf." + suffix;
+                const std::string negative_inf = "%cast.negative.inf." + suffix;
+                const std::string is_inf = "%cast.is.inf." + suffix;
+                const std::string is_finite = "%cast.is.finite." + suffix;
+                const std::string finite_overflow = "%cast.finite.overflow." + suffix;
+                constexpr double max = 3.40282346638528859812e+38;
+                out_ << "  " << high << " = fcmp ogt double " << src << ", "
+                     << std::setprecision(17) << max << '\n';
+                out_ << "  " << low << " = fcmp olt double " << src << ", -"
+                     << std::setprecision(17) << max << '\n';
+                out_ << "  " << positive_inf
+                     << " = fcmp oeq double " << src
+                     << ", 0x7FF0000000000000\n";
+                out_ << "  " << negative_inf
+                     << " = fcmp oeq double " << src
+                     << ", 0xFFF0000000000000\n";
+                out_ << "  " << is_inf << " = or i1 " << positive_inf
+                     << ", " << negative_inf << '\n';
+                out_ << "  " << invalid << " = or i1 " << high << ", " << low << '\n';
+                out_ << "  " << is_finite << " = xor i1 " << is_inf << ", true\n";
+                out_ << "  " << finite_overflow << " = and i1 " << invalid
+                     << ", " << is_finite << '\n';
+                const std::string valid = "%cast.valid." + suffix;
+                out_ << "  " << valid << " = xor i1 " << finite_overflow << ", true\n";
+                guard(valid, "sao_trap_numeric_conversion");
+                (void)wide;
+            }
+            out_ << "  " << dst << " = "
+                 << (source == TypeKind::F32 && target == TypeKind::F64
+                         ? "fpext " : "fptrunc ")
+                 << src_ty << " " << src << " to " << dst_ty << '\n';
+        } else if (source_float && target_integer) {
+            const unsigned width = integer_width(target);
+            if (width == 0) {
+                fail("numeric cast has unsupported integer target width");
+                return;
+            }
+            const bool signed_target = types::is_signed_integer(target);
+            const double lower = signed_target
+                ? -std::ldexp(1.0, static_cast<int>(width - 1)) : 0.0;
+            const double lower_exclusive = signed_target ? lower - 1.0 : lower;
+            const double upper = std::ldexp(1.0, static_cast<int>(
+                signed_target ? width - 1 : width));
+            const std::string wide = source == TypeKind::F32
+                ? "%cast.wide." + suffix : src;
+            const std::string lower_ok = "%cast.lower." + suffix;
+            const std::string upper_ok = "%cast.upper." + suffix;
+            const std::string valid = "%cast.valid." + suffix;
+            if (source == TypeKind::F32) {
+                out_ << "  " << wide << " = fpext float " << src
+                     << " to double\n";
+            }
+            const bool fractional_lower_boundary = signed_target && width < 64;
+            out_ << "  " << lower_ok << " = fcmp "
+                 << (fractional_lower_boundary ? "ogt " : "oge ")
+                 << "double " << wide << ", "
+                 << std::setprecision(17)
+                 << (fractional_lower_boundary ? lower_exclusive : lower) << '\n';
+            out_ << "  " << upper_ok << " = fcmp olt double " << wide << ", "
+                 << std::setprecision(17) << upper << '\n';
+            const std::string lower_invalid = "%cast.lower.invalid." + suffix;
+            const std::string upper_invalid = "%cast.upper.invalid." + suffix;
+            out_ << "  " << lower_invalid << " = xor i1 " << lower_ok << ", true\n";
+            out_ << "  " << upper_invalid << " = xor i1 " << upper_ok << ", true\n";
+            auto float_guard = [&](const std::string& invalid,
+                                   const std::string& trap,
+                                   const std::string& phase) {
+                const std::string valid_condition =
+                    "%cast.valid." + suffix + "." + phase;
+                const std::string ok = "cast.ok." + suffix + "." + phase;
+                const std::string bad = "cast.fail." + suffix + "." + phase;
+                out_ << "  " << valid_condition << " = xor i1 " << invalid
+                     << ", true\n";
+                out_ << "  br i1 " << valid_condition << ", label %" << ok
+                     << ", label %" << bad << '\n';
+                out_ << bad << ":\n  call void @" << trap
+                     << "()\n  unreachable\n";
+                out_ << ok << ":\n";
+            };
+            float_guard(lower_invalid, "sao_trap_numeric_conversion", "float.lower");
+            float_guard(upper_invalid, "sao_trap_numeric_conversion", "float.upper");
+            (void)valid;
+            out_ << "  " << dst << " = "
+                 << (signed_target ? "fptosi " : "fptoui ")
+                 << src_ty << " " << src << " to " << dst_ty << '\n';
+        } else {
+            fail("numeric cast has unsupported source or target type");
+            return;
+        }
+
+        operands_[instruction.result] = dst;
+    }
+
     void emit_instruction(
         const Function& function,
         const Instruction& instruction
     ) {
         switch (instruction.kind) {
             case InstructionKind::Constant:
+                return;
+            case InstructionKind::NumericCast:
+                emit_numeric_cast(function, instruction);
                 return;
             case InstructionKind::Tuple: {
                 if (instruction.operands.empty() ||
