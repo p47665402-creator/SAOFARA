@@ -516,6 +516,48 @@ fn main() -> i32 {
 )", 0, "native strings");
 }
 
+void test_native_output_builtins() {
+    const std::string source = R"(
+fn main() -> i32 {
+    let message: str = "SAOFARA";
+    print("Hello ");
+    print(&message);
+    println("!");
+    print_i32(-2048);
+    return 0;
+}
+)";
+    const saofara::ir::Module module =
+        lower_valid(source, "native output builtins");
+    const saofara::backend::EmitResult emitted =
+        saofara::backend::emit_llvm(module);
+
+    require(emitted.ok, "Native output builtins must emit valid LLVM");
+    require(
+        emitted.text.find("@sao_io_write_v1") != std::string::npos,
+        "LLVM must route string output through the versioned I/O adapter"
+    );
+    require(
+        emitted.text.find("@sao_io_print_i32_v1") != std::string::npos,
+        "LLVM must route integer output through the versioned I/O adapter"
+    );
+    require(
+        emitted.text.find("@sao_trap_io") != std::string::npos,
+        "LLVM must trap when the native stdout adapter reports failure"
+    );
+
+    const saofara::backend::NativeResult native =
+        saofara::backend::run_native(module, portable_native_options());
+    require(
+        native.ok,
+        "Native output builtin execution failed: " + native.error
+    );
+    require(
+        native.exit_code == 0,
+        "Native output builtin program must return zero"
+    );
+}
+
 void test_native_overflow_trap() {
     require_native_exit(R"(
 fn main() -> i32 {
@@ -1063,6 +1105,7 @@ int main() {
     test_native_short_circuit();
     test_native_floats();
     test_native_strings();
+    test_native_output_builtins();
     test_native_overflow_trap();
     test_native_underflow_trap();
     test_native_division_trap();
