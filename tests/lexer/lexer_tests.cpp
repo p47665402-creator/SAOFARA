@@ -299,17 +299,24 @@ void test_nul_string_literals_are_rejected() {
 }
 
 void test_invalid_utf8_string_literals_are_rejected() {
+    const auto bytes = [](std::initializer_list<unsigned char> values) {
+        std::string result;
+        for (const unsigned char value : values) {
+            result.push_back(static_cast<char>(value));
+        }
+        return result;
+    };
     const std::vector<std::string> invalid_values = {
-        std::string("\\xC0\\xAF", 2),
-        std::string("\\xE2\\x82", 2),
-        std::string("\\xED\\xA0\\x80", 3),
-        std::string("\\xF4\\x90\\x80\\x80", 4),
-        std::string("\\x80", 1)
+        bytes({0xC0, 0xAF}),
+        bytes({0xE2, 0x82}),
+        bytes({0xED, 0xA0, 0x80}),
+        bytes({0xF4, 0x90, 0x80, 0x80}),
+        bytes({0x80})
     };
     for (const auto& value : invalid_values) {
-        std::string source = "\\\"";
+        std::string source(1, '"');
         source += value;
-        source += "\\\"";
+        source.push_back('"');
         Lexer lexer(std::move(source), "invalid-utf8.sao");
         const auto tokens = lexer.tokenize();
         require(tokens.size() == 2 && tokens.front().type == TokenType::Invalid,
@@ -320,9 +327,11 @@ void test_invalid_utf8_string_literals_are_rejected() {
             "Malformed UTF-8 must use SAO-LEX-007.");
     }
 
-    const std::string valid = std::string("\\xC3\\xA9", 2) +
-                              std::string("\\xF0\\x9F\\x8C\\x8D", 4);
-    Lexer valid_lexer(std::string("\\\"") + valid + "\\\"");
+    const std::string valid = bytes({0xC3, 0xA9, 0xF0, 0x9F, 0x8C, 0x8D});
+    std::string valid_source(1, '"');
+    valid_source += valid;
+    valid_source.push_back('"');
+    Lexer valid_lexer(std::move(valid_source));
     const auto valid_tokens = valid_lexer.tokenize();
     require(valid_tokens.size() == 2 &&
             valid_tokens.front().type == TokenType::StringLiteral &&
