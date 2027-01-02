@@ -1101,7 +1101,7 @@ Value Interpreter::eval_call(
             }
             output = argument.string;
             if (is_println) {
-                output.push_back('\\n');
+                output.push_back('\n');
             }
         }
 
