@@ -37,9 +37,13 @@ ScopeExit(Cleanup) -> ScopeExit<Cleanup>;
 
 } // namespace
 
-Interpreter::Interpreter(const ast::Program& program, std::string source_name)
-    : program_(program),
-      source_name_(std::move(source_name)) {
+Interpreter::Interpreter(
+    const ast::Program& program,
+    std::string source_name,
+    IoHost* io_host
+) : program_(program),
+    source_name_(std::move(source_name)),
+    io_host_(io_host) {
     for (const auto& function : program_.functions) {
         functions_.emplace(function.name, &function);
     }
@@ -1049,8 +1053,74 @@ Value Interpreter::eval_call(
     ast::Expr& expression,
     ast::CallExpr& call
 ) {
-    const auto iterator = functions_.find(call.callee);
+    const bool is_print = call.callee == "print";
+    const bool is_println = call.callee == "println";
+    const bool is_print_i32 = call.callee == "print_i32";
 
+    if (is_print || is_println || is_print_i32) {
+        if (!io_host_) {
+            fail(
+                diagnostics::runtime_codes::io_error,
+                "standard output is unavailable",
+                call.callee_span,
+                "Run the interpreter with an explicitly configured IoHost."
+            );
+        }
+
+        if (call.arguments.size() != 1 || !call.arguments.front()) {
+            fail(
+                diagnostics::runtime_codes::internal_error,
+                "invalid argument list for output builtin",
+                expression.span,
+                "Semantic analysis must validate builtin argument counts."
+            );
+        }
+
+        Value argument = dereference(eval(*call.arguments.front()));
+        std::string output;
+
+        if (is_print_i32) {
+            if (argument.kind != Value::Kind::SignedInteger ||
+                call.arguments.front()->type.kind != types::TypeKind::I32) {
+                fail(
+                    diagnostics::runtime_codes::internal_error,
+                    "print_i32 received a non-i32 value",
+                    expression.span,
+                    "Semantic analysis must enforce the print_i32(i32) signature."
+                );
+            }
+            output = std::to_string(argument.signed_integer);
+        } else {
+            if (argument.kind != Value::Kind::String) {
+                fail(
+                    diagnostics::runtime_codes::internal_error,
+                    "print builtin received a non-string value",
+                    expression.span,
+                    "Semantic analysis must enforce the print(&str) signature."
+                );
+            }
+            output = argument.string;
+            if (is_println) {
+                output.push_back('\\n');
+            }
+        }
+
+        const IoWriteResult written =
+            write_all(*io_host_, IoStream::Stdout, output);
+        if (written.status != IoStatus::Success) {
+            fail(
+                diagnostics::runtime_codes::io_error,
+                "standard output write failed",
+                expression.span,
+                written.error.empty()
+                    ? "The output host could not complete the write."
+                    : written.error
+            );
+        }
+        return Value::unit();
+    }
+
+    const auto iterator = functions_.find(call.callee);
     if (iterator == functions_.end()) {
         fail(
             diagnostics::runtime_codes::internal_error,
@@ -1062,11 +1132,9 @@ Value Interpreter::eval_call(
 
     std::vector<Value> arguments;
     arguments.reserve(call.arguments.size());
-
     for (auto& argument : call.arguments) {
         arguments.push_back(eval(*argument));
     }
-
     return call_function(*iterator->second, std::move(arguments), expression.span);
 }
 
