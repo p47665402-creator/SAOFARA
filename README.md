@@ -227,7 +227,7 @@ Implemented rules:
   the policy, and the CLI accepts
   `--native-sandbox=required|best-effort|disabled`.
 - String escapes decoded by the implementation are `\n`, `\r`, `\t`, `\\`
-  and `\``. The `\0` escape and raw NUL bytes are rejected with `SAO-LEX-006`.
+  and `\"`. The `\0` escape and raw NUL bytes are rejected with `SAO-LEX-006`.
   Unknown escapes keep the escaped character.
 
 ## Security and fuzzing
