@@ -1648,7 +1648,7 @@ private:
                     );
                     out_ << "  %io_status_" << call_id
                          << " = call i32 @sao_io_write_cstr_v1("
-                         << pointer << ")\\n";
+                         << pointer << ")\n";
                     out_ << "  %io_error_" << call_id
                          << " = icmp ne i32 %io_status_" << call_id << ", 0\n";
                     out_ << "  br i1 %io_error_" << call_id
@@ -1661,10 +1661,10 @@ private:
 
                     if (instruction.symbol == "println") {
                         out_ << "  %io_newline_written_" << call_id
-                             << " = alloca i64\\n";
+                             << " = alloca i64\n";
                         out_ << "  %io_newline_status_" << call_id
                              << " = call i32 @sao_io_write_v1(ptr @sao_newline, i64 1, ptr %io_newline_written_"
-                             << call_id << ")\\n";
+                             << call_id << ")\n";
                         out_ << "  %io_newline_error_" << call_id
                              << " = icmp ne i32 %io_newline_status_" << call_id
                              << ", 0\n";
