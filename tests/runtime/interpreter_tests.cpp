@@ -148,7 +148,7 @@ fn main() -> i32 {
     if (!result.ok || result.exit_code != 0) {
         fail("Output builtins must execute successfully with an injected host");
     }
-    if (host.output != "Hello SAOFARA!\\n-2048") {
+    if (host.output != "Hello SAOFARA!\n-2048") {
         fail("Output builtins must preserve text, newline and signed decimal formatting");
     }
 
