@@ -21,9 +21,9 @@ and `f64`.
 
 Implementation status: the `as` syntax, AST representation, semantic
 checks, constant-conversion diagnostics and AST interpreter conversions are
-implemented. PR #102 adds the checked `NumericCast` SAO-IR instruction, IR
+implemented. PR #114 adds the checked `NumericCast` SAO-IR instruction, IR
 evaluation, JSON protocol export and LLVM lowering, together with differential
-tests. The implementation remains under CI validation; native support is not
+tests. The implementation is under CI validation in PR #114; native support is not
 considered complete until all required checks pass on the exact PR head.
 
 ## 2. Design requirements
@@ -218,7 +218,7 @@ This proposal does not define:
 
 ## 11. Implementation status and remaining validation
 
-The implementation sequence has been carried out on PR #102:
+The implementation sequence has been carried out on PR #114:
 
 1. The checked conversion contract is specified above.
 2. The `NumericCast` SAO-IR instruction records its source type through its
@@ -235,7 +235,7 @@ The implementation sequence has been carried out on PR #102:
    part of the required CI matrix.
 8. The roadmap and related numeric/IR specifications have been updated.
 
-Remaining gate: PR #102 is still a draft. End-to-end support is not declared
+Remaining gate: PR #114 is still a draft. End-to-end support is not declared
 complete until all required build, test, warnings-as-errors, sanitizer and
 platform jobs pass on the exact latest head SHA. Any uncovered boundary or
 platform-specific discrepancy found by CI must be fixed before merge.
