@@ -169,7 +169,15 @@ bool compile_ir(
 #include <stdio.h>
 #include <limits.h>
 
-int32_t sao_io_write_v1(const void *data, uint64_t length) {
+int32_t sao_io_write_v1(
+    const void *data,
+    uint64_t length,
+    uint64_t *bytes_written
+) {
+    if (bytes_written == NULL) {
+        return 1;
+    }
+    *bytes_written = 0;
     if (data == NULL && length != 0) {
         return 1;
     }
@@ -183,10 +191,12 @@ int32_t sao_io_write_v1(const void *data, uint64_t length) {
     while (offset < total) {
         const size_t written = fwrite(bytes + offset, 1, total - offset, stdout);
         if (written == 0) {
+            *bytes_written = (uint64_t)offset;
             return 1;
         }
         offset += written;
     }
+    *bytes_written = (uint64_t)offset;
     return fflush(stdout) == 0 ? 0 : 1;
 }
 
@@ -196,7 +206,10 @@ int32_t sao_io_print_i32_v1(int32_t value) {
     if (length < 0 || (size_t)length >= sizeof(buffer)) {
         return 1;
     }
-    return sao_io_write_v1(buffer, (uint64_t)length);
+    uint64_t bytes_written = 0;
+    const int32_t status =
+        sao_io_write_v1(buffer, (uint64_t)length, &bytes_written);
+    return status == 0 && bytes_written == (uint64_t)length ? 0 : 1;
 }
 )SAO";
         if (!write_text_file(adapter, adapter_source, error)) {
