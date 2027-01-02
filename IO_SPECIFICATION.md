@@ -3,7 +3,7 @@
 Document: Runtime I/O Boundary Specification  
 Language: SAOFARA  
 Version: 0.1.1  
-Status: Internal host adapter merged to main; interpreter integration and public I/O pending
+Status: Internal host adapter merged; write-only source builtins specified, implementation pending
 
 ## 1. Purpose and scope
 
@@ -127,25 +127,40 @@ The sandbox policy MUST state whether standard streams are inherited,
 redirected or denied. Standard stream access MUST NOT implicitly grant
 filesystem, network or process capabilities.
 
-## 7. Source-level API dependency gate
+## 7. Initial source-level write API contract
 
-No source-level `print`, `println`, `read_line` or `io::*` function is
-declared implemented by this document.
+ADR-001 authorizes a deliberately bounded write-only source API before
+public Result/error propagation exists. The initial compiler-known builtins
+are:
 
-A source API that can fail MUST return a typed error value or use an explicitly
-specified propagation mechanism. It MUST NOT silently convert I/O failure to
-success, empty input or an empty string.
+- print(value: &str) -> unit: write exact UTF-8 bytes, without newline;
+- println(value: &str) -> unit: write exact UTF-8 bytes followed by one
+  LF byte (U+000A);
+- print_i32(value: i32) -> unit: write base-10 signed decimal digits,
+  without locale formatting or newline.
 
-The final API must be coordinated with:
+The string argument is an immutable borrow. The call MUST NOT consume, move,
+mutate or retain the referenced string. An owned local string is passed by
+explicit borrow (print(&message)); string literals may use the existing
+literal-to-&str coercion. Each call writes to stdout only and preserves
+call order.
 
-- `MODULE_SYSTEM_SPECIFICATION.md` for import and module identity;
-- `ERROR_HANDLING_SPECIFICATION.md` for recoverable errors and propagation;
-- `STANDARD_LIBRARY_SPECIFICATION.md` for public API names;
-- `MEMORY_MODEL.md` and `MEMORY_SAFETY_SPECIFICATION.md` for owned input;
-- `SAO_IR_SPECIFICATION.md` and the native ABI for side-effect representation.
+Because these signatures return unit, a write error cannot be returned as
+a typed value in the current language. A host write error, zero-progress write
+with bytes remaining, or invalid UTF-8 at the text boundary MUST produce the
+runtime trap SAO-IO-001. Partial writes MUST be completed or trapped; output
+MUST NOT be silently truncated. Interpreter and native execution MUST expose
+the same language-level failure category.
 
-Until these dependencies are resolved, the host boundary may be implemented
-and tested internally, but user-facing I/O functions MUST remain unadvertised.
+The interpreter receives an explicit injected IoHost; it MUST NOT use
+process-global C++ streams in expression evaluation. Native execution uses a
+versioned C-compatible stdout adapter with pointer-plus-length input, explicit
+status/byte-count results and no retained buffer pointer. This API grants no
+stdin, stderr, filesystem, network, process or terminal-control capability.
+
+This contract does not authorize read_line, stderr APIs, or a general
+formatting framework. The complete decision and constraints are recorded in
+docs/architecture/ADR-001-functional-language-contracts.md.
 
 ## 8. Security and sandboxing
 
@@ -177,7 +192,7 @@ M17.1 implementation is complete only when:
 2. the interpreter consumes the injected host through runtime operations;
 3. deterministic tests cover adapter semantics and interpreter reuse with
    independent host instances;
-4. native output/input behavior is defined and tested before being advertised;
+4. native stdout behavior is defined and tested before being advertised;
 5. diagnostics and sandbox policy are documented;
 6. all affected CTest, `-Werror`, ASan/UBSan and native backend jobs pass;
 7. README, AGENTS.md and capabilities output state the exact supported subset.
