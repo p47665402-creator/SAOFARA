@@ -16,6 +16,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -1302,6 +1303,7 @@ int main() {
     test_native_floats();
     test_native_strings();
     test_native_output_builtins();
+    test_native_io_adapter_failures_trap();
     test_native_overflow_trap();
     test_native_underflow_trap();
     test_native_division_trap();
