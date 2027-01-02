@@ -228,6 +228,42 @@ fn main() -> i32 {
             "IR must contain a return");
 }
 
+void test_output_builtins_lower_to_ir() {
+    const LoweredProgram program = lower_valid(R"(
+fn main() -> i32 {
+    let message: str = "SAOFARA";
+    print("Hello ");
+    print(&message);
+    println("!");
+    print_i32(-2048);
+    return 0;
+}
+)", "output builtin lowering");
+
+    require(program.text.find("call @print") != std::string::npos,
+            "SAO-IR must preserve print calls");
+    require(program.text.find("call @println") != std::string::npos,
+            "SAO-IR must preserve println calls");
+    require(program.text.find("call @print_i32") != std::string::npos,
+            "SAO-IR must preserve print_i32 calls");
+
+    auto optimized = optimize_valid(
+        lower_valid(R"(
+fn main() -> i32 {
+    print("observable");
+    println("output");
+    print_i32(7);
+    return 0;
+}
+)", "output builtin optimizer preservation"),
+        "output builtin optimizer preservation"
+    );
+    require(optimized.text.find("call @print") != std::string::npos &&
+            optimized.text.find("call @println") != std::string::npos &&
+            optimized.text.find("call @print_i32") != std::string::npos,
+            "Optimizer must preserve every output side effect");
+}
+
 void test_if_phi() {
     const LoweredProgram program = lower_valid(R"(
 fn main() -> i32 {
@@ -2064,6 +2100,7 @@ fn main() -> i32 {
 int main() {
     test_generic_templates_are_not_lowered();
     test_straight_line_and_calls();
+    test_output_builtins_lower_to_ir();
     test_if_phi();
     test_while_phi();
     test_short_circuit_lowering();
