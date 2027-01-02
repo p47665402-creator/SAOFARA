@@ -167,6 +167,7 @@ bool compile_ir(
         const std::string adapter_source = R"SAO(#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <limits.h>
 
 int32_t sao_io_write_v1(
@@ -198,6 +199,16 @@ int32_t sao_io_write_v1(
     }
     *bytes_written = (uint64_t)offset;
     return fflush(stdout) == 0 ? 0 : 1;
+}
+
+int32_t sao_io_write_cstr_v1(const char *data) {
+    if (data == NULL) {
+        return 1;
+    }
+    const uint64_t length = (uint64_t)strlen(data);
+    uint64_t bytes_written = 0;
+    const int32_t status = sao_io_write_v1(data, length, &bytes_written);
+    return status == 0 && bytes_written == length ? 0 : 1;
 }
 
 int32_t sao_io_print_i32_v1(int32_t value) {
