@@ -669,6 +669,9 @@ int32_t sao_io_print_i32_v1(int32_t value) {
     saofara::backend::SandboxPolicy compile_policy;
     compile_policy.mode = saofara::backend::SandboxMode::Disabled;
     compile_policy.timeout = std::chrono::seconds(30);
+    // Clang may spawn several helper processes while linking. Keep the test
+    // runner limit high enough that the nested compiler is not starved.
+    compile_policy.process_limit = 64;
     compile_policy.restrict_filesystem = false;
     compile_policy.filter_syscalls = false;
 
