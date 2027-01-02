@@ -127,9 +127,9 @@ for (let mut i: i32 = 0; i < 10; i = i + 1) {
 }
 ```
 
-The initializer is either a local declaration or omitted; the condition is
-a boolean expression or omitted (omitted means true); the update is an
-assignment or expression statement or omitted. The body is a block. The
+The initializer is a mutable local declaration (`let mut name: Type = value`)
+or omitted; the condition is a boolean expression or omitted (omitted means
+true); the update is an assignment or expression statement or omitted. The body is a block. The
 initializer's binding is scoped to the loop. Execution order is initializer
 once, then condition, body, update, and repeat. A false condition exits.
 This slice does not add `break` or `continue`; those require a separate
