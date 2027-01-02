@@ -881,7 +881,17 @@ ast::StmtPtr Parser::parse_if_statement() {
     std::unique_ptr<ast::Block> else_block;
 
     if (match(lexer::TokenType::Else)) {
-        else_block = std::make_unique<ast::Block>(parse_block());
+        if (check(lexer::TokenType::If)) {
+            // Represent "else if" as a nested IfStmt in the else block.
+            // Re-enter parse_statement so the normal statement-depth limit
+            // applies to every link in a potentially hostile else-if chain.
+            else_block = std::make_unique<ast::Block>();
+            ast::StmtPtr nested = parse_statement();
+            else_block->span = nested->span;
+            else_block->statements.push_back(std::move(nested));
+        } else {
+            else_block = std::make_unique<ast::Block>(parse_block());
+        }
     }
 
     ast::IfStmt statement;
