@@ -3,14 +3,14 @@
 Document: Runtime I/O Boundary Specification  
 Language: SAOFARA  
 Version: 0.1.1  
-Status: Internal host adapter merged; write-only source builtins specified, implementation pending
+Status: stdout builtins and native adapter implemented on PR #106; full conformance validation pending
 
 ## 1. Purpose and scope
 
-This document defines the host boundary required before SAOFARA exposes
-standard input, standard output or standard error to source programs. It
-specifies runtime behavior and testability; it does not claim that source-level
-I/O or a production runtime is implemented.
+This document defines the host boundary for standard input, standard output
+and standard error. The current implementation slice exposes only three
+write-only stdout builtins; stdin, stderr and general-purpose I/O remain outside
+the source-level language API.
 
 The first implementation slice is deliberately limited to standard streams.
 Filesystem, networking, process creation, terminal control and asynchronous
@@ -116,12 +116,17 @@ Tests MUST cover:
 The native backend MUST use a narrow C-compatible adapter. Platform stream
 objects and handles MUST remain behind the adapter.
 
-The ABI MUST define symbol names, integer widths, ownership of buffers,
-calling convention, error representation and versioning before implementation.
-The generated program MUST NOT depend on C++ standard-library ABI details.
+The initial ABI is versioned and C-compatible:
 
-The adapter MUST return explicit status and byte counts. It MUST NOT retain a
-pointer to a temporary SAOFARA string after the call returns.
+- `int32_t sao_io_write_v1(const void *data, uint64_t length, uint64_t *bytes_written)`;
+- status `0` means success; nonzero means failure;
+- `bytes_written` reports the accepted byte count, including on partial failure;
+- the adapter completes partial writes before returning success;
+- the adapter MUST NOT retain the supplied pointer after returning.
+
+The generated program MUST NOT depend on C++ standard-library ABI details.
+The compiler's internal C-string and integer-formatting helpers are not public
+source-language APIs.
 
 The sandbox policy MUST state whether standard streams are inherited,
 redirected or denied. Standard stream access MUST NOT implicitly grant
@@ -181,13 +186,13 @@ effect of standard stream operations.
 
 Status: the internal C++ host interface (`IoHost`), process-backed adapter
 (`StdioIoHost`), bounded write helper and deterministic adapter tests are
-merged into `main` (PR #74). The source-level write-only builtins are now
-specified by ADR-001 but are NOT implemented. The interpreter is not yet
-wired to the injected host, interpreter-reuse tests with independent hosts
-are not yet present, and the native ABI adapter is not implemented.
-Therefore M17.1 remains incomplete; `print`, `println` and `print_i32` MUST
-NOT be reported as available in CLI capabilities or documentation until
-interpreter and native conformance gates pass.
+merged into `main` (PR #74). PR #106 implements semantic checking, interpreter
+execution, SAO-IR lowering/validation, CLI stdout handling, native LLVM calls,
+a versioned C adapter and native process stdout capture. It also adds a native
+versus interpreter stdout/exit-status comparison. Native I/O failure-path
+conformance and the full CI matrix for the current native changes remain to be
+verified. Therefore M17.1 remains incomplete; do not advertise the builtins as
+fully supported until all conformance gates pass.
 
 M17.1 implementation is complete only when:
 
