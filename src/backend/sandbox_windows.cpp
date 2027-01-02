@@ -482,7 +482,7 @@ SandboxResult run_sandboxed_windows(
         result.error = "process stdout exceeded the configured limit of " +
                        std::to_string(policy.max_output_bytes) + " bytes";
     } else if (result.timed_out) {
-        result.error = "process timed out after "
+        result.error = "process timed out after " +
                        std::to_string(policy.timeout.count()) + " ms";
     }
 
