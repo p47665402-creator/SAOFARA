@@ -422,7 +422,7 @@ private:
         out_ << "declare i64 @write(i32, ptr, i64)\n";
         out_ << "declare void @exit(i32)\n";
         out_ << "declare i32 @strcmp(ptr, ptr)\n";
-        out_ << "declare i64 @strlen(ptr)\n";
+        out_ << "declare i32 @sao_io_write_cstr_v1(ptr)\n";
         out_ << "declare i32 @sao_io_write_v1(ptr, i64, ptr)\n";
         out_ << "declare i32 @sao_io_print_i32_v1(i32)\n\n";
     }
@@ -1646,13 +1646,9 @@ private:
                         instruction.operands[0], argument_type.kind,
                         static_cast<ValueId>(call_id), "io"
                     );
-                    out_ << "  %io_len_" << call_id << " = call i64 @strlen("
-                         << pointer << ")\n";
-                    out_ << "  %io_written_" << call_id << " = alloca i64\\n";
                     out_ << "  %io_status_" << call_id
-                         << " = call i32 @sao_io_write_v1("
-                         << pointer << ", i64 %io_len_" << call_id
-                         << ", ptr %io_written_" << call_id << ")\\n";
+                         << " = call i32 @sao_io_write_cstr_v1("
+                         << pointer << ")\\n";
                     out_ << "  %io_error_" << call_id
                          << " = icmp ne i32 %io_status_" << call_id << ", 0\n";
                     out_ << "  br i1 %io_error_" << call_id
