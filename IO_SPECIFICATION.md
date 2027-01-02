@@ -73,8 +73,10 @@ requests synchronization.
 
 ## 4. Encoding
 
-SAOFARA source strings are byte-backed values. The external text contract for
-standard streams is UTF-8.
+SAOFARA source strings are byte-backed UTF-8 text values. U+0000 is excluded
+from `str` values: both the `\\0` escape and a raw NUL byte are rejected by
+the lexer with `SAO-LEX-006`. This invariant is required by the current native
+C-string lowering. The external text contract for standard streams is UTF-8.
 
 Before writing a language string as text, the runtime MUST validate UTF-8 or
 use a separately specified byte-oriented API. It MUST NOT reinterpret an
@@ -144,8 +146,8 @@ are:
 - print_i32(value: i32) -> unit: write base-10 signed decimal digits,
   without locale formatting or newline.
 
-The string argument is an immutable borrow. The call MUST NOT consume, move,
-mutate or retain the referenced string. An owned local string is passed by
+The string argument is an immutable borrow of valid UTF-8 text without U+0000.
+The call MUST NOT consume, move, mutate or retain the referenced string. An owned local string is passed by
 explicit borrow (print(&message)); string literals may use the existing
 literal-to-&str coercion. Each call writes to stdout only and preserves
 call order.
