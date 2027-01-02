@@ -3,7 +3,7 @@ SAOFARA
 Official Language Grammar
 
 Version: 0.1.1
-Status: Initial Grammar Draft
+Status: Functional-language extension contract (implementation may lag)
 Specification: SAOFARA Language Specification 0.1.0
 
 ---
@@ -52,6 +52,7 @@ enum
 if
 else
 while
+for
 match
 return
 true
@@ -114,8 +115,10 @@ let point: Point = Point { y: 22, x: 20 };
 let x: i32 = point.x;
 
 Struct fields must be copyable non-reference values or nested aggregates.
-Struct recursion, struct globals and field assignment are not supported in
-version 0.1.0.
+Struct recursion and struct globals are not supported. The specified extension
+allows direct assignment to a field of a mutable local struct (implementation pending): `let mut point: Point = Point { x: 1, y: 2 }; point.x = 3;`.
+Only one direct named field selector is assignable; nested field paths,
+globals and element assignment remain unsupported.
 
 Enum declarations introduce nominal algebraic types with at least one variant.
 Each variant carries zero or more payload types:
@@ -203,6 +206,13 @@ fn add(a: i32, b: i32) -> i32 {
     return a + b;
 }
 
+The language specification reserves three compiler-prelude built-in calls
+(they are identifiers, not reserved keywords; implementation is pending): `print(value: &str) -> unit`,
+`println(value: &str) -> unit`, and `print_i32(value: i32) -> unit`.
+They write to stdout; string arguments are borrowed and never consumed.
+Their failure behavior and exact byte semantics are defined in
+`IO_SPECIFICATION.md`.
+
 Functions without a return value may omit the return type.
 
 fn greet() {
@@ -211,7 +221,8 @@ fn greet() {
 
 6. Conditions
 
-SAOFARA uses "if" and "else".
+SAOFARA uses "if" and "else". An `else if` chain is permitted and is
+semantically equivalent to a nested `if` in the preceding `else` block.
 
 if age >= 18 {
     return true;
@@ -223,7 +234,10 @@ Conditions must evaluate to "bool".
 
 7. Loops
 
-The initial grammar supports "while".
+The grammar specifies `while` and a C-style `for` loop; implementation status is tracked separately. The `for` initializer
+may declare a mutable local, the condition may be omitted (then it is always true),
+and the update may be omitted. The initializer binding is scoped to the loop.
+`break` and `continue` are not part of this extension.
 
 let mut count: i32 = 0;
 
@@ -267,7 +281,7 @@ move
 
 Operator precedence, from highest to lowest:
 
-1. Function calls, match expressions and parentheses.
+1. Function calls, match expressions, field/index access, postfix `as` conversions and parentheses.
 2. Unary operators, string borrows and ownership transfer.
 3. Multiplication, division and remainder.
 4. Addition and subtraction.
@@ -341,17 +355,32 @@ statement      = variable_decl
                | return_stmt
                | if_stmt
                | while_stmt
+               | for_stmt
                | expression_stmt
                | block ;
 
-assignment     = identifier, "=", expression, ";" ;
+assignment     = assignment_place, "=", expression, ";" ;
+
+assignment_place = identifier, [ ".", identifier ] ;
+
+for_assignment = assignment_place, "=", expression ;
 
 return_stmt    = "return", [ expression ], ";" ;
 
 if_stmt        = "if", expression, block,
-                 [ "else", block ] ;
+                 [ "else", ( block | if_stmt ) ] ;
 
 while_stmt     = "while", expression, block ;
+
+for_stmt       = "for", "(", [ for_initializer ], ";",
+                 [ expression ], ";", [ for_update ], ")", block ;
+
+for_initializer = variable_decl_no_semicolon ;
+
+variable_decl_no_semicolon = "let", "mut", identifier, ":", type,
+                              "=", expression ;
+
+for_update     = for_assignment | expression ;
 
 expression_stmt = expression, ";" ;
 
@@ -375,9 +404,16 @@ additive       = multiplicative,
 multiplicative = unary,
                  { ("*" | "/" | "%"), unary } ;
 
-unary          = [ "!" | "-" ], primary
+unary          = [ "!" | "-" ], cast_expression
                | "&", identifier
-               | "move", identifier ;
+               | "move", identifier
+               | cast_expression ;
+
+cast_expression = primary, { "as", numeric_type } ;
+
+numeric_type   = "i8" | "i16" | "i32" | "i64"
+               | "u8" | "u16" | "u32" | "u64"
+               | "f32" | "f64" ;
 
 primary        = atom,
                  { ".", ( identifier | integer ) | "[", expression, "]" } ;
@@ -441,7 +477,7 @@ The initial language version requires:
 - Explicit variable types.
 - Semicolons after variable declarations and expression statements.
 - Braces around function and control-flow blocks.
-- Boolean conditions for "if" and "while".
+- Boolean conditions for "if", "while" and a non-omitted "for" condition.
 - Explicit "return" statements where required.
 - Mutable variables declared with "let mut".
 - Explicit "move" for ownership transfer of non-copyable values.

@@ -113,13 +113,13 @@ Requirements:
 
 8. Source-Level Conditional Statements
 
-SAOFARA 0.1.0 defines "if" and "else" as source-level conditional constructs.
+SAOFARA defines `if`, `else` and `else if` as source-level conditional constructs.
 
 Example:
 
 "if age >= 18 { return 1; } else { return 0; }"
 
-The compiler MUST preserve the source program's conditional semantics when lowering these constructs into SAO-IR.
+An `else if` chain is syntactic sugar for a nested `if` in the preceding `else` block. Conditions are evaluated in source order, exactly once, and evaluation stops after the first true condition. At most one branch body executes. The compiler MUST preserve these semantics when lowering to SAO-IR.
 
 Conditional source constructs MAY generate multiple basic blocks.
 
@@ -127,7 +127,7 @@ The exact lowering strategy is an implementation decision, provided that the res
 
 9. Loop Representation
 
-SAOFARA 0.1.0 defines "while" as its initial source-level loop construct.
+SAOFARA defines `while` and C-style `for` loops.
 
 Example:
 
@@ -146,18 +146,11 @@ The body MAY branch back to the condition block.
 
 The compiler MUST preserve the source-level loop condition and execution semantics.
 
+A C-style `for` loop has the form `for (initializer; condition; update) { body }`. The initializer may be omitted or declare a mutable local. The condition may be omitted (equivalent to `true`). The update may be omitted. Execution order is initializer once, then condition, body, update, and repeat. The initializer binding is scoped to the loop. A `for` loop lowers to explicit CFG blocks and SSA phi nodes as required. Ownership state at the back-edge MUST be checked conservatively using the same invariants as `while` loops.
+
 10. Loop Control Restrictions
 
-The initial source language does not define:
-
-- "for"
-- "break"
-- "continue"
-- "goto"
-
-These constructs MUST NOT be assumed to exist in SAOFARA 0.1.0.
-
-Future versions MAY introduce additional control flow constructs through explicit language specification updates.
+This extension defines `for` but does not define `break`, `continue` or `goto`. Those constructs remain unsupported and MUST NOT be inferred from the presence of `for`.
 
 11. Execution Paths
 
