@@ -1,6 +1,7 @@
 
 #include "saofara/lexer/lexer.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -20,6 +21,46 @@ bool is_ascii_digit(char value) noexcept {
 
 bool is_ascii_alphanumeric(char value) noexcept {
     return is_ascii_alpha(value) || is_ascii_digit(value);
+}
+
+bool is_valid_utf8(std::string_view bytes) noexcept {
+    std::size_t i = 0;
+    while (i < bytes.size()) {
+        const auto lead = static_cast<unsigned char>(bytes[i]);
+        if (lead <= 0x7F) {
+            ++i;
+            continue;
+        }
+        std::size_t count = 0;
+        std::uint32_t codepoint = 0;
+        if (lead >= 0xC2 && lead <= 0xDF) {
+            count = 2;
+            codepoint = lead & 0x1F;
+        } else if (lead >= 0xE0 && lead <= 0xEF) {
+            count = 3;
+            codepoint = lead & 0x0F;
+        } else if (lead >= 0xF0 && lead <= 0xF4) {
+            count = 4;
+            codepoint = lead & 0x07;
+        } else {
+            return false;
+        }
+        if (count > bytes.size() - i) return false;
+        for (std::size_t j = 1; j < count; ++j) {
+            const auto continuation =
+                static_cast<unsigned char>(bytes[i + j]);
+            if ((continuation & 0xC0) != 0x80) return false;
+            codepoint = (codepoint << 6) | (continuation & 0x3F);
+        }
+        if ((count == 3 && codepoint < 0x800) ||
+            (count == 4 && codepoint < 0x10000) ||
+            (codepoint >= 0xD800 && codepoint <= 0xDFFF) ||
+            codepoint > 0x10FFFF) {
+            return false;
+        }
+        i += count;
+    }
+    return true;
 }
 
 std::string unexpected_character_message(unsigned char value) {
@@ -330,6 +371,25 @@ Token Lexer::scan_string() {
             "String literal contains U+0000",
             token.span,
             "SAOFARA text strings must be valid UTF-8 without the NUL code point."
+        );
+        return token;
+    }
+
+    const std::string_view contents(
+        source_.data() + start_offset + 1,
+        current_ - start_offset - 2
+    );
+    if (!is_valid_utf8(contents)) {
+        Token token = make_token(
+            TokenType::Invalid,
+            start_offset,
+            start_position
+        );
+        report(
+            diagnostics::lex_codes::invalid_utf8_string,
+            "String literal is not valid UTF-8",
+            token.span,
+            "SAOFARA text strings must contain well-formed UTF-8 sequences."
         );
         return token;
     }

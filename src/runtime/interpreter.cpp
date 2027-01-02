@@ -1105,6 +1105,15 @@ Value Interpreter::eval_call(
             }
         }
 
+        if (!is_print_i32 && !is_valid_utf8(output)) {
+            fail(
+                diagnostics::runtime_codes::io_error,
+                "standard output contains invalid UTF-8",
+                expression.span,
+                "SAOFARA text output must be well-formed UTF-8."
+            );
+        }
+
         const IoWriteResult written =
             write_all(*io_host_, IoStream::Stdout, output);
         if (written.status != IoStatus::Success) {

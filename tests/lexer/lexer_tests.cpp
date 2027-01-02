@@ -2,6 +2,7 @@
 #include "saofara/lexer/lexer.hpp"
 
 #include <cstdlib>
+#include <initializer_list>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -296,6 +297,47 @@ void test_nul_string_literals_are_rejected() {
                 saofara::diagnostics::lex_codes::nul_in_string,
         "A raw NUL byte must invalidate a string literal with SAO-LEX-006."
     );
+}
+
+void test_invalid_utf8_string_literals_are_rejected() {
+    const auto bytes = [](std::initializer_list<unsigned char> values) {
+        std::string result;
+        for (const unsigned char value : values) {
+            result.push_back(static_cast<char>(value));
+        }
+        return result;
+    };
+    const std::vector<std::string> invalid_values = {
+        bytes({0xC0, 0xAF}),
+        bytes({0xE2, 0x82}),
+        bytes({0xED, 0xA0, 0x80}),
+        bytes({0xF4, 0x90, 0x80, 0x80}),
+        bytes({0x80})
+    };
+    for (const auto& value : invalid_values) {
+        std::string source(1, '"');
+        source += value;
+        source.push_back('"');
+        Lexer lexer(std::move(source), "invalid-utf8.sao");
+        const auto tokens = lexer.tokenize();
+        require(tokens.size() == 2 && tokens.front().type == TokenType::Invalid,
+            "Malformed UTF-8 in a string literal must be rejected.");
+        require(lexer.diagnostics().size() == 1 &&
+                std::string_view(lexer.diagnostics().front().code) ==
+                    saofara::diagnostics::lex_codes::invalid_utf8_string,
+            "Malformed UTF-8 must use SAO-LEX-007.");
+    }
+
+    const std::string valid = bytes({0xC3, 0xA9, 0xF0, 0x9F, 0x8C, 0x8D});
+    std::string valid_source(1, '"');
+    valid_source += valid;
+    valid_source.push_back('"');
+    Lexer valid_lexer(std::move(valid_source));
+    const auto valid_tokens = valid_lexer.tokenize();
+    require(valid_tokens.size() == 2 &&
+            valid_tokens.front().type == TokenType::StringLiteral &&
+            valid_lexer.diagnostics().empty(),
+        "Well-formed multibyte UTF-8 string literals must remain accepted.");
 }
 
 void test_unterminated_string() {
@@ -665,6 +707,7 @@ int main() {
     test_borrow_operator();
     test_unterminated_string();
     test_nul_string_literals_are_rejected();
+    test_invalid_utf8_string_literals_are_rejected();
     test_token_spans_end_exclusive();
     test_crlf_positions();
     test_tab_position();
