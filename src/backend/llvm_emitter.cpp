@@ -474,7 +474,7 @@ private:
     }
 
     void emit_string_globals() {
-        out_ << "@sao_newline = private unnamed_addr constant [1 x i8] c"\\\\0A"\n";
+        out_ << "@sao_newline = private unnamed_addr constant [1 x i8] c\"\\0A\"\n";
         for (const auto& [symbol, value] : string_globals_) {
             emit_c_string_global(symbol, value);
         }
