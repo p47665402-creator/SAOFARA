@@ -1,0 +1,6 @@
+fn main() -> i32 {
+    print("Hello ");
+    println("SAOFARA!");
+    print_i32(-2048);
+    return 0;
+}
