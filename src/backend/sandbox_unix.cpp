@@ -2,6 +2,7 @@
 #include "sandbox_platform.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -948,6 +949,11 @@ SandboxResult run_sandboxed_posix(
         return result;
     }
 
+    if (effective_policy.max_output_bytes == 0) {
+        result.error = "maximum captured stdout size must be positive";
+        return result;
+    }
+
     if (effective_policy.timeout <= 0ms) {
         result.error = "process timeout must be positive";
         return result;
@@ -1040,14 +1046,32 @@ SandboxResult run_sandboxed_posix(
     (void)close(output_pipe[1]);
     (void)setpgid(process, process);
 
-    std::thread output_reader([fd = output_pipe[0], &result]() {
+    std::atomic<bool> output_limit_exceeded{false};
+    std::thread output_reader([fd = output_pipe[0], &result,
+                               &effective_policy, process,
+                               &output_limit_exceeded]() {
         char buffer[4096];
         while (true) {
             const ssize_t count = read(fd, buffer, sizeof(buffer));
             if (count > 0) {
-                result.stdout_text.append(
-                    buffer, static_cast<std::size_t>(count)
+                const std::size_t received = static_cast<std::size_t>(count);
+                const std::size_t limit = static_cast<std::size_t>(
+                    std::min<std::uint64_t>(
+                        effective_policy.max_output_bytes,
+                        static_cast<std::uint64_t>(
+                            std::numeric_limits<std::size_t>::max()
+                        )
+                    )
                 );
+                const std::size_t retained =
+                    std::min(limit, result.stdout_text.size());
+                if (received > limit - retained) {
+                    result.stdout_text.append(buffer, limit - retained);
+                    output_limit_exceeded.store(true);
+                    signal_process_group(process, SIGKILL);
+                    break;
+                }
+                result.stdout_text.append(buffer, received);
                 continue;
             }
             if (count < 0 && errno == EINTR) {
@@ -1111,6 +1135,17 @@ SandboxResult run_sandboxed_posix(
 
     while (true) {
         int status = 0;
+        if (output_limit_exceeded.load()) {
+            signal_process_group(process, SIGKILL);
+            int final_status = 0;
+            (void)reap_process(process, final_status);
+            output_reader.join();
+            result.launched = true;
+            result.exit_code = 1;
+            result.error = "process stdout exceeded the configured limit of " +
+                std::to_string(effective_policy.max_output_bytes) + " bytes";
+            return result;
+        }
         const pid_t waited = waitpid(process, &status, WNOHANG);
 
         if (waited == process) {
