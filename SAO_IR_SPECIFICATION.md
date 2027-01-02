@@ -292,6 +292,33 @@ Rules:
 - all incoming values and the phi result have the same type;
 - each incoming value must dominate its incoming edge.
 
+### 6.11 `numeric.cast`
+
+Performs an explicit, checked conversion from one numeric value to another.
+
+```text
+%v1 = cast.i8 %v0
+%v2 = cast.f64 %v1
+```
+
+- Exactly one operand is required.
+- The operand's value-table type is the source type; the instruction result
+  type is the target type. The instruction must define a result.
+- Both source and target must be one of `i8`, `i16`, `i32`, `i64`,
+  `u8`, `u16`, `u32`, `u64`, `f32` or `f64`.
+- The conversion is checked and follows
+  `NUMERIC_CAST_SPECIFICATION.md`. It never wraps or saturates.
+- A runtime conversion failure traps before an invalid or out-of-range
+  machine conversion can be executed.
+- The optimizer must preserve the instruction unless it proves that replacing
+  it preserves both the exact result and failure behavior.
+- The JSON instruction kind is `numeric_cast`; the result type and operand
+  type together identify the target and source types.
+
+The instruction is part of the M7 implementation under review. Its presence
+in this specification does not by itself mean that every native target has
+passed conformance validation.
+
 ## 7. Terminators
 
 ### 7.1 `br`

@@ -295,6 +295,7 @@ void test_inspection() {
 void test_ir_export() {
     const std::string source =
         "enum Shape { Circle(i32), Empty }\n"
+        "fn widen(value: i32) -> i64 { return value as i64; }\n"
         "fn main() -> i32 {\n"
         "    let shape: Shape = Shape::Circle(4);\n"
         "    let mut value: str = \"a\";\n"
@@ -315,9 +316,22 @@ void test_ir_export() {
     const std::string text =
         saofara::protocol::ir_module_value(*lowering.module).dump();
     const auto ir = parse_json(text, "IR export");
+    const auto& functions = required_member(
+        ir,
+        "functions",
+        "IR export"
+    ).as_array();
     require(
-        required_member(ir, "functions", "IR export").as_array().size() == 1,
-        "IR export must list functions"
+        functions.size() == 2,
+        "IR export must list both declared functions"
+    );
+    require(
+        required_string(functions[0], "name", "IR export") == "widen",
+        "IR export must preserve the first function name"
+    );
+    require(
+        required_string(functions[1], "name", "IR export") == "main",
+        "IR export must preserve the second function name"
     );
     require(
         required_member(ir, "globals", "IR export").as_array().empty(),
@@ -326,6 +340,10 @@ void test_ir_export() {
     require(
         text.find("\"enum_construct\"") != std::string::npos,
         "IR export must expose enum construction instructions"
+    );
+    require(
+        text.find("\"kind\":\"numeric_cast\"") != std::string::npos,
+        "IR export must name numeric cast instructions"
     );
     require(
         text.find("0x") == std::string::npos,

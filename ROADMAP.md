@@ -2,7 +2,7 @@
 
 Status: active
 Baseline: SAOFARA 0.1.0
-Last updated: 2026-12-30
+Last updated: 2027-01-02
 
 ## Engineering Workstream A — Architecture and Design
 
@@ -81,7 +81,7 @@ match its observable behavior.
 | --- | --- | --- | --- |
 | Memory safety | move-only `str`, `&str`, `&mut str`, lexical lifetimes | explicit lifetimes, allocation, drop, unsafe blocks, raw pointers | M4, M10 |
 | Data types | primitives, tuples, arrays, structs, enum declarations, enum construction and exhaustive `match` across interpreter, SAO-IR and LLVM/native | function types, move-only aggregate payloads and struct field assignment | M6, M7, M10 |
-| Abstraction | functions, contracts, deterministic local type inference, numeric `as` in AST/interpreter | checked numeric conversions in SAO-IR and LLVM, generics, traits, function values, compile-time evaluation | M7 |
+| Abstraction | functions, contracts, deterministic local type inference, numeric `as` in AST/interpreter; checked numeric casts implemented in PR #114 pending CI | generics, traits, function values, compile-time evaluation; native conversion support not accepted until CI passes | M7 |
 | Program structure | single translation unit | modules, imports, visibility, modular compilation, module cache | M8 |
 | Errors and effects | traps, contracts | error values, propagation, recovery, panic policy, effects, async | M9 |
 | Runtime | reference interpreter | native ABI, allocator, drop, resource cleanup, panic runtime, concurrency | M10 |
@@ -277,7 +277,7 @@ Exit criteria:
   implemented behavior and its explicit limitations.
 ### M7. Generics, Traits, Inference and Conversions
 
-Status: in progress. Deterministic local initializer-based type inference is implemented and covered by semantic conformance tests. Explicit numeric `as` conversions have AST/parser, semantic constant checks and AST-interpreter support; checked SAO-IR representation and native LLVM lowering remain incomplete. Generic function phase 1 is specified in `GENERIC_FUNCTIONS_SPECIFICATION.md` (inferred/explicit type arguments and deterministic monomorphization); parser and compiler implementation remain pending. Generic types, traits, function values and general compile-time evaluation remain planned.
+Status: in progress. Deterministic local initializer-based type inference is implemented and covered by semantic conformance tests. Explicit numeric `as` conversions have AST/parser, semantic constant checks and AST-interpreter support. The checked `NumericCast` SAO-IR operation, IR evaluator, JSON protocol export and LLVM lowering are implemented on PR #114; the PR is still draft and its required CI jobs have not completed, so end-to-end native support is not yet marked done. Generic function phase 1 is specified in `GENERIC_FUNCTIONS_SPECIFICATION.md` (inferred/explicit type arguments and deterministic monomorphization); parser and compiler implementation remain pending. Generic types, traits, function values and general compile-time evaluation remain planned.
 
 Goal: support reusable abstractions without weakening static checking.
 
@@ -290,8 +290,6 @@ Scope:
 - dynamic dispatch design if required by the standard library;
 - function types and callable values;
 - checked numeric conversions end-to-end through SAO-IR and native lowering;
-- generic functions, generic types, traits and trait bounds;
-- function types and callable values;
 - compile-time constant evaluation for types and constants;
 - IR representation for generic instantiations and trait dispatch;
 - diagnostics for inference ambiguity, bound failures and conversion errors.
