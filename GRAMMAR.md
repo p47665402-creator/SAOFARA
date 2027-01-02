@@ -206,6 +206,13 @@ fn add(a: i32, b: i32) -> i32 {
     return a + b;
 }
 
+The compiler prelude provides three built-in calls (they are identifiers, not
+reserved keywords): `print(value: &str) -> unit`,
+`println(value: &str) -> unit`, and `print_i32(value: i32) -> unit`.
+They write to stdout; string arguments are borrowed and never consumed.
+Their failure behavior and exact byte semantics are defined in
+`IO_SPECIFICATION.md`.
+
 Functions without a return value may omit the return type.
 
 fn greet() {
@@ -274,7 +281,7 @@ move
 
 Operator precedence, from highest to lowest:
 
-1. Function calls, match expressions and parentheses.
+1. Function calls, match expressions, field/index access, postfix `as` conversions and parentheses.
 2. Unary operators, string borrows and ownership transfer.
 3. Multiplication, division and remainder.
 4. Addition and subtraction.
