@@ -45,6 +45,7 @@ enum class InstructionKind {
     EnumConstruct,
     EnumTag,
     EnumPayload,
+    NumericCast,
     Phi
 };
 
