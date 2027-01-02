@@ -98,6 +98,7 @@ inline constexpr std::string_view unterminated_string = "SAO-LEX-002";
 inline constexpr std::string_view newline_in_string = "SAO-LEX-003";
 inline constexpr std::string_view source_too_large = "SAO-LEX-004";
 inline constexpr std::string_view token_limit = "SAO-LEX-005";
+inline constexpr std::string_view nul_in_string = "SAO-LEX-006";
 
 } // namespace lex_codes
 
