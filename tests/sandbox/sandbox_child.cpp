@@ -105,6 +105,13 @@ int main(int argc, char** argv) {
         return 0;
     }
 
+    if (mode == "write_exact") {
+        const std::string payload(8192, 'x');
+        std::cout.write(payload.data(), static_cast<std::streamsize>(payload.size()));
+        std::cout.flush();
+        return std::cout ? 0 : 70;
+    }
+
     if (mode == "flood") {
         const std::string chunk(4096, 'x');
         while (true) {
