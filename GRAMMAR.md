@@ -115,8 +115,8 @@ let point: Point = Point { y: 22, x: 20 };
 let x: i32 = point.x;
 
 Struct fields must be copyable non-reference values or nested aggregates.
-Struct recursion and struct globals are not supported. Direct assignment to a
-field of a mutable local struct is supported: `let mut point: Point = Point { x: 1, y: 2 }; point.x = 3;`.
+Struct recursion and struct globals are not supported. The specified extension
+allows direct assignment to a field of a mutable local struct (implementation pending): `let mut point: Point = Point { x: 1, y: 2 }; point.x = 3;`.
 Only one direct named field selector is assignable; nested field paths,
 globals and element assignment remain unsupported.
 
@@ -206,8 +206,8 @@ fn add(a: i32, b: i32) -> i32 {
     return a + b;
 }
 
-The compiler prelude provides three built-in calls (they are identifiers, not
-reserved keywords): `print(value: &str) -> unit`,
+The language specification reserves three compiler-prelude built-in calls
+(they are identifiers, not reserved keywords; implementation is pending): `print(value: &str) -> unit`,
 `println(value: &str) -> unit`, and `print_i32(value: i32) -> unit`.
 They write to stdout; string arguments are borrowed and never consumed.
 Their failure behavior and exact byte semantics are defined in
@@ -234,7 +234,7 @@ Conditions must evaluate to "bool".
 
 7. Loops
 
-The grammar supports `while` and a C-style `for` loop. The `for` initializer
+The grammar specifies `while` and a C-style `for` loop; implementation status is tracked separately. The `for` initializer
 may declare a mutable local, the condition may be omitted (then it is always true),
 and the update may be omitted. The initializer binding is scoped to the loop.
 `break` and `continue` are not part of this extension.
