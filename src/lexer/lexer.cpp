@@ -1,6 +1,7 @@
 
 #include "saofara/lexer/lexer.hpp"
 
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <utility>
