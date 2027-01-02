@@ -1071,12 +1071,18 @@ fn main() -> i32 {
 
     require_native_matches_interpreter(R"(
 fn convert(value: f64) -> i32 { return value as i32; }
-fn main() -> i32 { return convert(-3.9); }
+fn main() -> i32 {
+    if convert(-3.9) == -3 { return 0; }
+    return 1;
+}
 )", "native floating to integer truncation");
 
     require_native_matches_interpreter(R"(
 fn convert(value: f64) -> i8 { return value as i8; }
-fn main() -> i32 { return convert(-128.9) as i32; }
+fn main() -> i32 {
+    if convert(-128.9) == -128 { return 0; }
+    return 1;
+}
 )", "native signed float cast truncates before lower-bound check");
 
     require_native_matches_interpreter(R"(
@@ -1191,7 +1197,10 @@ fn main() -> i32 {
 
     require_native_matches_interpreter(R"(
 fn convert(value: f32) -> i32 { return value as i32; }
-fn main() -> i32 { return convert(-3.75); }
+fn main() -> i32 {
+    if convert(-3.75) == -3 { return 0; }
+    return 1;
+}
 )", "native f32 to integer truncation");
 
     require_native_matches_interpreter(R"(
