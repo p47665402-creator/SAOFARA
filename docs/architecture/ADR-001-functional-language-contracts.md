@@ -1,20 +1,21 @@
 # ADR-001: Functional language feature contracts
 
-- Status: Proposed for Wave 0 review
+- Status: Accepted; implementation tracked by the relevant roadmap milestones
 - Date: 2027-01-02
-- Owners: Agent 01 (architecture), Agent 02 (language contract)
-- Baseline: `main` at `a0303503687e272c4f9136250ca328605f4f139c`
+- Owners: SAOFARA maintainers
+- Baseline: `main` after P1 integration, PRs #104–#111
 
 ## Context
 
 The functional-language work is sequenced as P1 standard output, P2 control
 flow and mutable struct fields, and P3 end-to-end numeric `as` lowering.
-The existing `IoHost`/ `StdioIoHost` boundary is internal and the reference
-interpreter is not yet connected to it. The current I/O specification does
-not advertise source-level output because a failure policy has not been
-approved. The language already supports `if`/ `else`, `while`, structs,
-and numeric `as` in the AST interpreter, but the requested extensions are
-not yet end-to-end.
+P1 source-level output builtins are implemented through the interpreter and
+native backend (PR #106); bounded stdout capture was added in PR #110 and
+UTF-8 validation in PR #111. M17.1 remains open until interpreter reuse and
+the remaining I/O conformance requirements are verified. The `else if`
+control-flow extension is merged in PR #109. Checked numeric conversion
+lowering is under review in PR #102 and is not considered complete until its
+full CI matrix passes.
 
 ## Decisions
 
