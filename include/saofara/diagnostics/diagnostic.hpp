@@ -168,6 +168,7 @@ inline constexpr std::string_view missing_entry_point = "SAO-RUN-003";
 inline constexpr std::string_view internal_error = "SAO-RUN-004";
 inline constexpr std::string_view contract_violation = "SAO-RUN-005";
 inline constexpr std::string_view bounds_check = "SAO-RUN-006";
+inline constexpr std::string_view io_error = "SAO-IO-001";
 
 } // namespace runtime_codes
 
