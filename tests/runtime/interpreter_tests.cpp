@@ -161,6 +161,14 @@ fn main() -> i32 {
         failed.diagnostics.front().code != "SAO-IO-001") {
         fail("Output host failures must report SAO-IO-001");
     }
+
+    const auto missing_host = test_support::run(
+        *compilation.program, "output-builtins-no-host.sao"
+    );
+    if (missing_host.ok || missing_host.diagnostics.size() != 1 ||
+        missing_host.diagnostics.front().code != "SAO-IO-001") {
+        fail("Output builtins without a host must fail with SAO-IO-001");
+    }
 }
 
 void test_output_builtin_signatures() {
