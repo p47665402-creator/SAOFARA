@@ -133,6 +133,11 @@ SandboxResult run_sandboxed_windows(
         return result;
     }
 
+    if (policy.max_output_bytes == 0) {
+        result.error = "maximum captured stdout size must be positive";
+        return result;
+    }
+
     if (policy.timeout <= 0ms) {
         result.error = "process timeout must be positive";
         return result;
@@ -314,14 +319,6 @@ SandboxResult run_sandboxed_windows(
 
     (void)CloseHandle(stdout_write);
     stdout_write = nullptr;
-    if (policy.max_output_bytes == 0) {
-        (void)CloseHandle(stdout_read);
-        (void)CloseHandle(process.hThread);
-        (void)CloseHandle(process.hProcess);
-        if (job != nullptr) (void)CloseHandle(job);
-        result.error = "maximum captured stdout size must be positive";
-        return result;
-    }
     std::atomic<bool> output_limit_exceeded{false};
     std::thread output_reader([stdout_read, &result, &policy,
                                &output_limit_exceeded]() {
