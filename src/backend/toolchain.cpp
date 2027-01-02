@@ -367,6 +367,7 @@ NativeResult run_native(
     result.timed_out = process.timed_out;
     result.sandbox_backend = process.backend;
     result.sandbox_degraded = process.isolation_degraded;
+    result.stdout_text = process.stdout_text;
 
     if (!process.launched) {
         result.error = process.error.empty()
