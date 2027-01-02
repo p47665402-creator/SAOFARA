@@ -3,6 +3,7 @@
 #if defined(_WIN32)
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <limits>
 #include <string>
@@ -129,6 +130,11 @@ SandboxResult run_sandboxed_windows(
 
     if (arguments.empty()) {
         result.error = "cannot start an empty command";
+        return result;
+    }
+
+    if (policy.max_output_bytes == 0) {
+        result.error = "maximum captured stdout size must be positive";
         return result;
     }
 
@@ -313,7 +319,9 @@ SandboxResult run_sandboxed_windows(
 
     (void)CloseHandle(stdout_write);
     stdout_write = nullptr;
-    std::thread output_reader([stdout_read, &result]() {
+    std::atomic<bool> output_limit_exceeded{false};
+    std::thread output_reader([stdout_read, &result, &policy,
+                               &output_limit_exceeded]() {
         char buffer[4096];
         DWORD count = 0;
         while (ReadFile(
@@ -323,7 +331,23 @@ SandboxResult run_sandboxed_windows(
                    &count,
                    nullptr
                ) && count > 0) {
-            result.stdout_text.append(buffer, static_cast<std::size_t>(count));
+            const std::size_t received = static_cast<std::size_t>(count);
+            const std::size_t limit = static_cast<std::size_t>(
+                std::min<std::uint64_t>(
+                    policy.max_output_bytes,
+                    static_cast<std::uint64_t>(
+                        std::numeric_limits<std::size_t>::max()
+                    )
+                )
+            );
+            const std::size_t retained =
+                std::min(limit, result.stdout_text.size());
+            if (received > limit - retained) {
+                result.stdout_text.append(buffer, limit - retained);
+                output_limit_exceeded.store(true);
+                break;
+            }
+            result.stdout_text.append(buffer, received);
         }
         (void)CloseHandle(stdout_read);
     });
@@ -375,9 +399,26 @@ SandboxResult run_sandboxed_windows(
         static_cast<std::uint64_t>(policy.timeout.count()),
         static_cast<std::uint64_t>(INFINITE - 1)
     ));
-    const DWORD waited = WaitForSingleObject(process.hProcess, timeout);
+    DWORD waited = WAIT_TIMEOUT;
+    const auto wait_deadline = std::chrono::steady_clock::now() +
+        std::chrono::milliseconds(timeout);
+    while (std::chrono::steady_clock::now() < wait_deadline) {
+        if (output_limit_exceeded.load()) break;
+        waited = WaitForSingleObject(process.hProcess, 20);
+        if (waited != WAIT_TIMEOUT) break;
+    }
+    if (output_limit_exceeded.load()) {
+        if (job != nullptr) (void)TerminateJobObject(job, 1);
+        else (void)TerminateProcess(process.hProcess, 1);
+        (void)WaitForSingleObject(process.hProcess, INFINITE);
+    } else if (waited == WAIT_TIMEOUT &&
+               std::chrono::steady_clock::now() >= wait_deadline) {
+        waited = WAIT_TIMEOUT;
+    }
 
-    if (waited == WAIT_TIMEOUT) {
+    if (output_limit_exceeded.load()) {
+        // The reader detected the cap and the process was terminated below.
+    } else if (waited == WAIT_TIMEOUT) {
         result.timed_out = true;
 
         if (job != nullptr) {
@@ -434,7 +475,10 @@ SandboxResult run_sandboxed_windows(
     result.launched = true;
     result.exit_code = static_cast<int>(exit_code);
 
-    if (result.timed_out) {
+    if (output_limit_exceeded.load()) {
+        result.error = "process stdout exceeded the configured limit of " +
+                       std::to_string(policy.max_output_bytes) + " bytes";
+    } else if (result.timed_out) {
         result.error = "process timed out after " +
                        std::to_string(policy.timeout.count()) + " ms";
     }

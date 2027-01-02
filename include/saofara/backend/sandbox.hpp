@@ -28,6 +28,7 @@ struct SandboxPolicy {
     std::chrono::seconds cpu_time_limit{5};
     std::uint64_t memory_limit_bytes{256ULL * 1024ULL * 1024ULL};
     std::uint64_t file_size_limit_bytes{16ULL * 1024ULL * 1024ULL};
+    std::uint64_t max_output_bytes{16ULL * 1024ULL * 1024ULL};
     std::uint32_t process_limit = 8;
     std::uint32_t file_descriptor_limit = 32;
     std::filesystem::path working_directory;

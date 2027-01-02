@@ -9,6 +9,7 @@
 
 #include "saofara/verify/verifier.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
 #include <string>
@@ -16,6 +17,10 @@
 #include <vector>
 
 namespace saofara::cli::detail {
+
+namespace {
+constexpr std::size_t max_machine_output_bytes = 16U * 1024U * 1024U;
+}
 
 class MachineIoHost final : public saofara::runtime::IoHost {
 public:
@@ -29,11 +34,17 @@ public:
         saofara::runtime::IoStream stream,
         std::string_view bytes
     ) override {
-        if (stream == saofara::runtime::IoStream::Stdout) {
-            stdout_.append(bytes.data(), bytes.size());
-        } else {
-            stderr_.append(bytes.data(), bytes.size());
+        std::string& destination =
+            stream == saofara::runtime::IoStream::Stdout ? stdout_ : stderr_;
+        if (bytes.size() > max_machine_output_bytes -
+                std::min(max_machine_output_bytes, destination.size())) {
+            return {
+                saofara::runtime::IoStatus::Error,
+                0,
+                "machine protocol output limit exceeded"
+            };
         }
+        destination.append(bytes.data(), bytes.size());
         return {
             saofara::runtime::IoStatus::Success,
             bytes.size(),

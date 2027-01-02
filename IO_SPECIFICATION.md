@@ -176,6 +176,14 @@ standard streams; embedded interpreter users may provide an isolated host.
 Native sandbox behavior MUST be identical in documented policy, even where
 operating-system enforcement differs.
 
+Native process stdout capture is bounded by `SandboxPolicy::max_output_bytes`,
+which defaults to 16 MiB. A zero limit is invalid. If a child emits more than
+the configured limit, the sandbox retains at most the limit, terminates the
+contained process group (POSIX) or Job Object (Windows), and reports an
+explicit output-limit error; it MUST NOT silently truncate and report success.
+The JSONL machine execution host separately caps each accumulated stream at
+16 MiB and turns an over-limit write into a runtime I/O failure.
+
 I/O errors MUST NOT include untrusted input as terminal control sequences in
 diagnostic output. Diagnostic rendering MUST escape or safely encode control
 characters.

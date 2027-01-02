@@ -1,6 +1,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -102,6 +103,22 @@ int main(int argc, char** argv) {
 
     if (mode == "exit") {
         return 0;
+    }
+
+    if (mode == "write_exact") {
+        const std::string payload(8192, 'x');
+        std::cout.write(payload.data(), static_cast<std::streamsize>(payload.size()));
+        std::cout.flush();
+        return std::cout ? 0 : 70;
+    }
+
+    if (mode == "flood") {
+        const std::string chunk(4096, 'x');
+        while (true) {
+            std::cout.write(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+            std::cout.flush();
+            if (!std::cout) return 70;
+        }
     }
 
     if (mode == "sleep") {
