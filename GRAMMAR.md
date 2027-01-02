@@ -583,7 +583,7 @@ non-normative choices:
 - The entry point is `fn main()` or `fn main() -> i32`. The `i32` result becomes
   the process exit status.
 - String escape sequences recognized by the reference implementation are
-  `\n`, `\r`, `\t`, `\\` and `\``. Unknown escapes keep the escaped
+  `\n`, `\r`, `\t`, `\\` and `\"`. Unknown escapes keep the escaped
   character. The `\0` escape and raw NUL bytes are rejected with `SAO-LEX-006`;
   string literals cannot span a line break.
   is rejected for `i8`, while `-128` is accepted because the unary minus is
