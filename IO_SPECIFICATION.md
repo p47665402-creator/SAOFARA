@@ -181,10 +181,13 @@ effect of standard stream operations.
 
 Status: the internal C++ host interface (`IoHost`), process-backed adapter
 (`StdioIoHost`), bounded write helper and deterministic adapter tests are
-merged into `main` (PR #74). The interpreter is not yet wired to this host, and
-interpreter-reuse tests with independent hosts are not yet present. The native
-ABI adapter is also not implemented. Therefore M17.1 remains incomplete. No
-source-level I/O function or standard-library I/O module is claimed implemented.
+merged into `main` (PR #74). The source-level write-only builtins are now
+specified by ADR-001 but are NOT implemented. The interpreter is not yet
+wired to the injected host, interpreter-reuse tests with independent hosts
+are not yet present, and the native ABI adapter is not implemented.
+Therefore M17.1 remains incomplete; `print`, `println` and `print_i32` MUST
+NOT be reported as available in CLI capabilities or documentation until
+interpreter and native conformance gates pass.
 
 M17.1 implementation is complete only when:
 
