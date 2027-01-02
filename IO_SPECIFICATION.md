@@ -74,7 +74,7 @@ requests synchronization.
 ## 4. Encoding
 
 SAOFARA source strings are byte-backed UTF-8 text values. U+0000 is excluded
-from `str` values: both the `\\0` escape and a raw NUL byte are rejected by
+from `str` values: both the `\0` escape and a raw NUL byte are rejected by
 the lexer with `SAO-LEX-006`. This invariant is required by the current native
 C-string lowering. The external text contract for standard streams is UTF-8.
 
