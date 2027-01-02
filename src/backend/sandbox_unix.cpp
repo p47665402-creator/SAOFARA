@@ -1150,6 +1150,15 @@ SandboxResult run_sandboxed_posix(
 
         if (waited == process) {
             output_reader.join();
+            if (output_limit_exceeded.load()) {
+                result.launched = true;
+                result.exit_code = 1;
+                result.error =
+                    "process stdout exceeded the configured limit of " +
+                    std::to_string(effective_policy.max_output_bytes) +
+                    " bytes";
+                return result;
+            }
             SandboxResult child = status_result(status);
             child.backend = result.backend;
             child.isolation_degraded = result.isolation_degraded;
