@@ -185,6 +185,11 @@ void test_stdout_limit() {
         policy.mode = saofara::backend::SandboxMode::BestEffort;
     }
     policy.max_output_bytes = 8192;
+    const auto exact = run_child(policy, {"write_exact"});
+    require_exit(exact, 0, "stdout exactly at limit");
+    require(exact.stdout_text.size() == policy.max_output_bytes,
+            "stdout exactly at configured limit must be accepted");
+
     const auto result = run_child(policy, {"flood"});
     require(result.launched, "stdout flood child did not start: " + result.error);
     require(!result.timed_out, "stdout flood must not be reported as timeout");
