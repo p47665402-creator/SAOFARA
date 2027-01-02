@@ -1289,6 +1289,197 @@ fn main() -> i32 {
     std::filesystem::remove(marker, ignored);
 }
 
+void test_native_numeric_casts() {
+    const saofara::backend::EmitResult cast_ir =
+        saofara::backend::emit_llvm(lower_valid(R"(
+fn convert(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(42) as i32; }
+)", "numeric conversion trap diagnostic emission"));
+    require(cast_ir.ok, "Numeric conversion LLVM emission must succeed.");
+    require(
+        cast_ir.text.find("sao_trap_numeric_conversion") != std::string::npos,
+        "Numeric casts must use their dedicated runtime trap."
+    );
+    require(
+        cast_ir.text.find("SAO-NUM-008: checked numeric conversion failed") !=
+            std::string::npos,
+        "Native numeric cast traps must expose SAO-NUM-008."
+    );
+    require_native_matches_interpreter(R"(
+fn widen(value: i8) -> i32 { return value as i32; }
+fn main() -> i32 { return widen(42); }
+)", "native signed integer widening");
+
+    require_native_matches_interpreter(R"(
+fn narrow(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return narrow(42) as i32; }
+)", "native checked integer narrowing");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: i32) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(7) as i32; }
+)", "native signed to unsigned conversion");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: i64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let value: f32 = convert(16777217);
+    if value == 16777216.0 { return 13; }
+    return 0;
+}
+)", "native integer to floating conversion");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 {
+    if convert(-3.9) == -3 { return 0; }
+    return 1;
+}
+)", "native floating to integer truncation");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i8 { return value as i8; }
+fn main() -> i32 {
+    if convert(-128.9) == -128 { return 0; }
+    return 1;
+}
+)", "native signed float cast truncates before lower-bound check");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i64 { return value as i64; }
+fn main() -> i32 {
+    if convert(-9223372036854775808.0) < 0 { return 19; }
+    return 0;
+}
+)", "native exact signed 64-bit float lower boundary");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(-0.5) as i32; }
+)", "native negative float to unsigned trap");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: i32) -> i8 { return value as i8; }
+fn main() -> i32 { return convert(128) as i32; }
+)", "native checked integer overflow");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(2147483648.0); }
+)", "native checked float-to-integer overflow");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let result: f32 = convert(1.5);
+    if result == 1.5 { return 17; }
+    return 0;
+}
+)", "native checked float narrowing");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let positive_infinity: f64 = 1.0 / zero;
+    if convert(positive_infinity) > 0.0 { return 0; }
+    return 1;
+}
+)", "native f64 to f32 preserves positive infinity");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let negative_infinity: f64 = 0.0 - (1.0 / zero);
+    if convert(negative_infinity) < 0.0 { return 0; }
+    return 1;
+}
+)", "native f64 to f32 preserves negative infinity");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    let not_a_number: f64 = zero / zero;
+    let result: f32 = convert(not_a_number);
+    if result != result { return 0; }
+    return 1;
+}
+)", "native f64 to f32 preserves NaN");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> f32 { return value as f32; }
+fn main() -> i32 {
+    let mut value: f64 = 1.0;
+    let mut index: i32 = 0;
+    while index < 128 {
+        value = value * 2.0;
+        index = index + 1;
+    }
+    return convert(value) as i32;
+}
+)", "native finite f64 to f32 overflow traps");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: u8) -> u32 { return value as u32; }
+fn main() -> i32 { return convert(200) as i32; }
+)", "native unsigned integer widening");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: u32) -> u8 { return value as u8; }
+fn main() -> i32 { return convert(255) as i32; }
+)", "native unsigned integer narrowing at maximum");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: u32) -> u8 { return value as u8; }
+fn main() -> i32 { return convert(256) as i32; }
+)", "native unsigned integer narrowing overflow");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: i64) -> u64 { return value as u64; }
+fn main() -> i32 { return convert(-1) as i32; }
+)", "native negative signed-to-unsigned 64-bit conversion traps");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: u32) -> i32 { return value as i32; }
+fn main() -> i32 { return convert(123); }
+)", "native unsigned-to-signed conversion");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f32) -> f64 { return value as f64; }
+fn main() -> i32 {
+    let result: f64 = convert(1.25);
+    if result == 1.25 { return 0; }
+    return 1;
+}
+)", "native f32 to f64 exact widening");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f32) -> i32 { return value as i32; }
+fn main() -> i32 {
+    if convert(-3.75) == -3 { return 0; }
+    return 1;
+}
+)", "native f32 to integer truncation");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    return convert(zero / zero);
+}
+)", "native NaN to integer traps");
+
+    require_native_matches_interpreter(R"(
+fn convert(value: f64) -> i32 { return value as i32; }
+fn main() -> i32 {
+    let zero: f64 = 0.0;
+    return convert(1.0 / zero);
+}
+)", "native infinity to integer traps");
+
+}
 void test_llvm_rejects_invalid_ir() {
     saofara::ir::Module module = lower_valid(R"(
 fn main() -> i32 {
@@ -1346,6 +1537,7 @@ int main() {
     test_native_memory_limit();
     test_native_rejects_invalid_timeout();
     test_native_output_path_with_special_characters();
+    test_native_numeric_casts();
     test_llvm_rejects_invalid_ir();
 
     std::cout << "[PASS] LLVM backend tests\n";
