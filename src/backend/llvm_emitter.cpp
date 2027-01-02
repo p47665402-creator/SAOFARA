@@ -173,6 +173,7 @@ private:
     std::map<ValueId, std::string> operands_;
     std::vector<std::pair<Type, std::string>> array_load_helpers_;
     std::string error_;
+    std::size_t io_call_index_ = 0;
     bool failed_ = false;
 
     void fail(std::string message) {
@@ -420,7 +421,10 @@ private:
     void emit_runtime_declarations() {
         out_ << "declare i64 @write(i32, ptr, i64)\n";
         out_ << "declare void @exit(i32)\n";
-        out_ << "declare i32 @strcmp(ptr, ptr)\n\n";
+        out_ << "declare i32 @strcmp(ptr, ptr)\n";
+        out_ << "declare i64 @strlen(ptr)\n";
+        out_ << "declare i32 @sao_io_write_v1(ptr, i64)\n";
+        out_ << "declare i32 @sao_io_print_i32_v1(i32)\n\n";
     }
 
     void emit_c_string_global(
@@ -470,6 +474,7 @@ private:
     }
 
     void emit_string_globals() {
+        out_ << "@sao_newline = private unnamed_addr constant [1 x i8] c"\\\\0A"\n";
         for (const auto& [symbol, value] : string_globals_) {
             emit_c_string_global(symbol, value);
         }
@@ -523,7 +528,8 @@ private:
             {"sao_msg_unreachable", "SAOFARA runtime error: unreachable code executed\n"},
             {"sao_msg_contract_violation", "SAOFARA runtime error: contract violation\n"},
             {"sao_msg_bounds", "SAOFARA runtime error: array index out of bounds\n"},
-            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"}
+            {"sao_msg_enum_payload", "SAOFARA runtime error: invalid enum payload access\n"},
+            {"sao_msg_io", "SAOFARA runtime error: stdout write failed (SAO-IO-001)\n"}
         };
 
         for (const auto& [symbol, message] : traps) {
@@ -570,6 +576,11 @@ private:
             "sao_trap_bounds",
             "sao_msg_bounds",
             traps[7].second
+        );
+        emit_trap_definition(
+            "sao_trap_io",
+            "sao_msg_io",
+            traps[9].second
         );
         emit_trap_definition(
             "sao_trap_enum_payload",
@@ -1614,6 +1625,85 @@ private:
                 return;
             }
             case InstructionKind::Call: {
+                if (instruction.symbol == "print" ||
+                    instruction.symbol == "println") {
+                    if (instruction.operands.size() != 1) {
+                        fail("invalid output builtin argument count");
+                        return;
+                    }
+
+                    const Type argument_type =
+                        function.value_type(instruction.operands[0]);
+                    if (argument_type.kind != TypeKind::Str &&
+                        argument_type.kind != TypeKind::StrRef &&
+                        argument_type.kind != TypeKind::StrMutRef) {
+                        fail("invalid output builtin string argument");
+                        return;
+                    }
+
+                    const std::size_t call_id = io_call_index_++;
+                    const std::string pointer = string_operand(
+                        instruction.operands[0], argument_type.kind,
+                        static_cast<ValueId>(call_id), "io"
+                    );
+                    out_ << "  %io_len_" << call_id << " = call i64 @strlen("
+                         << pointer << ")\n";
+                    out_ << "  %io_status_" << call_id
+                         << " = call i32 @sao_io_write_v1("
+                         << pointer << ", i64 %io_len_" << call_id << ")\n";
+                    out_ << "  %io_error_" << call_id
+                         << " = icmp ne i32 %io_status_" << call_id << ", 0\n";
+                    out_ << "  br i1 %io_error_" << call_id
+                         << ", label %io_failed_" << call_id
+                         << ", label %io_done_" << call_id << "\n";
+                    out_ << "io_failed_" << call_id << ":\n";
+                    out_ << "  call void @sao_trap_io()\n";
+                    out_ << "  unreachable\n";
+                    out_ << "io_done_" << call_id << ":\n";
+
+                    if (instruction.symbol == "println") {
+                        out_ << "  %io_newline_status_" << call_id
+                             << " = call i32 @sao_io_write_v1(ptr @sao_newline, i64 1)\n";
+                        out_ << "  %io_newline_error_" << call_id
+                             << " = icmp ne i32 %io_newline_status_" << call_id
+                             << ", 0\n";
+                        out_ << "  br i1 %io_newline_error_" << call_id
+                             << ", label %io_newline_failed_" << call_id
+                             << ", label %io_newline_done_" << call_id << "\n";
+                        out_ << "io_newline_failed_" << call_id << ":\n";
+                        out_ << "  call void @sao_trap_io()\n";
+                        out_ << "  unreachable\n";
+                        out_ << "io_newline_done_" << call_id << ":\n";
+                    }
+                    return;
+                }
+
+                if (instruction.symbol == "print_i32") {
+                    if (instruction.operands.size() != 1 ||
+                        function.value_type(instruction.operands[0]).kind !=
+                            TypeKind::I32) {
+                        fail("invalid print_i32 argument");
+                        return;
+                    }
+
+                    const std::size_t call_id = io_call_index_++;
+                    out_ << "  %io_i32_status_" << call_id
+                         << " = call i32 @sao_io_print_i32_v1("
+                         << typed_operand(instruction.operands[0], TypeKind::I32)
+                         << ")\n";
+                    out_ << "  %io_i32_error_" << call_id
+                         << " = icmp ne i32 %io_i32_status_" << call_id
+                         << ", 0\n";
+                    out_ << "  br i1 %io_i32_error_" << call_id
+                         << ", label %io_i32_failed_" << call_id
+                         << ", label %io_i32_done_" << call_id << "\n";
+                    out_ << "io_i32_failed_" << call_id << ":\n";
+                    out_ << "  call void @sao_trap_io()\n";
+                    out_ << "  unreachable\n";
+                    out_ << "io_i32_done_" << call_id << ":\n";
+                    return;
+                }
+
                 const std::string symbol = function_symbol(instruction.symbol);
 
                 if (symbol.empty()) {
